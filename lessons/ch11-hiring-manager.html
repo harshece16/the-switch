@@ -1,0 +1,517 @@
+<!-- title: The hiring manager round | blurb: How the person who will manage you decides (a funded seat, a level, a gap on the team), how to walk a project and survive the depth probe, a design in the manager's slot, down-levelling, why you are leaving, an SDE-2 track, the people questions at SDE-3 and Staff, one full annotated call and a self-score rubric. -->
+
+<p class="lede">The hiring manager is the one interviewer who will still be in your life a year after the loop. Other rounds ask whether you can do the work. The manager asks something narrower: is there a funded seat, at what level would I be comfortable putting you in it, and which problem on my team does this person make smaller?</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> read, with chapter 17</p>
+<p>Skim means: the lede, the figures, the tables, the SDE-2 track, the sections marked For: SDE-1 and all of Practice and a rubric. Skip means: chapter 19 covers your rounds instead. SDE-2 readers: the SDE-2 track near the end lists what to skip.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span><p>General information, not career, legal or financial advice. No company publishes how its managers decide; the model here is the author's reading of the few company pages that exist. Every person, company and number in an example box is INVENTED and says so.</p></div>
+
+<h2>What the manager is deciding</h2>
+
+<p>A weak answer to any one of three questions stops an offer, even if the other two are strong.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="Three boxes, seat, level and gap, each with the question the manager asks and what happens when the answer is weak, all feeding one outcome: a yes at a specific level on a specific seat.">
+<text x="10" y="16" text-anchor="start" font-weight="700">The manager's three questions (the author's model, not a company's form)</text>
+<rect class="fl" x="10" y="28" width="160" height="24"/>
+<text x="90.0" y="44.0" text-anchor="middle" font-weight="700">1 SEAT</text>
+<rect class="fl" x="10" y="52" width="160" height="44"/>
+<text x="90.0" y="71.5" text-anchor="middle">Is there an approved,</text>
+<text x="90.0" y="84.5" text-anchor="middle">funded role?</text>
+<rect class="fl" x="10" y="96" width="160" height="44"/>
+<text x="90.0" y="115.5" text-anchor="middle">no seat: no offer,</text>
+<text x="90.0" y="128.5" text-anchor="middle">however good the loop</text>
+<rect class="fl" x="200" y="28" width="160" height="24"/>
+<text x="280.0" y="44.0" text-anchor="middle" font-weight="700">2 LEVEL</text>
+<rect class="fl" x="200" y="52" width="160" height="44"/>
+<text x="280.0" y="71.5" text-anchor="middle">At which level, and</text>
+<text x="280.0" y="84.5" text-anchor="middle">how sure are we?</text>
+<rect class="fl" x="200" y="96" width="160" height="44"/>
+<text x="280.0" y="115.5" text-anchor="middle">unsure: a lower level,</text>
+<text x="280.0" y="128.5" text-anchor="middle">a smaller offer, or none</text>
+<rect class="fl" x="390" y="28" width="160" height="24"/>
+<text x="470.0" y="44.0" text-anchor="middle" font-weight="700">3 GAP</text>
+<rect class="fl" x="390" y="52" width="160" height="44"/>
+<text x="470.0" y="71.5" text-anchor="middle">Which named gap does</text>
+<text x="470.0" y="84.5" text-anchor="middle">this hire close?</text>
+<rect class="fl" x="390" y="96" width="160" height="44"/>
+<text x="470.0" y="115.5" text-anchor="middle">no named gap: hard</text>
+<text x="470.0" y="128.5" text-anchor="middle">to defend later</text>
+<line class="ac" x1="90.0" y1="140" x2="90.0" y2="152"/>
+<polygon points="90.0,152.0 87.3,145.6 92.7,145.6" fill="#1e3bd4"/>
+<line class="ac" x1="280.0" y1="140" x2="280.0" y2="152"/>
+<polygon points="280.0,152.0 277.3,145.6 282.7,145.6" fill="#1e3bd4"/>
+<line class="ac" x1="470.0" y1="140" x2="470.0" y2="152"/>
+<polygon points="470.0,152.0 467.3,145.6 472.7,145.6" fill="#1e3bd4"/>
+<rect class="fa" x="10" y="152" width="540" height="30"/>
+<text x="280.0" y="171.0" text-anchor="middle" font-weight="700" style="fill:#fff">A yes, at a specific level, on a specific seat</text>
+</svg><figcaption>Figure 16.1. The author's model of the hiring manager's decision.</figcaption></figure>
+
+<h3>One: is there a seat?</h3>
+
+<p>A seat is an approved, funded role. Three states matter: approved and open, approved but timed for next quarter, and "we are hoping to fund it". The third is not a no but a timing risk: weigh it before you plan your notice around it.</p>
+
+<h3>Two: at what level, and how sure are we?</h3>
+
+<p>The level on the seat is a scope statement. The author's reading: a wrong senior hire costs more than a wrong junior one, so doubt tends to resolve downward, and only evidence the notes can hold resolves it upward. Titles are not portable between companies, so a level is not a verdict on you.</p>
+
+<h3>Three: which gap does this hire close?</h3>
+
+<p>A team can have a gap in capacity, in a skill nobody has for the next project, in seniority (nobody to set design), in timing (a launch date) or in composition. Find the gap early: ask what hurts most, and say which part of your work is nearest to it.</p>
+
+<h2>Where the manager sits in your loop</h2>
+
+<p>Loops come in two shapes (the author's reading). In one you interview for a single team's opening and its manager is in the loop, often early. In the other you pass a general loop and then talk to managers who have a seat at the level you earned; if none has one, there is no offer yet. Ask the recruiter: "Is this loop for one team's opening, or a general loop followed by team matching?" If the team call is billed as a chat, prepare it as a round anyway. Chapter 4 covers a manager screen before the loop ("The hiring-manager screen").</p>
+
+<p>Some loops also include an interviewer from outside the team. Amazon describes one as an objective third party who decides with the hiring manager; Atlassian's handbook describes a values interviewer who "likely won't be a member of the team you're applying to join". Ask whether your loop has one: expect one story taken apart with "why?" two or three times, so prepare fewer stories to greater depth.</p>
+
+<h2>Evidence: what counts and what does not</h2>
+
+<p>Evidence comes in four grades (Figure 16.2); most level definitions turn on the last, scope (chapter 1). A candidate who speaks only in the first two is easy to like and hard to level up.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 214" role="img" aria-label="A ladder of four rows. Task, decision, decision with cost, scope across teams, each with an example sentence and what it proves; the lower two rows are highlighted as the evidence a level note needs.">
+<text x="10" y="16" text-anchor="start" font-weight="700">Four things a note can say about your work, weakest to strongest</text>
+<rect class="fl" x="10" y="30" width="150" height="34"/>
+<text x="85.0" y="51.0" text-anchor="middle" font-weight="700">TASK</text>
+<rect class="fl" x="166" y="30" width="200" height="34"/>
+<text x="266.0" y="51.0" text-anchor="middle">"I built the matching job."</text>
+<text x="374" y="51" text-anchor="start">What you did; proves little.</text>
+<rect class="fl" x="10" y="74" width="150" height="34"/>
+<text x="85.0" y="95.0" text-anchor="middle" font-weight="700">DECISION</text>
+<rect class="fl" x="166" y="74" width="200" height="34"/>
+<text x="266.0" y="95.0" text-anchor="middle">"I chose upserts over a lock."</text>
+<text x="374" y="95" text-anchor="start">That you chose; not why.</text>
+<rect class="fa" x="10" y="118" width="150" height="34"/>
+<text x="85.0" y="139.0" text-anchor="middle" font-weight="700" style="fill:#fff">DECISION + COST</text>
+<rect class="fl" x="166" y="118" width="200" height="34"/>
+<text x="266.0" y="139.0" text-anchor="middle">"Key storage was the cost."</text>
+<text x="374" y="139" text-anchor="start">Option, constraint, cost.</text>
+<rect class="fa" x="10" y="162" width="150" height="34"/>
+<text x="85.0" y="183.0" text-anchor="middle" font-weight="700" style="fill:#fff">SCOPE ACROSS TEAMS</text>
+<rect class="fl" x="166" y="162" width="200" height="34"/>
+<text x="266.0" y="183.0" text-anchor="middle">"I ran it across two services."</text>
+<text x="374" y="183" text-anchor="start">Reach past your team.</text>
+</svg><figcaption>Figure 16.2. The evidence ladder. Senior and below need the third row, Staff and above the fourth.</figcaption></figure>
+
+<p>Claim the fourth row only if it is true: a lower level that sticks beats a higher level that fails in review.</p>
+
+<p><b>The "we" problem.</b> In the author's reading, notes record a vague "we" as inflated, and a claim to the whole system as untrue. Say what was yours: "I wrote the design and made the two decisions I described; another engineer built the gateway, which I reviewed." For a part you did not own, reason in the open: "I do not know the exact setting; I would expect X, because of Y." Going vague on your own design is what sounds evasive.</p>
+
+<h2>The project walk: ten minutes, one spine</h2>
+
+<p>Atlassian's handbook tells engineers to be "prepared to talk about a past project or two" in the manager interview. The trap is ten minutes of context before the first decision: notes record decisions and their costs, not context. Give the project a spine you can return to after each interruption.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 170" role="img" aria-label="A horizontal bar split in six blocks in proportion to minutes: context 1, diagram 2, your role half a minute, two decisions 4 highlighted, hardest problem 2, result half a minute.">
+<text x="10" y="16" text-anchor="start" font-weight="700">Ten minutes on one project (the author's spine; 10.0 min in total)</text>
+<rect class="fl" x="10.0" y="30" width="54.0" height="34"/><text x="37" y="51" text-anchor="middle">1</text>
+<rect class="fl" x="64.0" y="30" width="108.0" height="34"/>
+<text x="118.0" y="51" text-anchor="middle">2 Diagram</text>
+<rect class="fl" x="172.0" y="30" width="27.0" height="34"/><text x="185.5" y="51" text-anchor="middle">3</text>
+<rect class="fa" x="199.0" y="30" width="216.0" height="34"/>
+<text x="307.0" y="51" text-anchor="middle" style="fill:#fff">4 Two decisions</text>
+<rect class="fl" x="415.0" y="30" width="108.0" height="34"/>
+<text x="469.0" y="51" text-anchor="middle">5 Hardest problem</text>
+<rect class="fl" x="523.0" y="30" width="27.0" height="34"/><text x="536.5" y="51" text-anchor="middle">6</text>
+<text x="10" y="86" text-anchor="start">1. Context: 1 min</text>
+<text x="10" y="99" text-anchor="start">2. Diagram in words: 2 min</text>
+<text x="10" y="112" text-anchor="start">3. Your role: 30 s</text>
+<text x="10" y="125" text-anchor="start">4. Two decisions: 4 min</text>
+<text x="10" y="138" text-anchor="start">5. Hardest problem: 2 min</text>
+<text x="10" y="151" text-anchor="start">6. Result, hindsight: 30 s</text>
+<text x="330" y="99" text-anchor="start" font-weight="700">The score is in the fourth block:</text>
+<text x="330" y="112" text-anchor="start">options, choice, constraint, cost.</text>
+<text x="330" y="138" text-anchor="start">If you are cut short, shrink blocks 1,</text>
+<text x="330" y="151" text-anchor="start">2 and 5. Never shrink block 4.</text>
+</svg><figcaption>Figure 16.3. The ten-minute project spine, drawn to scale.</figcaption></figure>
+
+<p>The 30-minute call (Figure 16.4) gives the walk 9 minutes, probes included, so rehearse a 6-minute spine too: context 30 s, diagram 1 min, role and result 30 s, two decisions 4 min (where "why not the lock?" lands); the hardest problem waits until asked. "How much was you?" (30 s) and "what breaks at ten times?" (2 min) add 2.5 minutes: 8.5 in all, 30 s spare.</p>
+
+<p>Choose a project where the design calls were yours, with a real trade-off, a failure and numbers you can defend. Prepare a second that shows a different strength. Prepare each of your two decisions as the same six lines, on paper, before the call.</p>
+
+<div class="example"><span class="tag">INVENTED example: a filled decision card</span>
+<p>Meera Iyer (invented), nine years in, built a settlement-matching job at an invented company, Finlane. All numbers are invented.</p>
+<pre>DECISION  How to make a rerun of a match run safe
+OPTIONS   (a) a lock so only one run proceeds
+          (b) idempotent upserts keyed on partner file + line
+          (c) delete-and-reload the day's rows
+CHOICE    (b)
+WHY       Reruns happen after late partner files, up to 3 times
+          a month. A lock would block the second run; delete-
+          and-reload left a 4-minute window of no data
+COST      One key per record: 1.2M lines x 365 = about 438M keys
+          a year, 13-26 GB depending on index overhead. Needed a
+          clean-up job at 13 months
+HINDSIGHT Same choice today. If reruns became rare I would take
+          the lock: simpler, and the storage cost is real</pre>
+<p>Said aloud this takes about two minutes. The last line, the condition under which she would choose differently, is what a manager reads as judgement. Storage is a range because 30 bytes is only the key; say the floor, the ceiling and which you would plan for.</p></div>
+
+<p>End the project with one bridge to their work ("your move to real time looks like the cutover we did; the part I would watch is the part that hurt us"). Then give two minutes to your hardest problem: how you found it, what you did, a number before and after, one thing you would do differently.</p>
+
+<h2>The depth probe: what breaks at 10x, and why not X</h2>
+
+<p>At SDE-3 and above the manager goes one level into the system you just described: "what breaks at ten times the load?", "walk me through the failure modes", "why not X?". These test whether you know your design's limits as numbers (author's reading). Use five lines as the shape.</p>
+
+<pre>LOAD        today's number, with a unit (lines a second, not "a lot")
+BOTTLENECK  the first thing that fails at 10x, and why that one
+MEASURE     the test that would show it, before building anything
+NOT YET     what you would deliberately not build, and the signal
+            that would change your mind
+FAILURES    two failure modes and what the design does for each</pre>
+
+<div class="example"><span class="tag">INVENTED example: a probe and a push-back</span>
+<p><b>Manager:</b> Your matching job is fine today. What breaks at ten times the volume?</p>
+<p><b>Meera:</b> Partner files land in a six-hour overnight window, about 1.2 million lines matched as each file arrives, roughly 55 a second; ten times is 550, which the database writes without trouble. The first thing I expect to fail is the key index: 13 months of keys, 14 to 28 GB, becomes 140 to 280 GB, and the database has 64 GB of memory. I would test it by replaying a month-end file at ten times into a copy, then a rerun, and plot p95 upsert time and cache hit rate against table size. I would not shard by partner now: two quarters of routing work for a limit we are not near. I would revisit when the key table passes 40 GB or p95 upsert time doubles. Two failures I plan for: a partial file after a failover, which is why reruns must be safe, and a poison file, which goes to a dead-letter folder with an alert and does not block the night's other files (about 400 a night).</p>
+<p><b>Manager:</b> Your keys are mostly new each night. Is the whole index really hot?</p>
+<p><b>Meera:</b> Probably not, and I should not have implied it. A night's new keys land at the end of each partner's range, so those pages stay in memory. Old pages are read on a rerun or a resent file. So I would measure the working set, with a normal night and a rerun night kept apart. If a normal night at ten times stays above 99% cache hits, the rerun is the first limit, not the index. Then I plan for the rerun and do not add 256 GB of memory.</p>
+<p><i>Annotation: the push-back is the real test. The answer concedes the point, names the measurement that settles it, and says what changes if it goes the other way. The weak version is "we would add more instances and Kafka".</i></p></div>
+
+<p>For "why not X?" use the decision card's shape: the constraint that ruled X out, what X would have given you, and the condition under which you would pick it. If you did not consider X, say so and reason about it now; that beats inventing a past deliberation.</p>
+
+<p><b>Your own RAG or LLM project</b> gets the same probe (author's reading). Bring one page: why retrieval, not a fine-tune or a longer prompt; how you chunked and what you scored; cost per query; what failed and how you measured it. Describe only what you built and measured: a framework's defaults are not your choices, and a side project is called one.</p>
+
+<div class="example"><span class="tag">INVENTED example: an LLM project under the probe</span>
+<p>Arjun (invented), four years in, built a reply drafter for an invented lender's 40-person support team. All numbers are invented.</p>
+<pre>WHY RAG   policy pages change weekly and replies must cite
+          them; a fine-tune would freeze last month's rules
+CHUNKS    by heading, 300-500 tokens; fixed 500-token cuts
+          split fee tables and missed 11 of 60 fee questions
+EVAL      200 real tickets, right page labelled by two agents;
+          right page in the top 5: 71% -> 88% after adding
+          keyword search; 20 answers a week checked by hand
+COST      3,000 tokens in, 300 out: about Rs 0.40 a query,
+          Rs 1,200 a month at 100 a day (the provider's bill)
+FAILED    week two: replies quoted a withdrawn fee page; the
+          index kept deleted pages. Fix: delete on unpublish,
+          a nightly count of indexed against live pages
+MEASURE   drafts edited before sending, 58% -> 31% in six
+          weeks; handle time too noisy at 40 people to claim</pre>
+<p><b>Manager:</b> Why not put the pages in the prompt? <b>Arjun:</b> 1,400 pages do not fit, and a tenth of them, about 70,000 tokens, costs over 20 times my 3,000 a question. That is arithmetic; I did not test it.</p>
+<p><i>Annotation: each choice is his, with a number and its source; the failure comes with its fix and its check; the untested answer is labelled. The weak version is "we used a framework and a vector database".</i></p></div>
+
+<h2>When the manager's slot holds a problem or a design</h2>
+<p class="for">For: SDE-1, SDE-2, SDE-3, Staff.</p>
+
+<p>In India a single team's manager round is often called "techno-managerial" (author's reading): the project walk, the depth probe, the people half and 20 minutes of a problem. Ask the recruiter in writing: "Will the hiring-manager round include a coding problem or a design question, and how long is it?" If the answer is "it depends on the manager", prepare 20 minutes of each. A 60-minute techno-managerial call (author's plan): their team 3, your pitch 2, project walk with the depth probe 12, people 8, the problem or design 20 and its probes 5, your questions 5: 55, with 5 spare for the block that overruns. A coding problem is chapter 7's round in less time: ask 2, plan 3, code 10, trace 3, one follow-up 2 (author's split). Cut the follow-up first and the trace last, because an answer nobody tested is the easiest to mark down.</p>
+
+<p>A design here is a 20-minute chapter 11 round. Use the depth-probe lines as the spine, and let one choice, one rejected option and its cost carry it.</p>
+
+<div class="example"><span class="tag">INVENTED example: 20 minutes of design in the manager's round</span>
+<p>An invented manager, Arvind, near the end of a 60-minute call: "One show, 10,000 seats, 1,000 booking requests at the same moment. Hold seats safely, and do not keep anyone waiting long." The candidate is invented too, Neha Kulkarni.</p>
+<pre>CLARIFY     "Specific seats, or any four together? How long may a
+            customer hold seats before paying?" Specific, up to 4
+            side by side, one minute.
+LOAD        "About 4,000 seat checks on 10,000 seats, in a burst."
+BOTTLENECK  "Not the load. The risk is two requests winning one
+            seat, a request holding 3 of its 4, or a hold lost
+            between the click and the payment."
+REJECTED    "One in-memory lock for the whole show. Fast: four
+            checks take microseconds, so 1,000 requests clear in
+            about 10 ms. Rejected for what it loses and where it
+            runs: a restart drops every hold mid-payment, and the
+            lock lives in one process, so no second server can
+            take over."
+SHAPE       "Holds are database rows. One transaction locks the 4
+            seat rows in seat order (no deadlock) and holds them
+            only if each is free or expired; fewer than requested,
+            roll back and answer 'taken'. A commit is about 2 ms:
+            behind one show lock, 2 s for the 1,000th person;
+            with row locks, different seats commit side by side."
+HOT SEATS   "If the burst wants the same front row, waiting row
+            locks queue like the show lock, and every waiter
+            holds a database connection. So lock with NOWAIT,
+            or a 50 ms lock timeout. NOWAIT answers 'taken' at
+            once, even if the holder rolls back; the
+            timeout, within 50 ms. The connection
+            pool is the ceiling."
+MEASURE     "Fire 1,000 requests at once, half at the same four
+            seats; check no seat went to two people, repeat; then
+            kill the server mid-burst and check every hold
+            survived. A pass is not proof, so I would break the
+            code on purpose and watch the test fail."
+NOT YET     "A cache or a queue in front of the database. One
+            database takes this burst; I add one if commit p95
+            passes 50 ms under the test."
+FAILURES    "A restart: holds survive, they are rows. An unpaid
+            hold expires after a minute. A payment that lands
+            after expiry: the sale is written only if the hold
+            id still matches; if not, refund and say so."
+ROLLOUT     "Behind a flag on one small show; watch holds that
+            become sales. The rollback is the flag."</pre>
+<p><i>Gave up / revisit when: the in-memory lock's speed, for holds that survive a restart; revisit as NOT YET says. The microsecond and 2 ms figures are the author's estimate (not measured); time your own database's commit.</i></p></div>
+
+<h2>Down-levelling: how it happens and how to answer</h2>
+
+<p>In the round it comes as a question: "Would you consider the level below?" Neither agree nor refuse. Ask which part of the next level the loop did not see, and offer the scope evidence it missed (author's sequence).</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p><b>Manager:</b> "Would you be open to the level below the one you interviewed for?" <b>Candidate:</b> "I would like to understand the gap first. Which part of the next level did today not show? If it is scope across teams: I ran the migration across the reporting and billing services, with a named owner for each. I can write that up by tomorrow." <b>Manager:</b> "That is fair. Send it and I will raise it with the panel."</p></div>
+
+<p>After the round the level is settled with the recruiter: the definitions, a written re-level date, and level before pay are chapter 18's "How a level is set, and what moves it".</p>
+
+<h2>Why you are leaving, why this team, GCC or product</h2>
+
+<p>A leaving reason is scored on what it says about you: a pull towards something is safe; a push away is safe if it is about scope or learning and stated without blame. Chapter 4 holds the recruiter version.</p>
+
+<table><thead><tr><th>Question</th><th>Weak</th><th>Stronger (invented)</th></tr></thead><tbody>
+<tr><td>Why leaving?</td><td>"My manager is bad and the pay is low."</td><td>"I have owned one system for three years. I want a team where the problems are not already solved, and yours is moving settlement to real time."</td></tr>
+<tr><td>Why us?</td><td>"Great brand."</td><td>"You said one outage a quarter comes from partner files. I fixed a version of that and would like to do it at your volume."</td></tr>
+<tr><td>GCC or product?</td><td>"GCCs are stable."</td><td>One true reason that is about the work, not the safety: who the users are, or what you want to own.</td></tr>
+<tr><td>Short stint, or a layoff?</td><td>Silence, blame, or hiding it.</td><td>The fact, the dates, and a reference: "The project was cut in month four; I stayed six months to hand it over. My manager there will confirm."</td></tr>
+</tbody></table>
+
+<p>Say only what a reference would back, and never criticise an employer by name: the manager hears how you would talk about them.</p>
+
+<h2>The SDE-2 track: what changes, what to skip</h2>
+
+<p class="for">For: SDE-1, SDE-2.</p>
+
+<p>The same three questions, at the SDE-2 row of chapter 15's bar table, with less time on people and strategy (author's reading). Ask the recruiter how long the call is.</p>
+
+<table><thead><tr><th>Part of the call</th><th>At SDE-2, do this</th></tr></thead><tbody>
+<tr><td>Project walk</td><td>One feature or service over weeks, your own part named, one decision card (Rohan's below); the why-not probe still comes.</td></tr>
+<tr><td>People</td><td>Reviews and helping a new joiner; a weak performer only as a peer: what you did, and when you told your lead.</td></tr>
+<tr><td>Failure</td><td>Your own mistake, a small cost, the fix, and the test that stops it coming back.</td></tr>
+<tr><td>Approach question</td><td>The seven parts (below) on a smaller system; say what you would ask your lead, not decide for the organisation.</td></tr>
+<tr><td>Your manager: a disagreement, and "IC or manager?"</td><td>The disagreement in their terms, your data, what you did when you lost; one true track and your steps toward it (worked below). Trap: being simply right, or "whatever the company needs".</td></tr>
+</tbody></table>
+
+<p>Skip the people-scope table and the director section. Answer "how would this scale?" in three lines (today's load, one bottleneck, one failure mode), not five. Keep the evidence ladder, the decision card and the questions you ask back. A 30-minute SDE-2 plan (author's): their team 3, your pitch 2, project walk 12, people and a failure 5, an approach question 4, your questions and close 4.</p>
+
+<div class="example"><span class="tag">INVENTED example: an SDE-2 decision card and a three-line scale answer</span>
+<p>Rohan Das (invented, three years in) built order export for merchants on an invented seller platform; numbers invented.</p>
+<pre>DECISION  How a merchant downloads a year of orders as a CSV
+OPTIONS   (a) build the file inside the request
+          (b) a background job that emails a link
+CHOICE    (b); the job and file format were mine, the email
+          template a teammate's
+WHY       The largest merchant has 200,000 orders; (a) took
+          41 s in a test, and the gateway times out at 30 s
+COST      A job table, a "preparing" screen, files deleted
+          after 7 days; three extra days of work
+HINDSIGHT Same choice. Revisit when: if most exports stay
+          under 5,000 rows, build those inline</pre>
+<p><b>Manager:</b> How would this scale?</p>
+<p><b>Rohan:</b> About 300 exports a day, 60 in the month's first hour. At ten times, the first thing to hurt is the job's read on the orders table in that hour, slowing checkout, so I would move exports to the read replica. The failure I plan for: a job that dies halfway restarts, and writes under a temporary name, so a half file is never linked.</p>
+<p><i>Annotation: one feature, his part named, one rejected option priced, then load, bottleneck, failure. That is the SDE-2 bar.</i></p></div>
+
+<h2>People scope: what the manager probes at SDE-3 and Staff</h2>
+
+<p class="for">For: SDE-3, Staff.</p>
+
+<p>From SDE-3 the people half carries as much of the level note as the project (author's reading). At Staff each row moves one step out: the person you grew is a senior, the incident crossed teams.</p>
+
+<table><thead><tr><th>Question</th><th>What they read</th><th>Evidence that lands</th><th>Trap</th></tr></thead><tbody>
+<tr><td>Mentoring: "Who have you grown, and how do you know?"</td><td>Whether people improve near you</td><td>One person, a measured outcome in them, a method that is not presence, your own miss (Meera's answer below); at Staff, a senior who now leads designs</td><td>"I was always available."</td></tr>
+<tr><td>A weak performer, as a lead without reports</td><td>Whether you act early and fairly</td><td>Them first, one dated expectation with help, then their manager: what you saw, not a verdict (below)</td><td>Their manager first, or doing their work quietly</td></tr>
+<tr><td>Hiring: "What do you write down when you interview?"</td><td>Whether you can hold a bar</td><td>Loops run, the signal you look for, a time a debrief changed your vote (Meera's at SDE-3, Vikram's at Staff, below)</td><td>"I can tell in five minutes."</td></tr>
+<tr><td>Cross-team or product: "A team you depend on says no"; "product wants the feature, you want the debt fixed"</td><td>Influence without authority; pricing quality</td><td>Their constraint in their words, each option's cost in hours or incidents a month, both views on one page if it goes up (Vikram's, below)</td><td>Escalation as the first step; "quality always comes first"</td></tr>
+<tr><td>On-call: "An incident you led?"</td><td>Ownership after launch</td><td>Minutes to detect and to mitigate, your first call, the postmortem action you owned and whether it shipped (worked below)</td><td>Blame, or actions with no owner</td></tr>
+</tbody></table>
+
+<p>The weak-performer row, worked: the "missed-sprint case" Meera names in the call below.</p>
+<div class="example"><span class="tag">INVENTED example: a weak performer, as a lead without reports</span>
+<p><b>Salma:</b> Someone on your project was not delivering, and you were not their manager. What did you do?</p>
+<p><b>Meera:</b> Ishaan (invented), an SDE-2 on the incremental runs, closed 2 of 7 tickets in a two-week sprint, each change back from review three or four times. I spoke to him first, alone, that week: the two numbers, then "what is in the way?". The upsert code was new to him, and he had not asked because I had called it simple in planning. We agreed one dated thing: the rerun handler merged by the 20th, with two half-hour pairings a week. Then I told his manager what I had seen and what we agreed, not a verdict. He merged on the 19th and closed 11 of 13 tickets in the next two sprints. My miss: the 2 of 7 was his second slip; I waited a sprint after the first.</p>
+<p><b>Salma:</b> And if he had missed the 20th? <b>Meera:</b> Then it is his manager's call. I hand over the dates and the review history, and keep pairing until told otherwise.</p>
+</div>
+<p>The on-call row, worked:</p>
+<div class="example"><span class="tag">INVENTED example: an incident she led</span>
+<p><b>Salma:</b> An incident you led?</p>
+<p><b>Meera:</b> A partner changed its file's column order after a release. The file landed at 01:45 with 42,000 lines; none matched, so all 42,000 became breaks. The per-file alert, more than 200 breaks in one file, fired at 01:52: seven minutes. My first call was finance on-call, to hold that partner's morning report. At 02:06, 14 minutes after the alert, the file was in the dead-letter folder and the night's other 399 files ran on; nothing reached the partner. The postmortem action I owned: a registered header per partner, checked at intake before matching, so a file that differs goes to dead-letter on its own. It shipped in week three and caught two more changed files that quarter.</p>
+<p><b>Salma:</b> Seven minutes to detect. Faster?</p>
+<p><b>Meera:</b> Only by checking before matching, which is why that was the action: the alert needs the whole file matched, the header check only its first line.</p>
+<p><i>[Notes: minutes to detect and to mitigate, the first call, an owned action that shipped, the detection gap turned into the fix.]</i></p></div>
+<p>The hiring row at SDE-3, and feedback:</p>
+<div class="example"><span class="tag">INVENTED example: hiring and feedback, at SDE-3</span>
+<p><b>Salma:</b> What do you write down when you interview?</p>
+<p><b>Meera:</b> About 30 SDE-1 and SDE-2 coding rounds in two years. Within ten minutes I write their first idea, the test they wrote unasked, and one quote; the test is the signal. Once I came to a debrief at no hire: an SDE-2 had frozen for six minutes. The design interviewer read out her priced options, so I re-read my notes: after the freeze, a correct solution, two edge cases tested. I had scored the freeze, not the work, and moved to hire.</p>
+<p><b>Salma:</b> Feedback that changed how you work?</p>
+<p><b>Meera:</b> My manager's: my design docs were right and unread. The incremental-runs doc ran 14 pages; 2 of 9 reviewers commented by the deadline. Now page one is the decision, its cost and my question; on the next doc, 7 of 9 commented in a week.</p>
+<p><i>[Notes: loops counted, one signal, her own vote moved by evidence; feedback with counts before and after.]</i></p></div>
+<p>A disagreement with your manager and "IC or manager?", asked at every level, are worked in the call below.</p>
+
+<h2>A full hiring-manager round, annotated</h2>
+
+<p>One senior call between an invented manager, Salma Rao, and Meera Iyer (invented, nine years in), compressed. The bracketed lines are what the manager writes.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 130" role="img" aria-label="A bar of thirty minutes split in seven blocks with the follow-up probes marked: team, a one-minute pitch, two minutes on the proudest work, project walk with the why-not and what-breaks-at-10x probes, people with the how-do-you-know probe, approach question with the what-if-it-slips probe.">
+<text x="10" y="16" text-anchor="start" font-weight="700">The 30-minute call and where the probes land (invented)</text>
+<rect class="fl" x="10" y="28" width="54" height="34"/>
+<text x="37" y="49" text-anchor="middle">Team 3</text>
+<rect class="fl" x="64" y="28" width="18" height="34"/>
+<text x="73" y="49" text-anchor="middle">1</text>
+<rect class="fl" x="82" y="28" width="36" height="34"/>
+<text x="100" y="49" text-anchor="middle">2</text>
+<text x="10" y="98" text-anchor="start">1 pitch, under a minute; 2 proudest of</text>
+<rect class="fa" x="118" y="28" width="162" height="34"/>
+<text x="199" y="49" text-anchor="middle" style="fill:#fff">Project walk 9</text>
+<rect class="fl" x="280" y="28" width="90" height="34"/>
+<text x="325" y="49" text-anchor="middle">People 5</text>
+<rect class="fl" x="370" y="28" width="90" height="34"/>
+<text x="415" y="49" text-anchor="middle">Approach 5</text>
+<rect class="fl" x="460" y="28" width="90" height="34"/>
+<text x="505" y="49" text-anchor="middle">Q and close 5</text>
+<text x="160" y="82" text-anchor="middle">probe: why not the lock?</text>
+<text x="335" y="98" text-anchor="middle">probe: how do you know?</text>
+<text x="440" y="82" text-anchor="middle">probe: and if it slips?</text>
+<line class="ac" x1="160" y1="62" x2="160" y2="70"/>
+<line class="ac" x1="335" y1="62" x2="335" y2="86"/>
+<line class="ac" x1="440" y1="62" x2="440" y2="70"/>
+<text x="10" y="118" text-anchor="start">probe: what breaks at 10x? (project walk, second half)</text>
+<line class="ac" x1="250" y1="62" x2="250" y2="106"/>
+</svg><figcaption>Figure 16.4. The call by minute, drawn to scale (30 minutes as the default length is the author's estimate, not measured); the probes test cost, depth, evidence and slip-planning.</figcaption></figure>
+
+<div class="example"><span class="tag">INVENTED example: a senior hiring-manager round (transcript)</span>
+<p><b>Salma:</b> The team first. We own payments callbacks and partner settlement, eleven engineers, two seats open.</p>
+<p><b>Meera:</b> What hurts most today?</p>
+<p><b>Salma:</b> Lost callbacks, about three a month, and the retry rules live in one engineer's head.</p>
+<p><i>[Notes: asked before pitching. Two facts she can reuse.]</i></p>
+<p><b>Meera (pitch):</b> I build settlement and callback systems. I moved partner-settlement matching from a nightly job to incremental runs, and ran a service that handled 400 partner files a night. The retry and recovery part is closest to your lost callbacks. I also grew one engineer from SDE-1. I want this seat because the callback path is where I would own the whole failure story.</p>
+<p><i>[Notes: system, proof nearest the team's problem, why this seat. Under a minute.]</i></p>
+<p><b>Salma:</b> The thing you are proudest of in the last two years?</p>
+<p><b>Meera:</b> The move to incremental runs. A typical file went from 14 hours to confirmation in about 9 minutes, and breaks stayed flat at about 30 a month. The cost was a fourth on-call rotation, and I would not call that free.</p>
+<p><b>Salma:</b> You chose upserts over a lock. Why not the lock?</p>
+<p><b>Meera:</b> [the decision card: reruns up to three a month; a lock blocks the second run; 13 to 26 GB a year in keys; the lock if reruns become rare.]</p>
+<p><i>[Notes: rejected option, constraint, cost, a condition for the opposite choice. Level-note material.]</i></p>
+<p><b>Salma:</b> How much of this was you?</p>
+<p><b>Meera:</b> The design, the key scheme, the rollout and four weeks on call were mine. The file parser was a teammate's, the finance sign-off my manager's. I led two engineers; I did not manage them.</p>
+<p><b>Salma:</b> What breaks at ten times the volume?</p>
+<p><b>Meera:</b> [the five lines: 55 to 550 a second; the key index passing memory; a replay test; no sharding until the key table passes 40 GB; a partial file after failover.]</p>
+<p><i>[Notes: load number, first bottleneck, measurement, a thing not built yet, a failure mode. Senior depth.]</i></p>
+<p><b>Salma:</b> Tell me about someone you grew.</p>
+<p><b>Meera:</b> Karan, an SDE-1 who could ship tickets but not choose between two designs. I gave him the retry queue and one rule: he writes the one-pager, I ask questions and do not write the fix. Review comments on his changes went from about eleven to four in six months, and in month five he ran the queue migration alone. I over-explained for two months and he stopped asking; I started every one-to-one with his questions.</p>
+<p><b>Salma:</b> How do you know it was you and not just Karan?</p>
+<p><b>Meera:</b> I do not, fully. Review count is a proxy. The method changed when I stopped answering for him, and his promotion write-up quoted the migration, not my help.</p>
+<p><i>[Notes: concedes the limit of her evidence. Strong.]</i></p>
+<p><b>Salma:</b> A time you disagreed with your manager?</p>
+<p><b>Meera:</b> The cutover to incremental runs. He wanted all 100 partners' 400 files on the new path in one night, for a month-end date promised to finance; I wanted twenty partners a week for five weeks. His terms: the date, and a nightly job nobody wanted to run twice. My data: a one-month replay in which eight of the 400 files parsed differently on the new path. He kept the date. I asked for one thing instead: the old job ran two more weeks, with a morning diff of its breaks against ours. The diff caught the eight files in week one; breaks stayed at about 30 a month. He was right about the date, I about the check.</p>
+<p><b>Salma:</b> In five years, IC or manager?</p>
+<p><b>Meera:</b> IC: the design across the settlement and callback paths, a senior or two growing beside me. I have led two engineers; I want their designs, not their reviews and pay. Steps so far: I run our design review this year, and took the cross-team cutover because nobody owned it. If the seat must become a manager's, say so now.</p>
+<p><i>[Notes: the disagreement in his terms, her data, what she kept when she lost, not simply right. One track, steps taken, not "whatever the company needs".]</i></p>
+<p><b>Salma:</b> Product wants the retries changed before a launch in four weeks. You think it needs six. What do you do?</p>
+<p><b>Meera:</b> I take the date as real and bring a range, six weeks, maybe eight, because retries touch the ledger. Then two options in writing: the launch partner only in four weeks with the rest after, or everything in six. The PM picks; I say what each costs.</p>
+<p><b>Salma:</b> How would you approach moving our callbacks to a queue, one quarter, four engineers?</p>
+<p><b>Meera:</b> Is latency also a complaint, and what are the limits? (Lost callbacks first; no new vendor; a freeze at quarter end.) Then done means no callback lost in a day, p95 under 30 seconds. Two shapes: a queue with a dead-letter store, or retries in the sender, rejected: each sender keeps its own rules. Run both paths side by side for two weeks, move the smallest partner first, keep the old path until week ten as the rollback. Risk: a callback sent twice, so the comparison counts duplicates too. Two engineers on the queue, one on the comparison, one moving partners: no slack. If it slips I cut the dashboard, not the comparison. Who would own the dead-letter store?</p>
+<p><b>Salma:</b> And if it slips by a month anyway?</p>
+<p><b>Meera:</b> I tell you in week six, not week eleven, with the partners that have moved and those that have not, and ask whether the freeze is firm. I would not drop the shadow run.</p>
+<p><b>Meera (her turn):</b> If it goes well, what does year one look like? And what would make you doubt me after this call?</p>
+<p><b>Salma:</b> The doubt: you have not run a team with reports. Year one is the callback path with two engineers.</p>
+<p><b>Meera:</b> Fair. I have mentored one engineer and handled a missed-sprint case as a lead, and Karan's manager can be a reference. Is that the gap you want closed?</p>
+<p><i>[Notes: asked for the doubt, got one, answered with evidence, not defence.]</i></p>
+<p><b>What the manager files:</b> seat yes (the callback path). Level SDE-3, supported by two decisions with costs, a lead role with exact credit and a people example with a conceded limit. Gap closed: callbacks. Doubt: formal reports.</p></div>
+
+<p><b>The approach question</b> ("how would you approach it?") in seven parts, a sentence or two each, as Meera answered it:</p>
+<pre>CLARIFY      the complaint and the limits
+SUCCESS      done as a number, with the limits
+SHAPE        two options, one rejected with its reason
+ROLLOUT      who moves first, and the rollback
+RISKS        the one that hurts, and the count that shows it
+TEAM, COST   who does what; does the date hold?
+ASK BACK     the gap you found, as a question</pre>
+<p>Naming a technology before SUCCESS is the usual miss.</p>
+
+<p>Pay ("current and expected?"), notice and buyout: chapter 2. A counter-offer and everything after the round: chapter 18.</p>
+
+<h2>Staff and Principal: a director or VP in the manager's seat</h2>
+
+<p class="for">For: Staff, Principal.</p>
+
+<p>At Staff the manager is often a director (author's estimate, not measured; chapter 17's skip-level table has the questions). Below, one question India centres often ask (author's reading): getting a say in decisions made at head office.</p>
+
+<div class="example"><span class="tag">INVENTED example: the new seat's first 90 days (a plan, not evidence)</span>
+<p><b>Director:</b> What would you do in your first 90 days?</p>
+<p><b>Vikram (invented, 13 years in):</b> First, which decision is waiting for this seat? <i>(Three teams run their own retry libraries: keep or merge.)</i> I made that call at my current employer, so month one is a count: retry paths, owners, incidents a quarter each. By day 45 a shared dashboard ships, so the three teams argue from one set of numbers. By day 60, a one-pager with "do less" as option A, which the three leads review before you see it. No re-architecture this quarter.</p>
+<p><b>Director:</b> Two of those teams decide at head office, hours behind us. How do you get a say?</p>
+<p><b>Vikram:</b> In writing, early: the page goes out two days before their design review, and I ask for fifteen minutes in it, their morning, my evening. If they decide without me, I ask for the reason in writing and keep counting.</p>
+<p><b>Director:</b> And if the leads say no?</p>
+<p><b>Vikram:</b> Option A ships: the dashboard, with the incident count each quarter. If it does not fall in two quarters, the data makes the case, not me.</p>
+<p><i>[Notes: asked for the decision before planning; measured before proposing; a written route into a decision made elsewhere; a plan for losing.]</i></p></div>
+
+<h3>The Staff call and a decision at scope</h3>
+<p class="for">For: Staff.</p>
+<p>The Staff bar needs one decision card from Figure 16.2's fourth row, made and measured, not planned. Vikram's is from his current employer, two years ago:</p>
+<div class="example"><span class="tag">INVENTED example: a past decision card across teams</span>
+<pre>DECISION  Three teams' retry libraries: keep three or merge
+OPTIONS   (a) keep three, add one shared dashboard (do less)
+          (b) merge into the cards team's library; the
+              platform team owns it
+          (c) move retries into the queue service
+CHOICE    (b), once (a)'s dashboard had a quarter of counts
+WHY       9 retry incidents a quarter, 6 from one library's
+          missing backoff; (c) put three teams on a queue
+          nobody ran yet
+COST      Their own time to move: payments 160 h,
+          lending 120 h; half a platform engineer to own it
+OWNER     Platform owns the library; each team its retry
+          rules and alerts
+RESULT    9 retry incidents a quarter before; 3 a quarter
+          in the two quarters after, none from backoff
+CREDIT    Mine: the count, the page, choosing (b) and its
+          owner. Rhea's: the merge design and the cross-
+          team review. Platform built the library; payments
+          and lending moved their own calls, with my help
+REVISIT   Incidents not halved two quarters after the merge,
+          or a team needs ordering the library lacks: (c)</pre>
+<p><b>Director:</b> How do you grow a senior? <b>Vikram:</b> Rhea wrote clean code and avoided design reviews. I handed her the merge's design, not its code, and came to her first two reviews only. By month four she ran the cross-team review; she leads the queue work now.</p>
+<p><b>Director:</b> What did you decide not to do? <b>Vikram:</b> Option (c) that year: it fixed ordering nobody had asked for, at a quarter of three teams' time.</p>
+<p><b>Director (the second decision):</b> Why platform, not the cards team, whose library it was? <b>Vikram:</b> Cards had one engineer who knew it, and two other teams would have paged them. <b>Director:</b> Half an engineer sounds low. <b>Vikram:</b> It may have been; it was the cards team's hours over two quarters, before two more teams used it. So platform logged its hours for a quarter, with a second owner if they passed one engineer. They did not.</p>
+<p><b>Director:</b> What breaks at ten times today's load? <b>Vikram:</b> Today the three teams retry about 900 calls a minute at the month-end peak, across four partner banks. At 9,000 the library holds and the banks' rate limits break: one library retries all three teams in step, so a slow bank gets one storm, not three spread out. In step hurts: 9,000 a minute is about 38 a second a bank if spread evenly, under the smallest bank's limit of 50, but two seconds of retries fired in one is 75. So jitter goes in first: each retry waits a random part of its backoff. I would replay a month-end hour at ten times against the bank simulator and count retries per bank a second against each limit. Not yet: a shared retry budget, unless a bank still passes its limit with jitter. Failures: a bank down for an hour, so retries back off and park in the owning team's dead-letter table; a bad release, so teams pin versions and platform upgrades one team at a time.</p>
+<p><b>Director:</b> What do you write down when you interview?</p>
+<p><b>Vikram:</b> Within ten minutes of the call, three lines: their decision and its cost, in their words; one claim I could check, with its number; what I did not see, as a question. About 40 loops in two years; the signal is whether they price the option they rejected. Last year two interviewers had a Staff candidate at hire on a queue design. My notes had her words on the dead-letter path, "the queue handles it", and on what happens when it fills, "it will not". I read both lines out; the votes moved to Senior, and so did the offer.</p>
+<p><i>[Notes: loops counted, one signal, written words doing the work in the debrief.]</i></p>
+<p><b>Director:</b> A team you depend on says no. What then?</p>
+<p><b>Vikram:</b> Their constraint, in their words. This year: the 3 retry incidents a quarter that survived the merge, one a month, are parked retries nobody replayed; each team's dead-letter table alerts differently. I asked the queue team to host one store, a slice of option (c). Their no: two engineers, twelve teams, and a store means retention rules and a 2 a.m. page. One page, their constraint at the top. Keep three tables: 1 a month, no hours. A shared store: about 0 a month, three weeks of the queue team, the pages for good. Do less: one platform alert on all three tables, two days; it takes the half that were missed alerts: about 1 in two months. We shipped the alert; the store is in the queue lead's next-quarter plan, in his writing. A second no: both views go to you on that page, and the count keeps running.</p>
+<p><i>[Notes: the no as a constraint; three options in one unit, incidents a month, hours beside; the small one shipped; escalation last, in writing.]</i></p>
+<p><b>Director (the doubt):</b> Your work stayed in one team. The card is your own team's library with a new owner.</p>
+<p><b>Vikram:</b> The library was ours; most of the hours were not. My own hours over the merge's two quarters, logged apart from the teams' time on the card: about 400, 260 of them on teams I did not run. Payments, about 130: their retry-rule review, two weeks beside their lead on their cutover on-call, their dead-letter table. Lending, about 90: pairing on the rules their old library skipped, and their month-end replay. Platform, about 40: the ownership page and the on-call handover. Cards took the other 140. Their leads are my references for that.</p>
+<p><b>Director:</b> Hours are presence. What did payments do differently because of you?</p>
+<p><b>Vikram:</b> They planned to keep their old library behind a flag for a quarter. Six of the nine incidents were theirs, all from its missing backoff; with that count on one page they cut the flag after three clean weeks.</p>
+<p><i>[Notes: reach as a count, 260 of 400 hours outside his team, named per team; one decision another team changed on his numbers; a reference offered. Not "I influenced three teams".]</i></p></div>
+<p><b>Drill, Staff version.</b> A partner plays a director for 30 minutes: team and pitch 3 (box 1), first 90 days and the head-office route 4, the card as your project walk 8 (box 2: the merge with "why not (c)?", then who owns it; boxes 3, 4 and 6 land here), ten times from today's load 2 (box 5), a senior you grew 3, hiring 2 and a team that says no 3 (the people table's Staff rows), the doubt and close 5 (box 7). At Staff the doubt is usually reach, answered above with hours on teams you did not run. Director calls often run 45 to 60 minutes (author's estimate, not measured); the same blocks stretch. At 45: the card walk to 15, the no to 5, the doubt and close to 8, and "what did you decide not to do?" 3. At 60: the card walk to 20, ten times to 6, the senior to 6, hiring to 3, the no to 5, the doubt and close to 10, "not to do" 3. A director who sets a design: the 60-minute plan above.</p>
+
+<h2>Questions to ask the manager</h2>
+
+<table><thead><tr><th>Ask</th><th>What it tells you</th></tr></thead><tbody>
+<tr><td>"Is this seat approved and open now, or timed?"</td><td>Question one: a timing risk against your notice period.</td></tr>
+<tr><td>"What hurts most on the team today?"</td><td>Question three: the gap you can name in your close.</td></tr>
+<tr><td>"What does year one look like at this level?"</td><td>The level in the manager's head.</td></tr>
+<tr><td>"What would make you doubt me after this call?"</td><td>The reservation, while you can still answer it.</td></tr>
+</tbody></table>
+
+<h2>Practice and a rubric</h2>
+
+<p><b>Drill: a recorded 30-minute call.</b> A partner plays Salma and asks her probes, in order, about your project: proudest work, why not the rejected option, how much was you, ten times, someone you grew, "how do you know?", a disagreement with your manager, "IC or manager?", a slipped date, an approach question, "and if it slips?". Keep Figure 16.4's minutes (SDE-1 and SDE-2: the SDE-2 plan; Staff and Principal: their drills above) and stop at 30:00, or 60:00 on the 60-minute plan, scoring its 20-minute problem block with chapter 7's judging boxes (How the round is judged: 3 of 4, Verification among them) or chapter 11's rows (A rubric to score your own answer: Scope, Numbers, Mechanism, Failure). Score the recording within the hour, not your memory. Next day, redo only the block with the longest pause. The rubric is the author's construct, not any company's; tick only what the recording shows.</p>
+
+<table><thead><tr><th>Box</th><th>Marked up</th><th>Marked down</th><th class="box">Seen</th></tr></thead><tbody>
+<tr><td>1 Seat, level, gap</td><td>Asked if the seat is open and what hurts most, before pitching</td><td>Pitched before asking anything</td><td class="box"></td></tr>
+<tr><td>2 Two decisions</td><td>Each with a rejected option, constraint, cost and revisit condition</td><td>"We used Kafka because it is scalable"</td><td class="box"></td></tr>
+<tr><td>3 Credit</td><td>Your part, a teammate's and your manager's named</td><td>A vague "we", or the whole system claimed</td><td class="box"></td></tr>
+<tr><td>4 A number</td><td>A before and an after, with a unit</td><td>"Much faster"</td><td class="box"></td></tr>
+<tr><td>5 Ten times</td><td>The five lines (SDE-1, SDE-2: three) from today's load as a number</td><td>"Add instances and Kafka"</td><td class="box"></td></tr>
+<tr><td>6 Push-back</td><td>Conceded, with the test that settles it and what changes</td><td>Defended, or dropped without a test</td><td class="box"></td></tr>
+<tr><td>7 The doubt</td><td>Asked for, and answered with evidence</td><td>Not asked, or argued with</td><td class="box"></td></tr>
+</tbody></table>
+
+<h3>The bar by level: hire and strong hire</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A push-back, taken well</th></tr></thead>
+<tbody>
+<tr><td>SDE-1, SDE-2</td><td>6 of 7 boxes; two decisions at feature size, like Rohan's</td><td>Box 5 in all five lines, not three</td><td>Conceded with the test that settles it</td></tr>
+<tr><td>SDE-3</td><td>6 of 7, plus one people answer with the evidence that "People scope" asks for</td><td>The doubt asked for and answered</td><td>Turned into one changed decision and its number</td></tr>
+<tr><td>Staff</td><td>All 7; one decision at scope across teams (Figure 16.2's fourth row)</td><td>A standard others kept without you</td><td>Asked for late; gaps raised first</td></tr>
+<tr><td>Principal</td><td>All 7; one decision several organisations adopted, still followed by new systems (chapter 17's Reach row); the bet that failed</td><td>What you stopped others building, priced</td><td>Rarely needed</td></tr>
+</tbody></table>
+
+<p>Two clean calls at your bar, different partners and days, is chapter 5's gate line.</p>
+
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<h2 class="src">Sources</h2><div class="sources"><ol>
+<li>Atlassian, "Atlassian engineering interview handbook", https://www.atlassian.com/company/careers/resources/interviewing/engineering, no publication date shown, read 2 Nov 2026 (the company's own page). Used for the manager interview, preparing a past project or two, the values interviewer outside the team, and saying so when you do not know.</li>
+<li>Amazon, "What is an Amazon bar raiser?", https://aboutamazon.com/news/workplace/amazon-bar-raiser, no publication date shown, read 2 Nov 2026 (the company's own page). Used for the objective third-party interviewer who decides with the hiring manager.</li>
+<li>Not sourced, so the author's reading: how managers decide, the three questions, the evidence grades, the call plans, the rubric, the people table and every figure in an example box.</li>
+</ol></div>

@@ -1,0 +1,31 @@
+<figure class="scene" data-after="the-first-ten-minutes-in-an-unfamiliar-tool">
+<svg viewBox="0 0 360 330" role="img" aria-label="The first ten minutes in an unfamiliar AI tool, in six moves: lock the settings, ask which files it read, ask one read-only question, make a one-line edit, run the tests, and find the fresh chat.">
+<g data-s="1"><path d="M84 36V88"/><text class="sm c-mute" x="70" y="41" text-anchor="end">0-2</text><circle cx="84" cy="36" r="6"/><text x="100" y="36">Lock the settings</text><text class="sm c-mute" x="100" y="55">auto-run and auto-accept off</text><text class="sm c-mute" x="70" y="93" text-anchor="end">2-4</text><circle cx="84" cy="88" r="6"/><text x="100" y="88">Which files did you read?</text><text class="sm c-mute" x="100" y="107">check the list with a search</text></g>
+<g data-s="2" class="c-code"><path d="M84 88V192"/><text class="sm" x="70" y="145" text-anchor="end">4-6</text><circle cx="84" cy="140" r="6"/><text x="100" y="140">One read-only question</text><text class="sm" x="100" y="159">verify the answer with grep</text><text class="sm" x="70" y="197" text-anchor="end">6-8</text><circle cx="84" cy="192" r="6"/><text x="100" y="192">A one-line edit</text><text class="sm" x="100" y="211">accept, reject, undo a hunk</text></g>
+<g data-s="3" class="c-go"><path d="M84 192V296"/><text class="sm" x="70" y="249" text-anchor="end">8-9</text><circle cx="84" cy="244" r="6"/><text x="100" y="244">Run the tests</text><text class="sm" x="100" y="263">in its terminal, then yours</text><text class="sm" x="70" y="301" text-anchor="end">9-10</text><circle cx="84" cy="296" r="6"/><text x="100" y="296">Find the fresh chat</text><text class="sm" x="100" y="315">the reset for a wrong thread</text></g>
+</svg>
+<ol><li>In the first two minutes you set the tool so nothing changes until you click, then ask which files it read.</li><li>Next you test it with a question you can check yourself, then learn the keys for accepting, rejecting and undoing one hunk.</li><li>Last you run the tests where the interviewer can see them, and find how to start a fresh chat.</li></ol>
+<figcaption>The first ten minutes in an unfamiliar tool. The minutes are the author's estimate.</figcaption>
+</figure>
+
+<figure class="scene" data-after="a-worked-60-minute-round-with-a-planted-bug">
+<svg viewBox="0 0 360 410" role="img" aria-label="An AI patch passes the visible test of three lines at 333 paise and 10 per cent. Worked by hand, 994 at 10 per cent should give 895, but the patch gives 894. The candidate writes his own half-up discount and gets 895.">
+<g data-s="1"><rect x="10" y="14" width="340" height="40" rx="10"/><text x="24" y="40">Visible test: 3 x 333, 10% off</text><text class="sm c-mute" x="10" y="78">expects 899</text></g>
+<g data-s="2" class="c-beh"><rect class="fill" x="10" y="96" width="340" height="40" rx="10"/><text x="24" y="122">AI patch gives 899: test passes</text></g>
+<g data-s="3" class="c-code"><rect x="10" y="160" width="340" height="40" rx="10"/><text x="24" y="186">By hand: 994 at 10%</text><text class="sm" x="10" y="224">discount 99.4 rounds to 99, total 895</text></g>
+<g data-s="4" class="c-miss"><rect class="fill" x="10" y="244" width="340" height="40" rx="10"/><text x="24" y="270">AI patch gives 894: wrong</text><text class="sm" x="10" y="308">it truncates the total, but the rule</text><text class="sm" x="10" y="330">rounds the discount half up</text></g>
+<g data-s="5" class="c-go"><rect class="fill" x="10" y="352" width="340" height="40" rx="10"/><text x="24" y="378">His own discount(): 895</text></g>
+</svg>
+<ol><li>The failing test has three lines of 333 paise at 10 per cent off, and it expects 899.</li><li>The assistant's patch returns 899, so the visible test passes. You do not stop here.</li><li>You find a number where the rule and the patch could differ and work it by hand. 994 at 10 per cent should give 895.</li><li>The patch gives 894. It truncates the total, while the rule rounds the discount half up.</li><li>You write the discount function yourself, keep the assistant's loop, and your test now gives 895.</li></ol>
+<figcaption>A patch that passes the visible test and is still wrong. The repository and figures are invented.</figcaption>
+</figure>
+
+<figure class="scene" data-after="how-the-round-is-marked">
+<svg viewBox="0 0 360 290" role="img" aria-label="The five-minute diff review, one check a minute: scope, symbols, failure paths, the rule worked by hand, and tests.">
+<g data-s="1"><path d="M84 36V92"/><text class="sm c-mute" x="70" y="41" text-anchor="end">Min 1</text><circle cx="84" cy="36" r="6"/><text x="100" y="36">Scope</text><text class="sm c-mute" x="100" y="55">unasked changes are suspect</text><text class="sm c-mute" x="70" y="97" text-anchor="end">Min 2</text><circle cx="84" cy="92" r="6"/><text x="100" y="92">Symbols</text><text class="sm c-mute" x="100" y="111">do methods and imports exist?</text></g>
+<g data-s="2" class="c-code"><path d="M84 92V204"/><text class="sm" x="70" y="153" text-anchor="end">Min 3</text><circle cx="84" cy="148" r="6"/><text x="100" y="148">Failure paths</text><text class="sm" x="100" y="167">quiet defaults, early ack</text><text class="sm" x="70" y="209" text-anchor="end">Min 4</text><circle cx="84" cy="204" r="6"/><text x="100" y="204">The rule</text><text class="sm" x="100" y="223">work one number by hand</text></g>
+<g data-s="3" class="c-go"><path d="M84 204V260"/><text class="sm" x="70" y="265" text-anchor="end">Min 5</text><circle class="fill" cx="84" cy="260" r="6"/><text x="100" y="260">Tests</text><text class="sm" x="100" y="279">add one the old code fails</text></g>
+</svg>
+<ol><li>In minute one you look for any change you did not ask for. In minute two you check that every method, field and import exists in this version.</li><li>Minute three checks failure paths, like a catch block that returns a default. Minute four works one number by hand.</li><li>Minute five runs the tests, then adds one that fails on the old code and does not share the new code's assumption.</li></ol>
+<figcaption>The five-minute diff review. The split into minutes is the author's estimate.</figcaption>
+</figure>

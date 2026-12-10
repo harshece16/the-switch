@@ -1,0 +1,309 @@
+<!-- title: The behavioural round | blurb: What the behavioural round scores, STAR with a time budget, Amazon-style leadership-principle and bar-raiser handling, a worked hypothetical, a bank of eight stories with the extraction worksheet, six worked stories, an early-career story and five senior models, the follow-up ladder, one senior answer, Staff and Principal stories under probes (a cross-org story, a decision lost, a stop priced, a senior grown, a bet that failed), a project deep-dive at team and platform scale, and a record-yourself drill. -->
+
+<p class="lede">A behavioural round is an evidence hunt. The interviewer asks for one past event, notes nearly word for word what you did, files each piece under a competency and rates it against a written rubric. People who never met you read those notes and decide. So what scores is a story that can be written down: a headline first, "I" for your decisions, the option you turned down and its cost, a number with how it was measured, and a reflection already acted on.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> read · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> read</p>
+<p>Every level gets this round; what changes is the stories' scope (the bar table) and the probes' depth. Staff and Principal: their section below, then chapter 17.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span><p>General information. Company pages were read between 31 Oct and 4 Nov 2026 and change. Every person, number and story below is INVENTED. A claim about how interviewers behave that names no source is the author's reading, not measured.</p></div>
+
+<h2>What the round is for</h2>
+<p>Several interviewers decide together, so their notes must be comparable. Google's guide to structured interviewing (re:Work, "Updated March 2026") lists role-relevant questions, "Recording comprehensive feedback of candidate answers so evaluators can easily review responses", standard rubrics and calibration.</p>
+<p>The guide separates two question types; read which you were asked.</p>
+<table><thead><tr><th>Type</th><th>Sounds like</th><th>How to answer</th></tr></thead><tbody>
+<tr><td>Behavioural</td><td>"Tell me about a time you disagreed with a teammate."</td><td>One real event: your decisions, a result, a reflection. Not "what I usually do".</td></tr>
+<tr><td>Hypothetical</td><td>"What would you do if two teams wanted opposite things from your service?"</td><td>Ask what you need to know, state assumptions, give two options with costs, choose, say what would change your mind. One real sentence afterwards helps.</td></tr>
+</tbody></table>
+<div class="example"><span class="tag">INVENTED: the hypothetical above, in five steps</span>
+<p>"First I would ask each team what it needs and by when. Say search wants prices cached for an hour and payments wants every price live, and both are fair. Option one: one rule for all, cheap, and one team loses. Option two: a freshness setting per caller, about two weeks of work. I choose the setting, default live: a stale price costs money, a stale search result a click. If live reads tripled database load, I would revisit. Last year one timeout flag settled a fight like this."</p>
+<p><b>Page:</b> questions first, assumptions aloud, two priced options, a choice with its reason, the trigger to change, one real sentence.</p></div>
+<p>Amazon's SDE II prep page says the loop has four 55-minute interviews and each interviewer "will typically ask two or three behavioral-based questions"; its SDE III page says the same of five 55-minute interviews, plus a 60-minute screen where half the time is Leadership Principles. That is eight to twelve questions at SDE II and ten to fifteen at SDE III. Plan for eleven stories at every level: the eight slots below plus three spares: learnt fast, a second incident and a second conflict, the last two at your level's scope (at Principal, chapter 17's: across organisations, and with a VP or peer Principal). Level moves the scope, not the count. Hours set the order: chapter 5's "The 4-week plan" gives Stories 3.5 hours: Mock 1's four, S3, S5, S6, S8 (Principal adds S7); the next four, S1, S2, S4, S7, and the spares need the 12.0 of "The 10-week plan". For Amazon in four weeks, week 2's Outreach hour (Stories 4.5) covers the next four as 15-minute half pages (author's estimate, not measured); eight stories, each at most twice under different principles, cover fifteen.</p>
+
+<h2>The shape: STAR with a time budget</h2>
+<p>STAR is Situation, Task, Action, Result: the situation with a number for the stakes, the task you owned, two to four decisions each with its reason and the option you turned down, a result against a baseline, and one reflection. The fifth beat is the author's addition; no source here says interviewers score the letters. Figure 15.1 draws the ceiling: two minutes, half of it action.</p>
+<figure class="fig"><svg viewBox="0 0 560 120" role="img" aria-label="A 120 second story to scale: situation 15 s, task 10 s, action 60 s, result 20 s, reflection 15 s">
+<text x="10" y="16" text-anchor="start">One story, 120 seconds at most, drawn to scale (4.5 px per second)</text>
+<rect class="fl" x="10" y="26" width="67.5" height="40" rx="2"/><text x="44" y="50" text-anchor="middle">Situation</text>
+<rect class="fl" x="77.5" y="26" width="45" height="40" rx="2"/><text x="100" y="50" text-anchor="middle">Task</text>
+<rect class="fa" x="122.5" y="26" width="270" height="40" rx="2"/><text x="257" y="50" text-anchor="middle" style="fill:#fff">Action: 2 to 4 decisions, 60 s</text>
+<rect class="fl" x="392.5" y="26" width="90" height="40" rx="2"/><text x="437" y="50" text-anchor="middle">Result 20 s</text>
+<rect class="fl" x="482.5" y="26" width="67.5" height="40" rx="2"/><text x="516" y="50" text-anchor="middle">Reflect</text>
+<text x="10" y="92" text-anchor="start">Two minutes is a ceiling. The stories below run 94 to 170 words, 40 to 73 seconds at 140 a minute.</text>
+<text x="10" y="108" text-anchor="start">Time you save goes to the probes, where the rating is made.</text>
+</svg><figcaption>Figure 15.1. The time budget of one story.</figcaption></figure>
+
+<h2>What gets scored</h2>
+<p><b>Google</b> (re:Work guide) defines three attributes: role-related knowledge, problem solving and leadership. It pairs "Tell me about a time" questions with role knowledge and "Imagine if" questions with problem solving, and rates on four levels: outstanding, solid, borderline, poor. For individual contributors it describes "emergent leadership": taking initiative, working across teams, and a drive for self-development.</p>
+<p><b>Atlassian</b> (engineering interview handbook, 2 Nov 2026) runs a separate values interview "to assess your alignment with Atlassian's five values", often with someone outside engineering, and a manager interview where you "talk about a past project or two". The handbook does not list the five values; read them on Atlassian's own pages. <b>Microsoft</b> has stated, in a regional 2022 post, that it looks for a growth mindset: curiosity and "recognizing that failure happens along the way to mastery". Confirm the current form with your recruiter.</p>
+<p>When nothing is published, prepare against these seven, the author's synthesis, no company's list.</p>
+<table><thead><tr><th>Competency</th><th>The interviewer listens for</th><th>Evidence that scores</th></tr></thead><tbody>
+<tr><td>Scope</td><td>How far your decisions reached</td><td>Teams or users affected, money at stake, how long it lasted</td></tr>
+<tr><td>Ownership</td><td>Acting unasked; owning failures</td><td>"I noticed, I decided, I followed up three weeks later"</td></tr>
+<tr><td>Conflict</td><td>Raised directly, with data, relationship kept</td><td>The other side's view stated fairly</td></tr>
+<tr><td>Ambiguity</td><td>Progress with missing information</td><td>The assumption written down, the cheap test, the revisit</td></tr>
+<tr><td>Growth</td><td>Behaviour changed by feedback</td><td>What you do differently now, with a later example</td></tr>
+<tr><td>Collaboration and leadership</td><td>Direction without a title</td><td>Who you persuaded and how; who did the work</td></tr>
+<tr><td>Judgement</td><td>Options weighed</td><td>Two options with costs, one chosen, what would change your mind</td></tr>
+</tbody></table>
+<p>Answer the question asked; if your closest story shows another competency, say so in the first sentence.</p>
+
+<h2>Amazon-style rounds: leadership principles and the bar raiser</h2>
+<p>Amazon publishes sixteen Leadership Principles, all in the table below. Its prep pages say interviewers ask about "the 'what' and 'how' of your experiences, as well as the 'why' of your decisions" and tell you to use STAR. The page lists no example questions and does not say which principles are probed most; the choices below are the author's.</p>
+<p><b>The bar raiser.</b> Amazon's own page describes an interviewer from outside the hiring team who acts as an objective third party, helps decide which principles the loop should test, and shares the final hiring decision with the hiring manager; it states an aim of hiring people better than 50 per cent of their would-be peers. Loops that copy Amazon's may name it differently; ask who is from outside the team. In the author's reading, that interviewer has no stake in the seat and probes until a story breaks: prepare each lead story for the whole ladder below.</p>
+<p><b>Moves for an Amazon-style loop.</b></p>
+<ol>
+<li>Map one story to each principle you expect and tell each story to one interviewer, because the debrief reads notes together; reuse it only under a different principle.</li>
+<li>Put the principle in the result, not the first sentence. "I showed Ownership" is a label the interviewer writes.</li>
+<li>Expect metrics. Amazon's page says answers "should include metrics or data where applicable". Bring the number and its source.</li>
+<li>For Dive Deep and Insist on the Highest Standards, rehearse one story three questions deep: the count and how it was counted, why the metric missed it, and the limit of your fix.</li>
+<li>For Have Backbone, Disagree and Commit, name the other side's best argument, say you disagreed once with evidence, and show the commitment after the decision.</li>
+</ol>
+<table><thead><tr><th>Principle (Amazon's words)</th><th>Story slot</th><th>The line the page needs</th></tr></thead><tbody>
+<tr><td>Customer Obsession: "Leaders start with the customer and work backwards."</td><td>Won with data (S4)</td><td>Start from the user's wait: the feature shipped and p95 stayed under budget</td></tr>
+<tr><td>Ownership: "don't sacrifice long-term value for short-term results"</td><td>Your fault (S8)</td><td>You told operations first and made the job refuse a second file</td></tr>
+<tr><td>Dive Deep: "skeptical when metrics and anecdote differ"</td><td>Won with data (S4)</td><td>The 35 ms measured end to end on production-shaped data, not an opinion</td></tr>
+<tr><td>Deliver Results: "with the right quality and in a timely fashion"</td><td>Led others (S5)</td><td>Meera's answer below: 410 pages a month to 160, the third team's drift said plainly</td></tr>
+<tr><td>Have Backbone; Disagree and Commit: "Once a decision is determined, they commit wholly."</td><td>Lost and committed (S3)</td><td>Concern written down, plan followed, week-three check</td></tr>
+<tr><td>Earn Trust: "vocally self-critical, even when doing so is awkward"</td><td>Your fault (S8)</td><td>"I now ask what if this runs twice", with a later catch</td></tr>
+<tr><td>Hire and Develop the Best: "raise the performance bar with every hire and promotion"</td><td>Grew someone (S7)</td><td>The bar written before any name; where she is a year on</td></tr>
+<tr><td>Insist on the Highest Standards: "problems are fixed so they stay fixed"</td><td>Incident (S2) or senior S8</td><td>The timeout check, and the two changes it has blocked</td></tr>
+<tr><td>Bias for Action: "Many decisions and actions are reversible and do not need extensive study."</td><td>Incident (S2)</td><td>Rolled back at minute nine, before the cause: it could be undone</td></tr>
+<tr><td>Invent and Simplify: "always find ways to simplify"</td><td>Design decision (S1)</td><td>Three accounts on events, not a rewrite</td></tr>
+<tr><td>Are Right, A Lot: "work to disconfirm their beliefs"</td><td>Won with data (S4)</td><td>The test that could prove you wrong, run first</td></tr>
+<tr><td>Learn and Be Curious: "never done learning"</td><td>A spare: learnt fast</td><td>What you learnt, by when, and what it shipped</td></tr>
+<tr><td>Think Big: "Thinking small is a self-fulfilling prophecy."</td><td>Led others (S5), senior</td><td>One rule for three teams, not one team's alerts</td></tr>
+<tr><td>Frugality: "Accomplish more with less."</td><td>Chose not to build (S6)</td><td>What you did not build, and what that saved</td></tr>
+<tr><td>Strive to be Earth's Best Employer: "a safer, more productive" workplace</td><td>Grew someone (S7)</td><td>What changed for the people around you</td></tr>
+<tr><td>Success and Scale Bring Broad Responsibility: "leave things better than how they found them"</td><td>Your fault (S8)</td><td>The rule that outlived the fix</td></tr>
+</tbody></table>
+
+<h2>Building a story bank of eight</h2>
+<p>Take stories from your own job; side projects rarely show conflict. Interns and freshers: internships, college team projects and hackathons count, under the three tests below. Cover every competency at least twice with these eight slots.</p>
+<table><thead><tr><th>Slot</th><th>Question it answers</th><th>The twelve-month check</th></tr></thead><tbody>
+<tr><td>1 Design decision</td><td>"A decision, and what you rejected"</td><td>Still in place; the number now</td></tr>
+<tr><td>2 Incident you led</td><td>"Something broke on your watch"</td><td>Did the prevention hold?</td></tr>
+<tr><td>3 Lost, committed</td><td>"Disagreed with a decision above you"</td><td>What became of the decision</td></tr>
+<tr><td>4 Won with data</td><td>"Changed someone's mind"</td><td>The number still in budget</td></tr>
+<tr><td>5 Led others</td><td>"Led without authority"</td><td>Adoption a year on, as a count</td></tr>
+<tr><td>6 Chose not to build</td><td>"Something you refused"</td><td>Which assumption held</td></tr>
+<tr><td>7 Grew someone</td><td>"Mentored or hired"</td><td>Where they are now</td></tr>
+<tr><td>8 Your fault</td><td>"Your biggest mistake"</td><td>The rule still in force, times it ran</td></tr>
+</tbody></table>
+<p>Figure 15.2 fills it from your own history; allow ninety minutes the first time (author's estimate, not measured). Chapter 5's "The 4-week plan" has one hour of week 1 for it: the four lead stories only, and the deep-dive page takes the other half hour.</p>
+<figure class="fig"><svg viewBox="0 0 560 130" role="img" aria-label="Extraction from a timeline: timeline, thirty events, three tests, eight slots, half page">
+<rect class="fl" x="8" y="26" width="98" height="64" rx="4"/><text x="16" y="48">1 Timeline</text><text x="16" y="64">jobs, teams,</text><text x="16" y="78">dates, launches</text>
+<rect class="fl" x="118" y="26" width="98" height="64" rx="4"/><text x="126" y="48">2 Events</text><text x="126" y="64">25 to 30, one</text><text x="126" y="78">line each</text>
+<rect class="fa" x="228" y="26" width="98" height="64" rx="4"/><text x="236" y="48" style="fill:#fff">3 Three tests</text><text x="236" y="64" style="fill:#fff">mine, measured,</text><text x="236" y="78" style="fill:#fff">scope</text>
+<rect class="fl" x="338" y="26" width="98" height="64" rx="4"/><text x="346" y="48">4 Eight slots</text><text x="346" y="64">fit survivors,</text><text x="346" y="78">two per skill</text>
+<rect class="fl" x="448" y="26" width="102" height="64" rx="4"/><text x="456" y="48">5 Half page</text><text x="456" y="64">facts, who did</text><text x="456" y="78">what, rejected</text>
+<path class="ac" d="M106 58 L118 58 M216 58 L228 58 M326 58 L338 58 M436 58 L448 58"/>
+</svg><figcaption>Figure 15.2. From a work history to a story bank.</figcaption></figure>
+<ol>
+<li><b>Timeline.</b> From your calendar, pull-request history, incident tracker and reviews: for each job, the team, the dates and the three largest things that shipped.</li>
+<li><b>Thirty events.</b> One line each, prompted by the slot table's questions, plus a launch that slipped and a person who left or grew.</li>
+<li><b>Three tests.</b> <i>Mine:</i> can I say in one sentence what I personally decided? Fails if "the team did it and I was in the room". <i>Measured:</i> is there a number against a baseline, and can I say where it came from? Fails if I would have to guess. <i>Scope:</i> who besides me was affected, and what was different six months later? "Only me, and nothing" is fine at SDE-2 and thin above.</li>
+<li><b>Fill the worksheet,</b> one row per survivor. A column you cannot fill with a fact means "needs evidence": find the number in a tracker or pager export before you drop it.</li>
+</ol>
+<table><thead><tr><th>Slot</th><th>Event (one line)</th><th>My part (one sentence)</th><th>Number, baseline, source</th><th>Who else, six months later</th><th>Done</th></tr></thead><tbody>
+<tr><td>Design</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Incident led</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Lost</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Won</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Led others</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Not built</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Grew someone</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+<tr><td>Failure</td><td></td><td></td><td></td><td></td><td class="box"></td></tr>
+</tbody></table>
+<p>Services-firm engineers: many events happened on a client project whose architect approved the design. Your decisions are still yours; separate them aloud: "The client's architect owned the target design. I proposed splitting the migration into three cutovers and wrote the rollback plan; she approved it after a one-hour review." Describe the client generically ("a large insurer") and check whether your contract forbids naming it. Modesty is recorded as absence. For gaps and short stints, give one true sentence about what happened and one about what you did, then go forward.</p>
+
+<h2>Six worked stories</h2>
+<p>Kavya is an INVENTED backend engineer, six years at a payments company. Labels are her bank slots. S1 to S4 and S8 sit in the bar table's SDE-2 row (a feature or a service; weeks): SDE-2 models, and for SDE-3 the shape only. S6, the senior models and Meera reach the SDE-3 column.</p>
+<div class="example"><span class="tag">INVENTED: S1, the option she rejected</span>
+<p>"A reconciliation step held a lock on a shared table for about twenty minutes a day and blocked finance reports. I was asked to propose a fix. I rejected running the batch hourly, because it would double the load on the shared database and move the problem. I rejected a full rewrite: six weeks, and I had two. I chose an event-driven update for the three accounts that account for most of the lock time. Lock time on those fell to under two minutes, over one week of logs. I did not measure the other accounts, and I say so."</p>
+<p><b>Page:</b> two options rejected with costs, a number labelled with how it was measured. Reflection is thin: honest, not a change she has made.</p></div>
+<div class="example"><span class="tag">INVENTED: S2, the rollback before the cause</span>
+<p>"At 7:40 one evening, twenty minutes after a release I had approved, payment success fell from 98% to 91%. I was on call. At minute nine I rolled back without knowing the cause: a rollback took four minutes and could be undone, and the dashboard showed about 300 failed payments a minute. I rejected a forward fix, because I could not say what it would fix. Success was back at 98% by minute fourteen. Next morning I found the cause: a client-library upgrade had cut a bank timeout from 10 seconds to 2. I added a build check that fails any timeout change without a named reviewer; in six months it has blocked two. I now read a library's change notes before I approve its upgrade."</p>
+<p><b>Page:</b> the rollback and its reason, the forward fix rejected, a check that keeps the cause fixed and how often it has run. <b>Probes:</b> "Who agreed to the rollback?" and "What if it could not be undone?"</p></div>
+<div class="example"><span class="tag">INVENTED: S3, lost and committed</span>
+<p>"In a design review the question was whether to move a service to a new message queue. I wrote the alternative: keep the existing queue and add monitoring. The architect chose the new queue, and her reason was fair: after a reorganisation nobody owned the old one. I thought the migration risk was real, so I wrote my concern down, committed to the new plan and asked for a check in week three. The check found an ordering bug we fixed before it reached customers. I argued once; the second time I should have brought a number."</p>
+<p><b>Page:</b> the other side stated fairly, an explicit commitment, a later event showing the concern mattered. Weak spot: how many messages, if any, were affected?</p></div>
+<div class="example"><span class="tag">INVENTED: S4, won with data</span>
+<p>"A product manager wanted a feature in one release that added a second database call to every request. I owned the latency budget: 120 milliseconds at the 95th percentile, and we ran at 95. I measured whole requests on staging with production-shaped data, with and without the call: p95 went to 130, so the call added 35. I proposed two weeks to cache the call, then a launch behind a flag with a rate limit. He agreed to the delay, because I had shown him a number rather than an opinion. We shipped at 104. I would bring that measurement on day 1; the argument took four days the test would have saved."</p>
+<p><b>Page:</b> the cleanest headline in the bank and a number with its baseline and method, measured end to end because percentiles do not add. <b>Probes:</b> "How production-shaped was the data?" and "What if he had said no?"</p></div>
+<div class="example"><span class="tag">INVENTED: S6, the engine she did not build</span>
+<p>"Risk and finance asked my team for a rules engine to hold payouts, estimated at three engineers for a quarter. I counted the rules both had written: nine, each 'hold if a field passes a value'. I proposed a rules table the payout job reads, with an edit form: one engineer, two weeks. I rejected the engine, nine engineer-months for nine rules, and a fix for risk alone, as finance would be back in a month. My written trigger to revisit: a rule the table cannot express, or thirty rules. A year on there are seventeen, none needing code. What I got wrong: edit rights came in week three, after a finance analyst changed a risk rule."</p>
+<p><b>Page:</b> a count instead of a debate, two options rejected with their cost, a trigger and its number a year on. Scope: she built one engineer's two weeks; the SDE-3 signal is the decision across two asking teams and a trigger held a year, not the build's size. <b>Probes:</b> "Did they agree, or did you refuse?" (Risk agreed on the count; finance once the trigger was written.) "What would make you build it now?" (A rule needing another system's data at payout time; none yet.)</p></div>
+<div class="example"><span class="tag">INVENTED: S8, the retry that doubled a bank file</span>
+<p>"A retry change I made to our nightly payout job, about 40,000 payouts to the bank, sent the file twice on two nights. I had changed the retry setting so the job would survive a slow bank connection; both nights the connection dropped after the bank accepted the file, and the job sent it again. Of the two nights' 80,000 resent payouts, about 1,100 were paid twice (the bank's duplicate check caught the rest), all recovered within the week; cost about Rs 35,000 in bank charges and two analyst-days, my estimate. I told the operations lead and the bank's contact first, before fixing anything quietly, because they needed to know which payouts could be late. Then I made the job record the bank's acceptance, and refuse a second file for a date only once the first was accepted; a rejected file can still be resent. No duplicate in the eight months since. I now ask 'what if this runs twice?' in every review. That caught the same pattern in a refund job last quarter."</p>
+<p><b>Page:</b> stakes in the first sentence; "I" on three decisions; the option rejected is the quiet fix; a stated window. <b>Probes:</b> "How do you know no duplicate happened since?" (the log being empty proves nothing alone. I replayed the dropped connection in staging: the second file was refused, a rejected one still resent. In production I compare the bank's daily file count with ours).</p></div>
+
+<h2>Stories at one to two years</h2>
+<p class="for">For: Intern, SDE-1.</p>
+<p>Fill the job slots you have true events for (a task or a bug, over days) and the rest from chapter 19's five fresher slots. Learnt fast covers Learn and Be Curious; took initiative, Ownership.</p>
+<div class="example"><span class="tag">INVENTED: SDE-1, the bug from month three</span>
+<p>Tanvi (INVENTED, ten months in): "In my third month I changed the date filter on our order-history page, and orders placed between midnight and 5:30 am began to show under the previous day: my query used UTC dates, not IST. I told my lead first, because the monthly statement used the same filter and went out in four days. I wrote a failing test for an order placed at 1 am IST and fixed the query that evening. I rejected patching only the page, because the statement would still be wrong. Nineteen customers had complained. Every date change I make now has a test at the midnight edge, and last month it caught the same mistake in a refund report."</p>
+<p><b>Page:</b> "I" on each step, the narrower fix rejected, a count, a habit with a later catch. <b>Probes:</b> "How did you know no statement had gone out wrong?" and "Why did review miss it?"</p></div>
+
+<h2>Scoring a story, and the level it reads at</h2>
+<p>Use Google's four levels (outstanding, solid, borderline, poor). Mark the lowest level each story clearly reaches on each row; the criteria are the author's.</p>
+<table><thead><tr><th>Criterion</th><th>What it asks</th><th>Your score</th></tr></thead><tbody>
+<tr><td>Headline and stakes</td><td>The first two sentences say what it is about and what was at stake</td><td class="box"></td></tr>
+<tr><td>"I" for decisions</td><td>Decisions in first person; the team credited in the same sentence</td><td class="box"></td></tr>
+<tr><td>Option rejected and its cost</td><td>At least one alternative, with what it would have cost</td><td class="box"></td></tr>
+<tr><td>Number, labelled</td><td>A number against a baseline, with how it was measured, or "estimate"</td><td class="box"></td></tr>
+<tr><td>Reflection acted on</td><td>One change you made, with a later example</td><td class="box"></td></tr>
+<tr><td>Survives two probes</td><td>"What exactly did you do?" and "How did you know?" answered without restarting</td><td class="box"></td></tr>
+<tr><td>Scope matches your target</td><td>The story meets your level's floor in the bar table below; a lead story one row smaller scores borderline, however well told</td><td class="box"></td></tr>
+</tbody></table>
+<p>The rubric finds your weakest row, usually the reflection; it does not predict a result. Its last row reads scope as a level signal.</p>
+
+<h3>The bar by level: hire and strong hire</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level", and the scopes follow the published ladders there.</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A probe, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>A task, bug or college project, over days; a mistake owned and learnt from</td><td>Good questions asked early; what you do differently now</td><td>Answered with one detail, no restart</td></tr>
+<tr><td>SDE-2</td><td>A feature or service, over weeks; your team moved; your own mistake, its small cost, the fix</td><td>Reviews and joiners helped; "still running" a year on</td><td>Answered with its number and source</td></tr>
+<tr><td>SDE-3</td><td>A system or several teams, over quarters; teams you do not manage moved; a failure's real cost, postmortem and system change</td><td>A vague goal made a plan with a measure; someone hired or grown; a number a year on</td><td>Asked for late; the doubt raised first</td></tr>
+<tr><td>Staff</td><td>An organisation or platform, a year or more; directors moved, a standard others adopt; an org-wide failure, a lasting change</td><td>The problem worth solving found; seniors grown; adopted without you</td><td>Rarely needed</td></tr>
+<tr><td>Principal</td><td>Several organisations, over years; VPs and the CTO moved; a wrong bet found and stopped</td><td>A problem leaders had not framed, with a number; Staff engineers grown; still deciding new work</td><td>Rarely needed</td></tr>
+</tbody></table>
+<p>Above SDE-2, tell at least three of the eight at your level's floor: cross-team (Meera's S5 below, or Kavya's senior S3), people (S7) and a costly failure (S8).</p>
+
+<h2>Five senior models: a decision lost, a hire, a costly failure, a vague goal, a peer kept</h2>
+<p class="for">For: SDE-3.</p>
+<p>Kavya again, two years later, telling slots 3, 7 and 8 at senior scope.</p>
+<div class="example"><span class="tag">INVENTED: senior S3, lost across three teams</span>
+<p>"Checkout, refunds and payouts reached the banks through one gateway client, each with its own retry settings. The platform lead proposed one retry policy in the client, owned by his team. I led checkout, the largest caller at about 6,000 calls a minute at peak, and argued once, in writing, for per-team settings: checkout needs an answer in two seconds, payouts can wait a minute. His reason opened my note, because it was fair: refunds and payouts had each caused a retry storm that quarter. Our engineering head chose his policy. I wrote that I was in, moved checkout first, two engineers for two weeks, and asked for one addition: a time limit per caller. A year on: no retry storm, and checkout failures unchanged at 2%. He was right; I had defended my team's settings, not the system."</p>
+<p><b>Page:</b> three teams, his reason first, commitment by moving first, "he was right" said plainly. <b>Probe:</b> "Why move first?" ("Had the largest caller waited, the others would have too; going first, I found the missing time limit myself.")</p></div>
+<div class="example"><span class="tag">INVENTED: senior S7, a hire and what became of her</span>
+<p>"I led a team of five with one open seat. Before we saw anyone I wrote the design question and a four-line rubric. Of eleven candidates I argued against the fastest coder, who waved away the pairing exercise, because the seat meant working in other people's code. We hired an engineer from a smaller services firm: weaker algorithms, the best debugging I saw. I gave her a 90-day plan with two milestones. A year later she owns the on-call tooling and has led a postmortem. What I got wrong: for three weeks I gave her too little, and she had to ask for harder work."</p>
+<p><b>Page:</b> a bar set before any name, a rejection with its reason, where she is a year on. Never hired? Use a loop you sat on or a junior you brought up, say your role, and give no names or personal details. <b>Probes:</b> "What did the rejected candidate do well?"</p></div>
+<div class="example"><span class="tag">INVENTED: senior S8, the migration without a rehearsal</span>
+<p>"A migration I approved made about 2,300 settlements post with a zero fee for four hours. Finance reversed them by hand, about six person-days by my estimate, and one partner's invoice went a week late. I had approved the schema change without rehearsing it on a copy; I did not know it dropped a column default. A finance analyst caught it at her midday check, and I told finance the cause that afternoon. I rejected fixing only my own review habit, because a habit fails when someone else approves. Money-table migrations now need a rehearsal on a copy, checked by a second person, and a CI check blocks any change to a default. Nine ran in the next twelve months, all rehearsed, none with an incident."</p>
+<p><b>Page:</b> impact first, her part and what she did not know, the quiet fix rejected, a system change, proof over a window. <b>Probes:</b> "How was the 2,300 counted?" and "Who objected to the new rule?"</p></div>
+<h2>Learnt fast, and feedback received</h2>
+<p class="for">For: SDE-3; other levels, Scaling.</p>
+<div class="example"><span class="tag">INVENTED: senior spare, learnt fast</span>
+<p>Kavya: "Our largest partner bank moved its settlement files to a new format in eight weeks; our parser's author had left, and three teams' matching read those files. I rejected reading all 140 pages first, two weeks before any code: I listed the 14 of 90 fields we used, read their 30 pages in four days, and spent a day with the bank's engineer on three that changed meaning. Shipped in week five, run beside the old parser two weeks: 37 of 1.2 lakh settlements differed, all one bank rounding error. What I got wrong: I learnt alone; I now pair someone from day one."</p>
+<p><b>Page:</b> what she learnt, by when, what it shipped. <b>Probes:</b> "How did you know it was enough?" (37 differences, each explained.) "What did you skip?" (76 fields; refunds needed one in month four: two days.) <b>Scaling:</b> SDE-1, a new tool; Staff, a domain your organisation lacked, then taught; Principal, company scope.</p></div>
+<div class="example"><span class="tag">INVENTED: senior, feedback received</span>
+<p>Kavya: "My manager's review quoted two of my engineers: I rewrote their designs instead of asking, and one had stopped bringing me hers. I counted: of my 48 comments on that half's six designs, 31 replaced the author's choice with mine. I rejected stepping back from reviewing, as two designs had real faults. Now I comment in questions, block on three at most, and the author decides the rest. Next half: seven designs, 26 comments, 5 replacements, and she brought me her next design unasked. What I got wrong: a week arguing before I counted."</p>
+<p><b>Page:</b> the feedback verbatim, counted, the over-correction rejected. <b>Probes:</b> "Did you agree?" (Not until 31 of 48.) "Did it stick?" (5 in 26, and her design, unasked.) <b>Scaling:</b> SDE-1, on your code; Staff, a director's; Principal, a VP's, and the rule it changed.</p></div>
+
+<h2>The follow-up ladder</h2>
+<p>The probes come in a predictable order (the author's reading); an interviewer may stop at any rung.</p>
+<figure class="fig"><svg viewBox="0 0 560 170" role="img" aria-label="Eight probe rungs as a staircase: your part, others' part, the number, options not taken, who disagreed, six months on, what you would change, if they had said no">
+<rect class="fl" x="8" y="120" width="62" height="40"/><text x="39" y="144" text-anchor="middle">1 Your part</text>
+<rect class="fl" x="76" y="108" width="62" height="52"/><text x="107" y="140" text-anchor="middle">2 Others</text>
+<rect class="fl" x="144" y="96" width="62" height="64"/><text x="175" y="136" text-anchor="middle">3 Number</text>
+<rect class="fl" x="212" y="84" width="62" height="76"/><text x="243" y="132" text-anchor="middle">4 Options</text>
+<rect class="fl" x="280" y="72" width="62" height="88"/><text x="311" y="128" text-anchor="middle">5 Disagreed</text>
+<rect class="fl" x="348" y="60" width="62" height="100"/><text x="379" y="124" text-anchor="middle">6 Six months</text>
+<rect class="fa" x="416" y="48" width="62" height="112"/><text x="447" y="120" text-anchor="middle" style="fill:#fff">7 Change</text>
+<rect class="fl" x="484" y="36" width="66" height="124"/><text x="517" y="116" text-anchor="middle">8 If no</text>
+<text x="10" y="22" text-anchor="start">Answer each probe, then continue. Do not restart the story.</text>
+</svg><figcaption>Figure 15.3. The eight rungs, from "What exactly did you do?" to "What if the other team had said no?".</figcaption></figure>
+<p>Keep a half page per story so the telling stays short: five facts with numbers; who did what with your part marked; two options rejected and their cost; who disagreed, in their words; what happened after; one thing you got wrong. For S4: <i>p95 budget 120 ms, running at 95; with the call, 130 measured end to end (staging, production-shaped data), so it added 35; two weeks to cache it, then a flag with a rate limit; shipped at 104; four days of argument. I measured and wrote the proposal; the PM approved; a teammate ran the load. Rejected: ship as asked (130 against 120), drop the feature (his quarter goal). He said the delay cost a launch slot. p95 stayed under budget for three releases. Got wrong: brought the number on day 5, not day 1.</i></p>
+
+<h2>A senior answer, with the follow-ups</h2>
+<p>Meera Iyer (INVENTED, nine years in, at Finlane) answers a common senior probe. Bracketed lines are what the interviewer would note.</p>
+<div class="example"><span class="tag">INVENTED: senior model answer</span>
+<p><b>Interviewer:</b> Tell me about a time you got several teams to change how they worked when you had no authority over them.</p>
+<p><b>Meera:</b> Three teams on our platform were paged about 410 times a month between them, and about seven in ten pages needed no action. I led one of the three and had no say over the other two. I proposed one rule, that every page must link a runbook and name an owner, and two teams kept it. Two quarters later the three page about 160 times a month: mine from 150 to 40, the second from 140 to 30, and the third, which drifted back, is at about 90, down from 120. <i>[Headline and result in the first breath, including the cost. Scope: three teams.]</i></p>
+<p><b>Interviewer:</b> How did you get the 410?</p>
+<p><b>Meera:</b> A pager-tool export, averaged per month and split 150, 140, 120. "Seven in ten" is an estimate: I sampled 100 pages and 71 needed no action. A sample, not a measured rate. <i>[Measured and estimate separated unprompted.]</i></p>
+<p><b>Interviewer:</b> Why would the other teams listen?</p>
+<p><b>Meera:</b> At first they did not. Their best argument was fair: fewer alerts means a bigger chance of missing a real incident. So I changed my own alerts first, over four weeks, and published a table each Friday: pages, pages needing action, incidents missed. Zero missed. Then I asked their leads for a four-week trial on two noisy alerts each, revertible any time. <i>[Influence by evidence and a small reversible ask.]</i></p>
+<p><b>Interviewer:</b> What did you reject?</p>
+<p><b>Meera:</b> A director's mandate, because a rule handed down is followed on paper. And a shared deduplication tool, my first idea: two engineer-months for a problem a rule and a table solved in a quarter. <i>[Two options, one her own favourite.]</i></p>
+<p><b>Interviewer:</b> And the third team?</p>
+<p><b>Meera:</b> They tried it, got to about 50 a month, and drifted back. I did not escalate; their incident record showed no harm. I should have asked their lead in month two what would make the rule worth keeping. For that team a table was the wrong instrument; they needed to see a near miss. I have not gone back to fix it. <i>[The honest partial. Do not rescue it with a tidy ending.]</i></p>
+<p><b>Interviewer:</b> What would you change?</p>
+<p><b>Meera:</b> On my second meeting I now ask each side "what would make you stop doing this?". I did it last quarter on an on-call handover and learned in week one that one lead feared being blamed, which changed the proposal. <i>[Reflection acted on, with a later example.]</i></p>
+<p><b>Gave up:</b> a mandate's speed, the deduplication tool, the third team's full drop. <b>Revisit when:</b> the third team passes 120 pages a month, or a missed incident traces to a removed alert.</p></div>
+
+<h2>Stories at Staff and Principal scope</h2>
+<p class="for">For: Staff, Principal.</p>
+<p>Staff tells each story to a director, inside one organisation; Principal to a VP or the CTO, across organisations. Keyed to chapter 17: S5 is Farhan's seven-team story at Staff and Lakshmi's rewrite at Principal ("Two cross-org stories"; probed below); S8's shape is "A bet that failed"; S7 and the Principal spares are in "Growing a Staff engineer, and the story bank".</p>
+<div class="example"><span class="tag">INVENTED: Staff, S5 Farhan's seven-team story under three probes</span>
+<p>Farhan Qureshi's story: seven teams off a shared database in eleven months.</p>
+<p><b>Director:</b> How did you know it was seven teams?</p>
+<p><b>Farhan:</b> A month of the database's write logs, grouped by login: seven services, seven teams. Readers I took on the teams' word, and that was the miss: fourteen reporting jobs shared one unclaimed login.</p>
+<p><b>Director:</b> What if collections had refused the new date too?</p>
+<p><b>Farhan:</b> A date moves once; I had written that. A second refusal would have gone to my director as a priced choice: the old database a quarter longer, or collections on the new API under her signed exception.</p>
+<p><b>Director:</b> Why is that Staff work, not Senior?</p>
+<p><b>Farhan:</b> A Senior moves their own service. I changed how seven teams write shared data, and the dated-notice policy has run two retirements without me.</p>
+<p><b>Page:</b> the count and its source, the miss told first, the decision left with its owner, reach shown by what ran without him.</p></div>
+<div class="example"><span class="tag">INVENTED: Staff, S3 lost to a director</span>
+<p>Farhan: "My director decided that our organisation (customer and collections, eleven services) would move every service behind the platform team's shared API gateway by year end. I argued once, in writing, for another year: a week of traces showed two partner APIs needing per-route rate limits, which the shared gateway lacked. Her reason was fair, and opened my note: our eleven configs had drifted, and both of the year's audit findings came from them. I said in the thread that I was in, moved my team's four services first so others had a working path, and asked one condition: no partner route moves until rate limits pass a load test. Those two moved in month nine. Gateway audit findings went from two to none the next year. What I got wrong: I argued the date when my worry was two routes."</p>
+<p><b>Page:</b> the decider named, her reason first, one argument with evidence, commitment shown by moving first, a condition on the real risk, the result a year on.</p></div>
+<div class="example"><span class="tag">INVENTED: Staff, S6 a stop priced inside one organisation</span>
+<p>Farhan: "Our organisation's plan held a search cluster for customer lookups: four engineers for two quarters, plus about Rs 3 lakh a month in hosts. A month of the support and collections tools' 2.1 million queries showed 96 in 100 were exact lookups by phone, loan number or PAN. I proposed indexes on our customer service, one engineer for five weeks, and rejected the cluster: 24 engineer-months and a second copy of customer data to secure. One page priced the stop for my director and the support-tools lead whose item it was: name searches take about 300 ms at p99 in a load test, against 22. Revisit above 15 in 100. A year on: 6, and the four engineers built collections' dialler."</p>
+<p><b>Director:</b> Did she agree, or did you go over her?</p>
+<p><b>Farhan:</b> She saw the count a week before my director, and signed once the trigger was written.</p>
+<p><b>Page:</b> a count, the cost of what was not built, the price named for its payer, a trigger checked a year on.</p></div>
+<div class="example"><span class="tag">INVENTED: Staff, S8 a bet that failed inside one organisation</span>
+<p>Farhan: "About nine bugs a quarter reached production that realistic test data would have caught (our postmortems' count). My director funded three engineers for two quarters, on my page, for one masked copy of production data for all eleven services. Its kill test: by month three, six services on it and under five such bugs a quarter. At month three: two services, eight bugs. Masking changed the fixed ids the teams' tests relied on; I had asked the leads whether they wanted the copy, never what moving would cost them. I told my director it had failed and stopped it: 9 engineer-months of 18. We kept the masking job, which analytics uses, and our design review now asks any shared tool to name two teams that will move first."</p>
+<p><b>Director:</b> Why not one more quarter?</p>
+<p><b>Farhan:</b> I knew why it missed: the two services that moved spent about two engineer-weeks each on their tests, so the other nine needed about 18 engineer-weeks, in nobody's plan.</p>
+<p><b>Page:</b> chapter 17's "A bet that failed" inside one organisation: a kill test before the money, the stop called by its author, the salvage, a rule kept.</p></div>
+<p><b>Staff S7, a senior grown.</b> Lakshmi's Devika story (chapter 17, "Growing a Staff engineer, and the story bank") one level down: a senior in your organisation, a problem across three teams, told to a director. The miss to own at this level: a first problem inside the senior's own team teaches nothing about reach. The web edition works Farhan's version.</p>
+<div class="example"><span class="tag">INVENTED: Staff, an organisation-scope hypothetical in the five steps</span>
+<p><b>Director:</b> Lending wants the shared customer API frozen for an audit; growth wants a new field a week. What would you do?</p>
+<p><b>Farhan:</b> "First I would ask each what it needs, by when: which fields the audit reads, and its date. Say nine, closing in two quarters, and growth added eleven last quarter; both fair. Option one: freeze for two quarters; cheap, but growth ships a quarter late or copies the data. Option two: pin a version for lending, additive changes only, say six engineer-weeks for the owner team. I choose the pin: a new field breaks no reader that does not ask for it. Renames or removals from growth would change my mind; then the pin is a fork. Last year a dated notice settled a fight like this."</p>
+<p><b>Page:</b> the five steps ("What the round is for") at organisation scope.</p></div>
+<div class="example"><span class="tag">INVENTED: Principal, S5 Lakshmi's rewrite (chapter 17) under three probes</span>
+<p><b>VP:</b> Nine services in one organisation. Why is that Principal?</p>
+<p><b>Lakshmi:</b> The services were; the policy was not. It now decides every new service in five organisations, 31 so far, none mine (the stack review's register).</p>
+<p><b>VP:</b> What did narrowing save?</p>
+<p><b>Lakshmi:</b> The plan's staffing, 20 engineers for 18 months, was 360 engineer-months; ours about 36. Two stacks cost about 36 a year, so the extra 324 is nine years' upkeep.</p>
+<p><b>VP:</b> What did Sudhir lose?</p>
+<p><b>Lakshmi:</b> One stack in eighteen months. Five of nine remain: two rewritten, two moved as their teams changed them. Below three, we finish.</p>
+<p><b>Page:</b> reach counted, the saving priced, the sponsor's loss and its trigger.</p></div>
+<div class="example"><span class="tag">INVENTED: Principal, S3 lost to the CTO</span>
+<p>Nisha Varghese (chapter 17, "A bet that failed"): "The CTO decided to move event streaming for four organisations, 60 services, from our own Kafka clusters to a managed cloud service. I argued once, in a two-page note: about Rs 2.2 crore a year managed, where the plan said Rs 1.6 crore, against Rs 90 lakh of machines, and two large topics to re-key. Her reason opened my note, because it was fair: three of our four Kafka engineers had resigned that quarter, and the last Kafka hire took eight months. I asked for one check: a review if the bill passed Rs 2.5 crore at month twelve. It was Rs 2.6 crore; we moved one topic back to a small cluster that Prakash (INVENTED), a platform engineer who learnt Kafka on the migration, runs alone, and the managed bill fell to Rs 1.9 crore. What I got wrong: I priced the machines to the lakh and the people risk not at all."</p>
+<p><b>VP:</b> Who decided?</p>
+<p><b>Nisha:</b> The CTO, with the CFO, as the bill was above her limit; the four heads got the decision and my dissent in one email.</p>
+<p><b>VP:</b> What did you do the week after?</p>
+<p><b>Nisha:</b> Wrote to her and the heads that I would run the migration as mine, and took the two re-keyed topics myself, since I knew where they would break.</p>
+<p><b>VP:</b> Were you right?</p>
+<p><b>Nisha:</b> On cost, nearer than the plan: Rs 2.6 crore against my 2.2 and its 1.6, so both of us were low. On people she was right: by month four nobody was left to run my option.</p>
+<p><b>Page:</b> the deciders named, their reason first, one priced argument, commitment in writing and in work, a check set before the outcome, "were you right?" answered both ways.</p></div>
+<div class="example"><span class="tag">INVENTED: Principal, S6 a stop with its price</span>
+<p>Nisha: "The analytics organisation had funded a real-time second warehouse, eight engineers for two quarters, for three organisations' live dashboards. A month of their queries showed 11 of 140 needed data fresher than an hour. I proposed a streaming table for those 11 on our warehouse, one engineer for six weeks, and priced the stop on one page for the CTO and the three heads: 48 engineer-months against one and a half; other dashboards stay hourly; fraud, which asked for seconds, gets five minutes. They signed. A year on, three of the 11 are still used, and the eight engineers built the merchant ledger. The page's last line still decides new asks: data fresher than an hour only for a dashboard that names the decision taken inside that hour. Of 23 asks since, 4 passed; the streaming table carries 7, the 3 survivors and those 4."</p>
+<p><b>Page:</b> the stop priced for those who pay it, a count instead of a vision, the loser named, a rule still deciding new work a year on.</p></div>
+<h2>The project deep-dive: twenty minutes on one system</h2>
+<p class="for">For: SDE-2, SDE-3, Staff, Principal.</p>
+<p>Senior loops often spend most of a round on one system you built (author's estimate, not measured); a Principal loop may ask for it as a talk (chapter 17). Atlassian's handbook tells manager-interview candidates to prepare "a past project or two", "from who you worked with to the technical challenges you had to overcome"; Amazon's SDE III page says to "Expect at least one question on software systems design." Neither gives a length; the twenty minutes and the probe order are the author's. A story is scored on your decisions; a deep-dive on whether you understand the system well enough to have made them.</p>
+<p><b>Prepare one system on one page you never read aloud.</b> Put five numbers on top, each with its source or "estimate", for the first ninety seconds: throughput, latency, data size, team size and cost. Then: purpose in one sentence; a drawing of 5 to 7 boxes you can draw in 60 seconds; your part against others'; then one line per probe below, each marked tested or reasoned, ending with one redo and its revisit trigger.</p>
+<p><b>The probes, in order:</b> why this design, not the options you rejected; what was your part; a component dies halfway; ten times the load; what failed in production; how you know it worked; the cost, and who disagreed; what you would change. Chapter 16 works one project through them: "The project walk: ten minutes, one spine" and "The depth probe: what breaks at 10x, and why not X". The web edition works an outbox page and a Staff platform page.</p>
+<p>The deep-dive is lost when the fifth answer contradicts the first. The senior signal is the line between what you measured and what you reasoned, held for twenty minutes. If the system was designed before you joined, say so first and scope your part: "I owned the relay service, not the design." At SDE-2 the round usually stays on your component (author's estimate, not measured); at senior level expect the ten-times and who-disagreed probes. At Staff and Principal the page is at platform scale, and the ten-times probe is about people: which team carries ten times the consumers.</p>
+
+<h2>Drill: record yourself</h2>
+<p>Aloud, a story that reads well runs long or loses its "I". Record each on the phone.</p>
+<ol>
+<li><b>Record without notes.</b> Ask yourself the question cold, start the recorder and answer. Stop at 2:00.</li>
+<li><b>Transcribe it.</b> Use any speech-to-text; read the text, not your memory of it.</li>
+<li><b>Mark four things on the transcript.</b> Where the action begins, each "we" that hides a decision, each number with no source, and each filler or restart.</li>
+<li><b>Score on the seven-row rubric</b> above. Fix only the lowest row.</li>
+<li><b>Record again the next day,</b> from the half page, not the transcript. Is the headline now in the first two sentences, and did the time fall?</li>
+<li><b>Retell at 1:00 and 0:30</b> (gate D's Mock 2). At 1:00: headline, one decision with the option it beat, the number, the change; the situation in one sentence, the other decisions cut. At 0:30, three sentences. Meera's: "Three teams, 410 pages a month, seven in ten needing nothing. I got two onto one rule, a runbook and an owner per page, by fixing my own alerts first: 160 a month two quarters on. I now ask each side what would make them stop." (46 words, about 20 seconds.)</li>
+</ol>
+<p>Mock 1 asks: led without authority (S5), lost a disagreement (S3), a failure that cost (S8), a project you chose not to build (S6) and why this company (chapter 4's probe 11, "Why us", scored on its two facts, not the seven rows). At Staff and Principal the failure is the bet that failed: one story, S8, not two. Models: S5, Meera at SDE-3, Farhan's seven-team story at Staff, Lakshmi's rewrite at Principal (chapter 17); S3, Kavya's two, Farhan, Nisha; S8, Kavya's two, Farhan's bet, Nisha's (chapter 17); S6, Kavya, Farhan, Nisha. Target: your four lead stories pass the rubric at solid on every row, in two takes, with the first action decision before 0:30. Chapter 5's gate D runs three mocks on this rubric.</p>
+
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<h2 class="src">Sources</h2><div class="sources"><ol>
+<li>Amazon Jobs, "Leadership Principles", https://www.amazon.jobs/en/principles, read 31 Oct, 2 Nov and 4 Nov 2026 (sixteen principles and the quoted lines; Customer Obsession checked 4 Nov).</li>
+<li>Amazon Jobs, "SDE II interview prep", https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep, read 31 Oct and 2 Nov 2026 (four 55-minute interviews; two or three behavioural questions each; metrics; STAR).</li>
+<li>Amazon Jobs, "SDE III/Sr. SDE Interview Prep", https://www.amazon.jobs/content/en/how-we-hire/sde-iii-interview-prep, read 2 and 4 Nov 2026 (five 55-minute interviews, each interviewer "will typically ask two or three behavioral-based questions"; 60-minute screen with half on Leadership Principles; "Expect at least one question on software systems design"). Names neither a hiring manager nor a bar raiser.</li>
+<li>Amazon, "What is an Amazon bar raiser?", https://aboutamazon.com/news/workplace/amazon-bar-raiser, no date shown, read 31 Oct and 2 Nov 2026 (objective third party, shared hiring decision, the 50% aim, helps identify which principles to test).</li>
+<li>Google re:Work, "A guide to structured interviewing for better hiring practices", https://rework.withgoogle.com/intl/en/guides/a-guide-to-structured-interviewing-for-better-hiring-practices, page dated "Updated March 2026", read 31 Oct and 2 Nov 2026.</li>
+<li>Atlassian, engineering interview handbook, https://www.atlassian.com/company/careers/resources/interviewing/engineering, read 2 Nov 2026; its values-interview link returned "not found" that day.</li>
+<li>Microsoft CEE Multi-Country News Center, "Preparing for the job interview with Microsoft", https://news.microsoft.com/en-cee/?p=2228, 9 Sep 2022, read 2 Nov 2026.</li>
+<li>The story bank, rubric, ladder, bar table, minute marks, the Amazon story map, the record-yourself drill and every person, number and system in the examples (Kavya, Tanvi, Meera, Farhan, Lakshmi, Nisha, Prakash) are the author's constructs and are INVENTED.</li>
+</ol></div>

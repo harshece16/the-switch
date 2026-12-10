@@ -1,0 +1,849 @@
+<!-- title: System design | blurb: The priority spine with a spoken skeleton for each of eight designs, estimation that ends in a decision, one trade-off table for the building blocks, the API layer and security at each hop, consistency from linearizable to eventual, two-phase commit against a saga, the Operate-it block, a payments ledger and notifications in full, the rate limiter and chat as Senior transcripts, the bar by level, a deep-dive kit, a Staff round by the clock, a Staff cost prompt, two Principal page reviews, a rubric, a method for unseen prompts and thirty pushbacks. -->
+
+<p class="lede">A system design answer is a set of decisions, each tied to a number and each with a named failure. Every box solves one problem and creates another: a cache absorbs reads and must then be invalidated; a quorum survives a lost node and slows writes; a queue lets a fast producer outrun a slow consumer and makes delivery semantics yours. One rule runs through all of it: never draw a box whose number is not on the page.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skip &middot; <b>SDE-1:</b> skim &middot; <b>SDE-2:</b> read &middot; <b>SDE-3:</b> read &middot; <b>Staff:</b> read &middot; <b>Principal:</b> read (the Staff sections, the two handed-over pages and the company-scope build)</p>
+<p>Skip means: a high-level design round is not part of an intern loop (author's estimate, not measured). For a light question such as "how would your project serve ten times the users?", know the table "What one box handles", the section "Capacity estimation" and its scaling table. Skim means, for SDE-1, the sections marked "For: SDE-1 and up" and the first row of "The bar by level: hire and strong hire".</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>General information, not career advice, and no guarantee of any result. Every example, name and figure in an example box is invented, and so is every price. Numbers marked "assumption" are choices for the exercise, not measurements of any company. No company publishes its design rubric, so what is marked is the author's reading.</p></div>
+
+<h2>Start here: the priority spine</h2>
+<p class="for">For: SDE-1 and up.</p>
+
+<table>
+<thead><tr><th>Order</th><th>Design</th><th>Where</th><th>Why here (author's estimate, not measured)</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>Design 1: URL shortener</td><td>Chapter 13 and the cards</td><td>The warm-up that uses every block</td></tr>
+<tr><td class="num">2</td><td>Rate limiter</td><td>The transcript</td><td>Asked alone, and part of every design</td></tr>
+<tr><td class="num">3</td><td>Design 6: notifications</td><td>This chapter</td><td>A vague prompt turned into numbers</td></tr>
+<tr><td class="num">4</td><td>Design 2: news feed</td><td>Chapter 13 and the cards</td><td>Fan-out under skew</td></tr>
+<tr><td class="num">5</td><td>Design 4: chat</td><td>Chapter 13 and the cards; Senior round here</td><td>Open sockets, one order per conversation</td></tr>
+<tr><td class="num">6</td><td>Design 3: payments ledger</td><td>This chapter</td><td>Correctness when a step half-completes</td></tr>
+<tr><td class="num">7</td><td>Design 7: flash-sale checkout</td><td>Chapter 13 and the cards</td><td>One hot row</td></tr>
+<tr><td class="num">8</td><td>Design 5: ride matching</td><td>Chapter 13 and the cards</td><td>A write rate and a claim race</td></tr>
+</tbody></table>
+
+<p><b>Know cold</b> means you can say the skeleton from memory, defend it against the pushback bank and draw the boxes in three minutes.</p>
+
+<p><b>If you are short of time.</b> Two hours: estimation and the block table, then the eight skeletons aloud once. Chapter 5 sets the weeks beyond that, for the pushbacks and timed 45-minute runs scored with the rubric.</p>
+
+<h3>Eight spoken skeletons</h3>
+
+<p>Each follows the round's clock (Figure 11.5); say each aloud in two minutes. Cost lines sum nodes from "What one box handles", two thirds busy, at the Operate-it prices; a count marked "assumed" is a choice, not derived from the table. The usage inputs on each skeleton's 5-10 line (users, messages a day, followers, bytes a link, deliveries a message) are assumed too: say "assume" aloud before each.</p>
+
+<h4>Design 1: URL shortener</h4>
+
+<pre> 0-5   Create, redirect, expiry, delete. A code is never reused.
+       Analytics, abuse scanning and login are out. p99 under
+       100 ms is my assumption.
+ 5-10  100 million new links a month, 100 reads a write (assumed):
+       116 creates and 11,574 redirects a second at peak; 3.0 TB
+       in five years (500 B a link). So: reads win 100 to 1; cache first.
+ 10-28 Load balancer, stateless app, cache by code, store sharded
+       by code on a hash ring, and an ID service handing out blocks.
+ 28-40 Offer: the code. Base 62, 7 characters is 3.52 trillion.
+       Fail: a stale replica says 404 (check the primary first);
+       the cache dies and the store takes all 11,574 a second
+       at peak (the six shards are sized for it).
+ 40-45 About Rs 8.96 lakh a month: 18 store nodes (six shards,
+       three copies) Rs 7.2 lakh, 8 app servers (assumed)
+       Rs 96,000, 3 cache nodes (one a zone) Rs 48,000, 5.0 TB
+       of egress Rs 32,000. Page on redirect errors above 1%
+       for 5 minutes.</pre>
+
+<h4>Rate limiter</h4>
+
+<pre> 0-5   Limit per API key, at the gateway, per plan. Answer allow
+       or reject with retry-after. Billing-grade metering is out.
+ 5-10  50,000 customers at 1,000 a minute; 40,000 checks a second
+       at peak (assumed); a 2 ms p99 budget inside a 100 ms call;
+       400 MB for a log against 0.8 MB for a counter.
+       So: the sliding counter, one atomic script per check.
+ 10-28 Gateway calls the limiter; counters in a sharded store;
+       the limit table per plan shipped to gateways as config.
+ 28-40 Offer: the race. Read, compare, write lets two gateways
+       pass the 100th; check and decrement in one script.
+       Fail: the store dies (local limit, limit over gateways);
+       one key past what its shard runs, say 100,000 a second
+       (lease 100 tokens at a time; 5,000 a second needs nothing).
+ 40-45 About Rs 96,000 a month: six cache nodes at Rs 16,000,
+       three shards with a replica each, a third busy at peak.
+       Page on limiter p99 above 2 ms and the fail-open rate.</pre>
+
+<h4>Design 6: notifications</h4>
+
+<pre> 0-5   Which channels, who sends, how many, what latency classes,
+       what must never happen. OTP in 5 s; no send after opt-out.
+ 5-10  50 million users x 5 a day: 2,894 sends a second; a
+       campaign of 10 million in 10 minutes, 16,667 a second;
+       OTP within 5 seconds. So: separate lanes, not one queue.
+ 10-28 One API with an idempotency key; per-channel queues per
+       priority; workers check preferences at send time, render,
+       call the provider; receipts update a status table.
+ 28-40 Offer: the campaign against a 2,000-a-second provider.
+       83 minutes for the campaign; OTP has its own quota.
+       Fail: a provider dies (fail over; an OTP may repeat, a
+       payment alert checks status first); a send after opt-out
+       (check preferences at send time, not at enqueue).
+ 40-45 About Rs 20.2 lakh a month, plus Rs 3 crore of SMS.
+       SLO: 99.9% of OTPs with the provider within 5 s. Page
+       when over 1.44% are slower in an hour: 1.44 / 0.1, a
+       14.4x burn.</pre>
+
+<h4>Design 2: news feed</h4>
+
+<pre> 0-5   Post, follow, read a feed newest first. Ranking is out
+       today; say it may come next quarter.
+ 5-10  300 million daily users reading 5 times: 52,083 feed reads
+       a second at peak. 50 million posts a day at 200 followers:
+       pushing every post is 347,222 writes at peak (115,741 on
+       the mean); one star's post is 20 million. So: push for
+       most authors, pull for the large ones.
+ 10-28 Post store; fan-out queue and workers; timeline cache per
+       user; a feed service that merges in large authors on read.
+ 28-40 Offer: the threshold, 10,000 followers, assumed. If the top
+       1% hold 60% of follow edges (assumed), pushing the rest is
+       138,889 writes a second at peak, 46,296 on the mean.
+       Fail: an author just under the threshold posts and
+       floods the fan-out queue (lower the threshold);
+       my own post missing (write it to my timeline at once).
+ 40-45 Rs 51.2 lakh to Rs 94.4 lakh a month: 90 to 225 memory
+       nodes of 64 GB for 5.8 to 14.4 TB of timelines, Rs 28.8
+       to 72 lakh; assumed: 100 app and fan-out servers Rs 12
+       lakh, 20 store nodes Rs 8 lakh, 6 brokers Rs 2.4 lakh
+       (network disk: posts only, 1,736 a second at peak).
+       Page on queue lag above 30 seconds.</pre>
+
+<h4>Design 4: chat</h4>
+
+<pre> 0-5   One-to-one and groups up to 500; sent, delivered, read;
+       one order per conversation; offline sync. Media out.
+ 5-10  500 million daily users x 40 messages: 694,444 a second at
+       peak; 2.6 deliveries each, 1.8 million a second; 100 million
+       sockets (20% online at once, assumed) on 1,500 gateways,
+       two thirds full. So: the hard parts are sockets and the
+       sequence number.
+ 10-28 WebSocket gateways and a registry of who is where; a chat
+       service appends to a per-conversation log, then delivers.
+ 28-40 Offer: ordering. One writer per conversation numbers it;
+       a client that sees 40 then 42 asks for 41.
+       Fail: a gateway dies (67,000 reconnect with jitter);
+       a crash after append, before delivery (sync on reconnect).
+ 40-45 About Rs 3.25 crore a month: 1,500 gateways Rs 1.8 crore;
+       70 log shards (694,444 over 15,000 batched writes a node,
+       two thirds busy) x 3 = 210 nodes Rs 84 lakh; 271 chat-service
+       servers (1.8 million forwards a second at 10,000 a server,
+       two thirds busy) Rs 32.5 lakh; 30 days at 200 B x 3 copies
+       = 360 TB on block storage, Rs 28.8 lakh.
+       Not priced: 1.8 million delivered and read cursor writes a
+       second; coalesce them per member before the store and size
+       it from a measurement. Page on send-to-delivered p99 above
+       2 seconds.</pre>
+
+<h4>Design 3: payments ledger</h4>
+
+<pre> 0-5   Pay a person or a merchant; bank payouts in scope; money
+       never moves twice and never half-moves. Data stays in India.
+ 5-10  2,400 transfers a second at peak; 15.1 TB a year; 69
+       million idempotency keys a day. So: not a scale problem.
+ 10-28 Double-entry rows; the key, the entries and an outbox row
+       in one transaction; the bank leg as a saga from the outbox.
+ 28-40 Offer: the bank times out. Pending, never a false failed;
+       ask the bank by my transfer id; compensate on a no.
+       Fail: a crash between the effect and the key (one commit);
+       two payments overdraw one account (conditional update).
+ 40-45 About Rs 9.6 lakh a month at year end. Page on any
+       unbalanced transfer and on pending past the bank's window.</pre>
+
+<h4>Design 7: checkout and a flash sale</h4>
+
+<pre> 0-5   1,000 units, 2 million people at noon, one per buyer.
+       Never oversell; a late payment is refunded.
+ 5-10  200,000 attempts a second; one stock row takes about 500
+       holds a second, one primary 1,000 short writes, so the
+       gate's 2,000 admits clear in about 2 seconds. So: stop the
+       crowd at the edge, admit twice the stock, split the row so
+       the primary, not one lock, sets the pace.
+ 10-28 CDN waiting page with a sold-out flag; a gate of 2,000
+       tokens split over 6 cache shards (200,000 x 1.5 / 50,000;
+       one key on one node is four times its budget), about 333
+       each; one transaction takes a unit and writes the hold,
+       the order and an outbox row; the ledger's saga pays.
+ 28-40 Offer: the guard. avail >= 1 in the WHERE clause, checked
+       again after the lock wait. Fail: payment after expiry
+       (refund); a Redis failover losing a decrement (DB decides).
+ 40-45 About Rs 6.48 lakh a month: 30 app servers Rs 3.6 lakh, 3 SSD
+       database nodes Rs 1.92 lakh, 6 cache nodes Rs 96,000; each
+       sale's 10 minutes add 120 million CDN requests, Rs 9,600.
+       Page on sold above stock and on an expired hold older
+       than 1 minute.</pre>
+
+<h4>Design 5: ride matching</h4>
+
+<pre> 0-5   Drivers report every 4 seconds; a rider asks; offer to a
+       good nearby driver for 10 seconds. Pricing and ETA out.
+ 5-10  1 million drivers online, one update every 4 seconds:
+       250,000 updates a second; 100 MB of latest positions;
+       about 5% of updates cross a cell. So: write rate is the
+       problem; keep positions in memory, sample a trail.
+ 10-28 Location service keyed by driver; an in-memory index from
+       cell (a map tile; see the deep-dive kit) to drivers; a
+       matcher that reads about nine cells.
+ 28-40 Offer: one driver, two riders. Compare-and-set the driver
+       from available to offered, with a lease.
+       Fail: a driver goes silent (dropped after 12 seconds
+       without an update); two matchers race (one CAS wins).
+ 40-45 About Rs 10.45 lakh a month: 38 gateways Rs 4.56 lakh, 8
+       position shards x 2 = 16 cache nodes Rs 2.56 lakh; 6 index
+       nodes Rs 1.92 lakh and 10 matchers Rs 1.2 lakh, assumed;
+       the trail kept 30 days (assumed), 13 TB, Rs 20,800. Page
+       on match-found rate below its band and location lag
+       above 10 seconds.</pre>
+
+<h3>API and tables for the five card designs</h3>
+
+<p>What goes on the board at minutes 10 to 15.</p>
+
+<table>
+<thead><tr><th>Design</th><th>Calls</th><th>Tables, and the key</th></tr></thead>
+<tbody>
+<tr><td>1 URL shortener</td><td><code>POST /v1/urls</code> with an Idempotency-Key: 201 with the code, or 409 alias taken; <code>GET /{code}</code>: 302, 404 or 410 expired; <code>DELETE /v1/urls/{code}</code></td><td><code>urls(code PK, long_url, owner_id, expires_at)</code>, sharded by code. Key: the code, a counter block per app server put through a keyed permutation, then base 62, so codes cannot be walked.</td></tr>
+<tr><td>2 News feed</td><td><code>POST /v1/posts</code>; <code>GET /v1/feed?cursor=&amp;limit=20</code>: items and the next cursor; <code>PUT</code> and <code>DELETE /v1/follows/{user_id}</code></td><td><code>posts(post_id PK, author_id, created_at)</code>; <code>follows(follower_id, followee_id)</code>, indexed both ways; 800 post ids per user's timeline in memory. Key: an opaque cursor (time plus post id), never an offset.</td></tr>
+<tr><td>4 Chat</td><td>On a WebSocket: <code>send(conversation_id, client_msg_id, body)</code> returns the seq; <code>ack(up_to_seq)</code> for delivered or read; <code>sync(last_seq)</code></td><td><code>messages(conversation_id, seq, sender, client_msg_id, body)</code>, partitioned by conversation, unique on the client's id; <code>cursors(conversation_id, user_id, delivered_seq, read_seq)</code>; a registry of user to gateway with an expiry. Key: (conversation, seq).</td></tr>
+<tr><td>5 Ride matching</td><td><code>PUT /v1/drivers/{id}/location</code> every 4 s; <code>POST /v1/rides</code>: 202 matching; <code>POST /v1/rides/{id}/accept</code>: 200, or 409 offer gone</td><td><code>drivers(driver_id PK, status, offer_ride_id, offer_expires_at)</code>; <code>rides(ride_id PK, rider_id, driver_id, status, version)</code>; positions and the cell index in memory. Key: the driver, claimed by <code>UPDATE ... WHERE status = 'AVAILABLE'</code>.</td></tr>
+<tr><td>7 Flash sale</td><td><code>POST /v1/sales/{id}/buy</code> with an Idempotency-Key: 201 with a 10-minute hold, or 409 sold out; <code>POST /v1/orders/{id}/confirm</code> from the payment saga: 200 paid, or 410 hold expired</td><td><code>stock(sku, bucket, avail)</code> with <code>CHECK (avail &gt;= 0)</code>, 20 buckets; holds; orders; <code>sale_buyers(sale_id, buyer_id)</code> as the primary key for one per buyer; an outbox. Key: <code>UPDATE stock SET avail = avail - 1 WHERE ... AND avail &gt;= 1</code>.</td></tr>
+</tbody></table>
+
+<h2>Capacity estimation: the arithmetic you do out loud</h2>
+<p class="for">For: SDE-1 and up; interns facing a light design question.</p>
+
+<p><b>Context.</b> An estimate exists to find the number that decides the design: at 39 writes and 3,858 reads a second, the reads are what you design. The constants (seconds in a day, latencies, sizes) are chapter 12's, "1. Numbers every designer knows". A peak factor, usually three, is your assumption. Three formulas cover most rounds: rate = count / seconds in the window x peak factor; bytes = count x size x copies x days kept; nodes = load / per-node budget.</p>
+
+<p>Bandwidth is rate x bytes x 8 bits; take a 10 Gbit/s card as 7 usable (assumption). Memory is items x (payload + overhead) x copies.</p>
+
+<table>
+<thead><tr><th>Quantity</th><th>Arithmetic</th><th>So</th></tr></thead>
+<tbody>
+<tr><td>Shortener redirects</td><td class="num">11,574 a second x 500 B = 46 Mbit/s</td><td>Bandwidth is not the issue.</td></tr>
+<tr><td>Feed responses</td><td class="num">52,083 a second x 20 KB = 8.3 Gbit/s</td><td>More than one card.</td></tr>
+<tr><td>Feed timelines</td><td class="num">300 million x 800 ids x 8 B = 1.92 TB raw; x 3 copies, x 1 to 2.5 for overhead (assumed): 5.8 to 14.4 TB</td><td>Memory is the bill.</td></tr>
+<tr><td>Chat sockets</td><td class="num">100,000 a gateway x 10 KB = 1 GB</td><td>1 GB is trivial; the assumed 100,000-socket budget sets the gateway count.</td></tr>
+</tbody></table>
+
+<h3>What one box handles</h3>
+
+<p>Budgets are the author's estimate (not measured): round numbers for small requests, to be replaced by a load test. Each tier gets 1.5 x peak / budget nodes.</p>
+
+<table>
+<thead><tr><th>Box or hop</th><th>Handles or takes, roughly</th><th>Where this chapter uses it</th></tr></thead>
+<tbody>
+<tr><td>App server, 8 cores</td><td class="num">1,000 requests a second that do real work; 10,000 that only read a cache or forward</td><td>17 notification workers; 38 ride gateways for 250,000 updates; 271 chat-service servers</td></tr>
+<tr><td>WebSocket gateway</td><td class="num">100,000 open sockets at 10 KB each</td><td>1,500 chat gateways</td></tr>
+<tr><td>Cache node, in memory</td><td class="num">50,000 simple operations a second; 40,000 short scripts</td><td>The limiter's 40,000 checks on 3 shards; ride positions on 8; the flash sale's gate key on 6</td></tr>
+<tr><td>Database node, relational or key-value</td><td class="num">1,000 short write transactions a second; 2,000 reads that miss memory</td><td>The ledger's 4 shards; the shortener's 6</td></tr>
+<tr><td>Log or wide-column node</td><td class="num">10,000 small writes a second; 15,000 batched</td><td>The status store's 8 shards; the chat log's 70</td></tr>
+<tr><td>Queue partition</td><td class="num">About 10,000 messages of 1 KB a second; one consumer in a group</td><td>Partitions: rate / 10,000 or the consumers you need, whichever is more</td></tr>
+<tr><td>One hot row</td><td class="num">500 locked updates a second at 2 ms each; 16 with a 62 ms commit (2 + 60) to a second region</td><td>The flash sale's 20 rows, so the primary's 1,000, not one row's 500, sets the pace; a ledger account's debits</td></tr>
+<tr><td>Throttled backfill</td><td class="num">20,000 rows a second</td><td>50.5 billion ledger rows in 29 days</td></tr>
+<tr><td>Network card</td><td class="num">10 Gbit/s, 7 usable</td><td>The feed's 8.3 Gbit/s needs two</td></tr>
+<tr><td>A cache get, network included</td><td class="num">1 ms; chapter 12 has the latency ladder</td><td>The limiter's 2 ms budget</td></tr>
+<tr><td>Commit on SSD</td><td class="num">1 to 5 ms; 2 ms used here</td><td>500 a second on one hot row</td></tr>
+<tr><td>Round trip between two Indian regions</td><td class="num">Tens of ms; 60 ms assumed</td><td>The ledger's synchronous second site</td></tr>
+</tbody></table>
+
+<h3>Vertical and horizontal scaling, in order</h3>
+
+<p>Vertical scaling buys a bigger box: no code change, but there is a largest box, and it is still one box to lose. Horizontal scaling adds boxes without a ceiling, but only to a tier that keeps no state, so the first move is to push state down into the stores. Scale in the order things break, each step only when a number above says so (the author's reading of common practice):</p>
+
+<table>
+<thead><tr><th>Step</th><th>What breaks first</th><th>The move</th></tr></thead>
+<tbody>
+<tr><td>1 App tier</td><td>CPU on one server</td><td>Stateless (sessions, uploads and caches go to stores), then scale out behind a load balancer and autoscale</td></tr>
+<tr><td>2 Database reads</td><td>Misses and connections on the primary</td><td>A cache, then read replicas, accepting their lag</td></tr>
+<tr><td>3 Slow work</td><td>Latency on work the user does not wait for</td><td>A queue, with workers scaled on its depth</td></tr>
+<tr><td>4 Database writes</td><td>Writes on the primary, 1,000 a second here</td><td>A bigger box, then partitions by the key that keeps a request on one shard</td></tr>
+<tr><td>5 Bytes</td><td>Egress and media</td><td>Object storage behind a CDN</td></tr>
+<tr><td>6 Regions</td><td>Distance, or a lost region</td><td>A second region last, with replication lag and one home region per key for writes</td></tr>
+</tbody></table>
+
+<p>So "ten times the users" is answered with the next step to break and its number, not "add servers".</p>
+
+<h2>Building blocks: one trade-off table</h2>
+<p class="for">For: SDE-1 and up; interns facing a light design question.</p>
+<p>This table is the one-page form; chapter 13 works fifteen complete designs with these blocks. Chapter 12 teaches each in depth: load balancers, CDNs and server push in section 2, store families in 3, replication and quorums in 4, partitioning and consistent hashing in 5, caches and eviction in 6, queues and logs in 7, idempotency keys in 8.</p>
+
+<p>The rows are the author's reading of standard practice.</p>
+
+<table>
+<thead><tr><th>Block</th><th>Use it when</th><th>The number to say</th><th>Cost and failure</th></tr></thead>
+<tbody>
+<tr><td>Load balancer</td><td>Stateless servers behind one address</td><td>Least-loaded beats round robin when request costs vary</td><td>Sees a slow server late; pair it, or it is the single point</td></tr>
+<tr><td>Cache (look-aside)</td><td>Reads dominate, 100 to 1 in the shortener</td><td>At a 90% hit ratio the store sees a tenth of the reads</td><td>Staleness; a lost cache sends every read to the store; a hot expired key stampedes (use a lease)</td></tr>
+<tr><td>Cache eviction: LRU, LFU, TTL</td><td>The cache is full</td><td>LRU drops the least recently read, LFU the least often; a 60 s TTL caps a missed invalidation at 60 s</td><td>A cold scan flushes LRU's hot set; LFU keeps stale favourites. "Why a TTL if you invalidate?" A lost invalidation lives forever</td></tr>
+<tr><td>Consistent hashing</td><td>Shards are added and removed</td><td>Adding one of N nodes moves about 1/N of the keys; hash mod N moves nearly all</td><td>A hot key stays on one node; virtual nodes even out the rest</td></tr>
+<tr><td>Replication and quorums</td><td>Survive a node; spread reads</td><td>N = 3; R + W &gt; N makes read and write sets overlap</td><td>Overlap is not linearizability (see consistency); async replicas lag, so a user's own write can vanish</td></tr>
+<tr><td>Partitioning</td><td>One machine cannot hold the data or the writes</td><td>11,574 reads / 2,000 a shard = 5.8, so 6</td><td>An off-key query hits every shard; a skewed key makes a hot shard</td></tr>
+<tr><td>Queue or log</td><td>A fast producer, a slow consumer; fan-out</td><td>Drain = backlog / rate: 10 million at 2,000 a second is 83 minutes</td><td>At least once, so consumers drop repeats by id; order only within a partition; a poison message needs a dead-letter queue</td></tr>
+<tr><td>CDN</td><td>Cacheable bytes far from the origin</td><td>At a 95% hit ratio (assumed) the origin sends a twentieth of the bytes</td><td>Purge delay; a per-request bill</td></tr>
+<tr><td>Rate limiter</td><td>One caller must not starve the rest</td><td>2 ms p99 inside a 100 ms call</td><td>Fail open or closed is a choice; the check must be atomic</td></tr>
+<tr><td>Idempotency key</td><td>A retry must not repeat an effect</td><td>Kept for the longest retry window: 24 hours in Design 3</td><td>Key and effect commit together, or a crash splits them</td></tr>
+<tr><td>Search index</td><td>Text relevance, filters, facets</td><td>Searchable after a refresh, about a second by default (Elastic)</td><td>Never the only copy; rebuilt from the source of truth</td></tr>
+<tr><td>Blob store</td><td>Files, images, video</td><td>Object storage at a fifth of block storage's price per GB on this chapter's invented price list (Rs 1.6 against Rs 8)</td><td>Upload direct with a signed URL; metadata lives in a database</td></tr>
+<tr><td>Database family</td><td>Choose by the query, not the brand</td><td>Relational for constraints and joins; key-value for exact keys; wide-column for a log per entity; document for whole records</td><td>An LSM tree writes fast and may read several files; a B-tree reads steadily, costs more per random write</td></tr>
+<tr><td>Microservices or a modular monolith</td><td>Split a service when a team or a scaling need demands its own deploy</td><td>A module call is nanoseconds; a network hop is a millisecond and a new failure</td><td>Microservices bring partial failure, sagas and many deploys; a modular monolith keeps one deploy and splits later along its modules, so start there</td></tr>
+<tr><td>API gateway</td><td>One front door for many services</td><td>One hop of a few milliseconds (assumption)</td><td>Does TLS, authentication, rate limits, routing and request ids; keep business logic out of it</td></tr>
+<tr><td>WebSocket, SSE or long polling</td><td>Server push: WebSocket both ways (chat); SSE one way, resuming from the last event id (scores); long polling as the fallback</td><td>Design 4's 1.8 million deliveries a second as long polls are 1.8 million new authenticated requests</td><td>"A proxy drops idle connections?" A heartbeat under its timeout, 30 s (assumed)</td></tr>
+</tbody></table>
+
+<h2>The API layer and security at each hop</h2>
+<p class="for">For: SDE-1 and up.</p>
+
+<p>The rows are the author's reading of common practice; codes and header names are a choice, so say "for example".</p>
+<p>This section keeps the API and each hop; chapter 6, "Cookies, sessions, JWT, OAuth and OIDC", covers login state, tokens, OAuth and CORS.</p>
+
+<table>
+<thead><tr><th>Topic</th><th>Do this</th><th>Why, and the cost</th></tr></thead>
+<tbody>
+<tr><td>REST resources</td><td>Nouns in the path, HTTP verbs, a version: <code>POST /v1/transfers</code>, <code>GET /v1/transfers/{id}</code></td><td>GET is safe to repeat, PUT and DELETE are idempotent; POST is neither, so it needs a key</td></tr>
+<tr><td>Status codes</td><td>201, 202 accepted, 401, 403, 409 conflict, 429 with Retry-After</td><td>Retries read them; 202 says pending</td></tr>
+<tr><td>Pagination</td><td>An opaque cursor (time plus id), not an offset</td><td>An offset shifts as rows arrive and rescans skipped rows; a cursor is one index seek</td></tr>
+<tr><td>Idempotency</td><td>An <code>Idempotency-Key</code> header on every POST with an effect, stored with the request hash and response</td><td>A retry gets the first answer; the same key with a different body is a 409</td></tr>
+</tbody></table>
+
+<table>
+<thead><tr><th>Hop</th><th>Threat</th><th>Control</th></tr></thead>
+<tbody>
+<tr><td>Client to edge</td><td>Eavesdropping, tampering</td><td>TLS and HSTS; TLS inside the network too if the threat model says so</td></tr>
+<tr><td>Edge</td><td>Floods, scraping, password guessing</td><td>Rate limits per identity, not only per IP (many users share one NAT address)</td></tr>
+<tr><td>Browser</td><td>XSS: injected script runs as the user</td><td>Escape output for its context, a Content-Security-Policy, HttpOnly cookies</td></tr>
+<tr><td>Browser</td><td>CSRF: another site makes the browser send your cookie</td><td>SameSite cookies and a CSRF token on state changes</td></tr>
+<tr><td>Browser</td><td>CORS taken for protection</td><td>CORS only says which origins a browser lets read a response; allow named origins only</td></tr>
+<tr><td>App</td><td>SQL or command injection</td><td>Parameterised queries; validate input at the boundary</td></tr>
+<tr><td>App</td><td>Reading another user's object (OWASP A01:2025, broken access control)</td><td>An ownership check on every read and write, with the user taken from the verified token</td></tr>
+<tr><td>App to network</td><td>SSRF: a user-supplied URL makes the server fetch an internal address</td><td>Allow-list destinations; block private ranges after resolving</td></tr>
+<tr><td>Data</td><td>Theft at rest, leaked secrets</td><td>Encryption at rest, secrets in a vault, an audit log of reads</td></tr>
+</tbody></table>
+
+<h2>Consistency: CAP, PACELC and the models</h2>
+
+<p><b>CAP.</b> Seth Gilbert and Nancy Lynch proved a formal version of Eric Brewer's conjecture in 2002 (the author's reading). C is linearizability, A is a non-error answer from every live node, P is a network that may lose messages. During a partition a system cannot keep both C and A. It is not "pick two": partitions are not optional, and it says nothing about latency.</p>
+
+<p><b>PACELC.</b> Daniel Abadi (IEEE Computer, February 2012) adds the other half: if Partitioned, trade Availability against Consistency; Else, trade Latency against Consistency, a trade paid on every request. His 2012 classes under default settings: Dynamo and Cassandra PA/EL, VoltDB PC/EC, MongoDB PA/EC. Defaults change, so date them.</p>
+
+<table>
+<thead><tr><th>Model, strongest first</th><th>What a reader may see</th><th>Price, and where it fits</th></tr></thead>
+<tbody>
+<tr><td>Linearizable</td><td>The latest completed write, as if one copy existed</td><td>A leader or majority round trip; usernames, locks, a balance</td></tr>
+<tr><td>Causal</td><td>A write before whatever it caused (a reply after its post)</td><td>Version vectors; threads, chat replies</td></tr>
+<tr><td>Read-your-writes</td><td>Your own writes, always</td><td>Read the leader briefly after a write; the "my post is missing" fix</td></tr>
+<tr><td>Monotonic reads</td><td>Never an older value after a newer one</td><td>Pin a user to one replica</td></tr>
+<tr><td>Eventual</td><td>Anything stale, until replicas converge</td><td>Cheapest; counters, likes, feeds</td></tr>
+</tbody></table>
+
+<p>A quorum with R + W &gt; N is not linearizable by itself: concurrent writes, a write that failed after reaching some replicas, or a sloppy quorum can let one read see a value a later read does not (the author's reading of the Dynamo paper).</p>
+
+<p><b>Isolation</b> concerns concurrent transactions on one database. Chapter 6 runs each isolation anomaly in SQL. PostgreSQL 18 (documentation read 1 Nov 2026) defaults to Read Committed; its Repeatable Read is snapshot isolation. Write skew is two transactions reading the same facts, writing different rows and together breaking a rule.</p>
+
+<table>
+<thead><tr><th>Level</th><th>Non-repeatable read</th><th>Phantom</th><th>Lost update</th><th>Write skew</th></tr></thead>
+<tbody>
+<tr><td>Read committed (default)</td><td>Possible</td><td>Possible</td><td>Possible if the app reads, then writes</td><td>Possible</td></tr>
+<tr><td>Repeatable read</td><td>No</td><td>No in PostgreSQL</td><td>Second writer rolled back</td><td>Possible</td></tr>
+<tr><td>Serializable</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+</tbody></table>
+
+<p>None allows a dirty read. The stronger levels fail with SQLSTATE 40001, and the documentation says to retry the whole transaction.</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>A joint account holds Rs 1,000. Two withdrawals of Rs 800 run together at Read Committed; each sums the entries, sees Rs 1,000 and inserts its own debit, so both commit and the balance is minus Rs 600. Lock the account row with <code>SELECT ... FOR UPDATE</code> before summing, or run Serializable and retry on 40001.</p></div>
+
+<p><b>One writer.</b> When a promise needs a single writer (one sequencer per conversation, one owner per shard), say how a paused or cut-off old writer is stopped: a fencing token the storage checks, and a leader elected by a majority with rising terms. Chapter 12 runs both in "Leases and fencing tokens" and "Leader election and split brain".</p>
+
+<h2>Two-phase commit versus a saga</h2>
+
+<p><b>Context.</b> Two-phase commit (2PC) asks every participant to make its change durable, hold its locks and vote, then tells all to commit or all to abort. Jim Gray and Leslie Lamport (2004, read 2 Nov 2026) name the weakness: if the coordinator fails, a participant that voted yes must wait, holding locks.</p>
+
+<p>A saga gives up isolation instead. Hector Garcia-Molina and Kenneth Salem (SIGMOD 1987) define it as a sequence of local transactions, each with a compensating transaction; on a failure the compensations for completed steps run in reverse, and other transactions may see a partial saga. Chapter 12, "An orchestrated saga, run", runs one in code.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 250" role="img" aria-label="Left: two-phase commit with a coordinator sending prepare and commit to two shards, blocking if the coordinator is lost. Right: a saga where debit A commits, credit B fails, and a refund to A compensates"><defs><marker id="ah13" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="aha13" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><line class="ln" x1="280" y1="8" x2="280" y2="212" stroke-dasharray="2 4"/><text x="140" y="18" text-anchor="middle">Two-phase commit</text><rect class="fl" x="80" y="30" width="120" height="30" rx="3"/><text x="140" y="49" text-anchor="middle">Coordinator</text><rect class="fl" x="15" y="120" width="110" height="30" rx="3"/><text x="70" y="139" text-anchor="middle">Shard A</text><rect class="fl" x="155" y="120" width="110" height="30" rx="3"/><text x="210" y="139" text-anchor="middle">Shard B</text><polyline class="ln" points="120,60 75,120" marker-end="url(#ah13)"/><polyline class="ln" points="160,60 205,120" marker-end="url(#ah13)"/><text x="140" y="94" text-anchor="middle">1 prepare</text><text x="140" y="108" text-anchor="middle">2 vote yes</text><text x="140" y="172" text-anchor="middle">3 commit, sent to both shards</text><text x="140" y="194" text-anchor="middle" style="fill:#1e3bd4;">Coordinator lost after 2:</text><text x="140" y="208" text-anchor="middle" style="fill:#1e3bd4;">shards wait, holding locks</text><text x="420" y="18" text-anchor="middle">Saga</text><rect class="fl" x="295" y="30" width="115" height="30" rx="3"/><text x="352.5" y="49" text-anchor="middle">T1 debit A</text><rect class="fl" x="435" y="30" width="115" height="30" rx="3" stroke-dasharray="4 3"/><text x="492.5" y="49" text-anchor="middle">T2 credit B</text><polyline class="ln" points="410,45 435,45" marker-end="url(#ah13)"/><text x="492.5" y="78" text-anchor="middle" style="fill:#1e3bd4;">fails: B frozen</text><polyline class="ac" points="480,86 410,130" marker-end="url(#aha13)"/><text x="456" y="120" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">compensate</text><rect class="fa" x="295" y="120" width="115" height="30" rx="3"/><text x="352.5" y="139" text-anchor="middle" style="fill:#fff">C1 refund A</text><text x="420" y="172" text-anchor="middle">Each step commits on its own.</text><text x="420" y="194" text-anchor="middle" style="fill:#1e3bd4;">Until C1 runs, others can see</text><text x="420" y="208" text-anchor="middle" style="fill:#1e3bd4;">A debited: no isolation</text><text x="280" y="238" text-anchor="middle">2PC is atomic and can block; a saga never blocks and is never isolated.</text></svg><figcaption>Figure 11.1. Two-phase commit against a saga for one transfer.</figcaption></figure>
+
+<p><b>Choose.</b> One database: a local transaction. Shards of a store with distributed transactions: its 2PC, naming the blocking risk. Services or companies: a saga, with idempotent compensations, the irreversible step last and the in-between state shown as "pending".</p>
+
+<p><b>The outbox.</b> A service that commits and then publishes can crash between the two; chapter 12, "Idempotency keys and the outbox", writes the event in the same transaction and relays it at least once. Never promise exactly-once end to end.</p>
+
+<h2>The Operate-it block that closes every design</h2>
+
+<p><b>Context.</b> The Google SRE Workbook (re-read 2 Nov 2026) defines canarying as "a partial and time-limited deployment of a change in a service and its evaluation", kept small because harm scales with traffic: a 20% error rate on a 5% canary is about 1% overall. So every design ends with four lines, in two minutes.</p>
+<ol>
+<li><b>Roll out and roll back.</b> A canary or a flag at 1%, compared on the two or three metrics that mean user harm; what flips it back, and how fast.</li>
+<li><b>Blast radius.</b> What a bad deploy, config or dependency can break, and the wall that stops it (a shard, a tenant, a region, a bulkhead).</li>
+<li><b>Watch.</b> Three signals tied to user harm: not "CPU" but "messages older than 5 seconds". Name the one that pages; chapter 12, "Observability: what you would watch", has the rest.</li>
+<li><b>Monthly cost line.</b> An order of magnitude and the item that dominates. Every design prices from one invented list (assumption): Rs 12,000 a month for an app server; Rs 16,000 for a 32 GB cache node, Rs 32,000 for a 64 GB memory node; Rs 40,000 for a store node on network disk, Rs 64,000 on local SSD; Rs 8 per GB-month of block storage, Rs 1.6 of object storage; Rs 6.4 per GB of egress; Rs 80 per million CDN requests. A node's price includes a 1 TB disk; a store holding more than 1 TB a node keeps all its data on block storage instead, on network-disk nodes. In a real round, use the day's rate card.</li>
+</ol>
+
+
+<h2>Design 3: a payments ledger</h2>
+
+<p><b>Requirements.</b> Accept a payment request that debits one account and credits another, with a status of pending, posted or failed. Every movement balances. A retry of the same request moves money once. A balance can be read at any time; a mistake is corrected by a reversal, never an edit. Out of scope: card data handling, tax and currency conversion, each owned by another system and said aloud.</p>
+
+<p><b>Estimate.</b> Assumption: 800 transfers a second on average, three times that at peak. Computed: 2,400 a second at peak; 69.1 million transfers a day; 25.2 billion a year. Two entries per transfer gives 4,800 entry inserts a second at peak (1,600 on the mean), 50.5 billion entry rows a year; at an assumed 200 bytes a row that is 10.1 TB, plus 5.0 TB for the 25.2 billion transfer rows: 15.1 TB a year and 106 TB over seven years. Idempotency keys kept for 24 hours at 800 a second is 69 million keys a day, so the idempotency store is a sized table of its own. So: throughput is modest; the difficulty is correctness when a step half-completes, and when a bank's answer comes late or never.</p>
+
+<p><b>Interface and data.</b> <code>POST /v1/transfers</code> with an <code>Idempotency-Key</code> header returns 202 and status pending (the bank leg is slow) or 201 posted. <code>GET /v1/transfers/{id}</code> returns status and entries. <code>GET /v1/accounts/{id}/balance</code> returns posted and pending amounts. <code>POST /v1/transfers/{id}/reversals</code> makes the reversing transfer. The tables:</p>
+
+<pre>accounts(account_id, currency, status)
+transfers(transfer_id, idempotency_key UNIQUE, status, request_hash,
+          created_at, updated_at)
+entries(entry_id, transfer_id, account_id, direction D|C, amount,
+        currency, posted_at)       -- sum(D) = sum(C) per transfer
+outbox(event_id, transfer_id, payload, sent_at NULL)
+idempotency(key, response, created_at)   -- kept 24 h or more</pre>
+
+<p>The transfer row, its two entries and its outbox row commit in one database transaction, so a half-written transfer is impossible on one shard (chapter 12, "Idempotency keys and the outbox", runs the pattern).</p>
+<p>The relay delivers to the bank at least once, so the transfer id is the bank's idempotency key (an assumption to confirm with the bank).</p>
+<figure class="fig" style="width:52%;margin-left:auto;margin-right:auto"><svg viewBox="0 0 560 372" role="img" aria-label="Architecture of the payments ledger: client, load balancer, payment API, idempotency store, ledger service, ledger database with outbox, relay, queue, gateway worker, external bank, balance projection and reconciliation job"><defs><marker id="ah18" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><rect class="fl" x="10" y="100" width="55" height="44" rx="3"/><text x="37.5" y="126" text-anchor="middle">Client</text><rect class="fl" x="85" y="100" width="45" height="44" rx="3"/><text x="107.5" y="126" text-anchor="middle">LB</text><rect class="fl" x="165" y="10" width="100" height="44" rx="3"/><text x="215" y="29.5" text-anchor="middle">Idempotency</text><text x="215" y="42.5" text-anchor="middle">store</text><rect class="fl" x="165" y="90" width="100" height="64" rx="3"/><text x="215" y="126" text-anchor="middle">Payment API</text><rect class="fl" x="310" y="140" width="100" height="64" rx="3"/><text x="360" y="169.5" text-anchor="middle">Ledger</text><text x="360" y="182.5" text-anchor="middle">service</text><rect class="fl" x="440" y="130" width="115" height="84" rx="3"/><text x="497.5" y="163" text-anchor="middle">Ledger DB</text><text x="497.5" y="176" text-anchor="middle">transfers, entries,</text><text x="497.5" y="189" text-anchor="middle">outbox</text><rect class="fl" x="310" y="225" width="100" height="40" rx="3"/><text x="360" y="242.5" text-anchor="middle">Balance</text><text x="360" y="255.5" text-anchor="middle">projection</text><rect class="fl" x="310" y="10" width="95" height="44" rx="3"/><text x="357.5" y="29.5" text-anchor="middle">Bank</text><text x="357.5" y="42.5" text-anchor="middle">statement</text><rect class="fl" x="440" y="10" width="115" height="44" rx="3"/><text x="497.5" y="29.5" text-anchor="middle">Reconciliation</text><text x="497.5" y="42.5" text-anchor="middle">job</text><rect class="fl" x="310" y="64" width="95" height="36" rx="3"/><text x="357.5" y="86" text-anchor="middle">Break queue</text><rect class="fl" x="440" y="300" width="115" height="40" rx="3"/><text x="497.5" y="324" text-anchor="middle">Outbox relay</text><rect class="fl" x="300" y="300" width="100" height="40" rx="3"/><text x="350" y="324" text-anchor="middle">Queue</text><rect class="fl" x="165" y="300" width="100" height="40" rx="3"/><text x="215" y="317.5" text-anchor="middle">Gateway</text><text x="215" y="330.5" text-anchor="middle">worker</text><rect class="fl" x="10" y="300" width="100" height="40" rx="3"/><text x="60" y="324" text-anchor="middle">External bank</text><polyline class="ln" points="65,122 85,122" marker-end="url(#ah18)"/><polyline class="ln" points="130,122 165,122" marker-end="url(#ah18)"/><polyline class="ln" points="215,54 215,90" marker-end="url(#ah18)"/><text x="221" y="76" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">key</text><polyline class="ln" points="265,150 310,160" marker-end="url(#ah18)"/><polyline class="ln" points="410,172 440,172" marker-end="url(#ah18)"/><polyline class="ln" points="240,154 240,245 310,245" marker-end="url(#ah18)"/><polyline class="ln" points="410,240 425,240 425,205 440,205" marker-end="url(#ah18)"/><polyline class="ln" points="497,214 497,300" marker-end="url(#ah18)"/><text x="503" y="262" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">outbox row</text><polyline class="ln" points="440,320 400,320" marker-end="url(#ah18)"/><polyline class="ln" points="300,320 265,320" marker-end="url(#ah18)"/><polyline class="ln" points="165,320 110,320" marker-end="url(#ah18)"/><polyline class="ln" points="75,300 75,200 190,200 190,154" marker-end="url(#ah18)"/><text x="100" y="194" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">callback</text><polyline class="ln" points="405,32 440,32" marker-end="url(#ah18)"/><polyline class="ln" points="450,54 450,82 405,82" marker-end="url(#ah18)"/><polyline class="ln" points="520,54 520,130" marker-end="url(#ah18)"/><text x="526" y="96" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">read</text><text x="280" y="366" text-anchor="middle">Ledger service writes transfer, two entries and outbox row in one transaction.</text></svg><figcaption>Figure 11.2. Payments ledger, boxes and arrows.</figcaption></figure>
+
+
+<p><b>Failures (SDE-2).</b> Double posting is blocked by the unique key on the transfer and the idempotency key. Across shards, a saga with a compensating reversal prevents a partial posting. An overdraft: check the balance and write in one transaction, with a row lock on the account or a conditional update; say which (the write-skew example under consistency shows why). A reconciliation job compares the bank's statement file against the entries and sends every difference to a break queue for a person; it never edits posted entries.</p>
+
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>An invented candidate is asked what happens when the bank never answers. They say: "The transfer stays pending. The worker keeps asking by transfer ID on a schedule. After a limit, say a day, it goes to the break queue and a person decides, because I will not guess whether the money moved. The user sees pending the whole time, never a false failed." State, retry, limit, human and user-visible effect, all named.</p></div>
+
+<figure class="fig"><svg style="width:80%;margin:0 auto" viewBox="0 0 560 404" role="img" aria-label="Sequence of a transfer: request with idempotency key, one ledger transaction, pending reply, relay to gateway, bank timeout, re-query by id, posted, and a client retry returning the stored reply"><defs><marker id="ah19" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="aha19" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="14" y="6" width="92" height="26" rx="3"/><text x="60" y="23" text-anchor="middle">Client</text><line class="ln" x1="60" y1="32" x2="60" y2="362" stroke-dasharray="3 3"/><rect class="fl" x="129" y="6" width="92" height="26" rx="3"/><text x="175" y="23" text-anchor="middle">Payment API</text><line class="ln" x1="175" y1="32" x2="175" y2="362" stroke-dasharray="3 3"/><rect class="fl" x="244" y="6" width="92" height="26" rx="3"/><text x="290" y="23" text-anchor="middle">Ledger DB</text><line class="ln" x1="290" y1="32" x2="290" y2="362" stroke-dasharray="3 3"/><rect class="fl" x="359" y="6" width="92" height="26" rx="3"/><text x="405" y="23" text-anchor="middle">Gateway</text><line class="ln" x1="405" y1="32" x2="405" y2="362" stroke-dasharray="3 3"/><rect class="fl" x="464" y="6" width="92" height="26" rx="3"/><text x="510" y="23" text-anchor="middle">Bank</text><line class="ln" x1="510" y1="32" x2="510" y2="362" stroke-dasharray="3 3"/><polyline class="ln" points="60,62 175,62" marker-end="url(#ah19)"/><text x="117.5" y="57" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">1 POST + key</text><polyline class="ln" points="175,90 290,90" marker-end="url(#ah19)"/><text x="232.5" y="85" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">2 one transaction</text><polyline class="ln" points="175,118 60,118" stroke-dasharray="4 3" marker-end="url(#ah19)"/><text x="117.5" y="113" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">3 202 pending</text><polyline class="ln" points="290,146 405,146" marker-end="url(#ah19)"/><text x="347.5" y="141" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">4 relay: send</text><polyline class="ln" points="405,174 510,174" marker-end="url(#ah19)"/><text x="457.5" y="169" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">5 debit, by id</text><polyline class="ac" points="510,202 405,202" stroke-dasharray="4 3" marker-end="url(#aha19)"/><text x="457.5" y="197" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">6 timeout</text><polyline class="ln" points="405,230 510,230" marker-end="url(#ah19)"/><text x="457.5" y="225" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">7 re-query by id</text><polyline class="ln" points="510,258 405,258" stroke-dasharray="4 3" marker-end="url(#ah19)"/><text x="457.5" y="253" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">8 result: ok</text><polyline class="ln" points="405,286 290,286" marker-end="url(#ah19)"/><text x="347.5" y="281" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">9 mark posted</text><polyline class="ln" points="60,314 175,314" marker-end="url(#ah19)"/><text x="117.5" y="309" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">10 retry, same key</text><polyline class="ln" points="175,342 60,342" stroke-dasharray="4 3" marker-end="url(#ah19)"/><text x="117.5" y="337" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">11 stored reply</text><text x="20" y="388" text-anchor="start">The transfer id is the bank dedupe key (assumption: the bank supports one).</text></svg><figcaption>Figure 11.3. Payments data flow through a bank timeout and a client retry.</figcaption></figure>
+
+<p><b>Senior depth (adds).</b> Three deep dives. Stored versus derived balance: a stored balance is fast to read and must be updated in the same transaction as the entries; a derived balance, summed from entries, is always right and slower; a snapshot plus the sum since the snapshot is the usual middle (author's reading). Sharding by account versus by transfer: by account makes a balance read one shard but puts a transfer between two accounts on two shards; by transfer keeps one transfer's entries together but makes balance reads scatter. Pick one and state its cost. The hot row: a synchronous commit to a second region holds an account's row lock about 62 ms (2 + 60), so one account takes about 16 locked debits a second, not 500; the node still runs 1,000, because group commit shares the round trip (Little's law: 1,000 x 0.062 s is 62 in flight). So credits append without the lock, only debits lock, and a payout pool debited 100 times a second splits into 1.5 x 100 / 16, so 10 sub-accounts. At ten times the load, 24,000 transfers a second at peak, the outbox relay and the bank's own rate limit become the bottleneck before the database; say which limit you would ask the bank for.</p>
+
+
+<div class="callout"><span class="tag">Operate it · Design 3: payments ledger</span>
+<ul>
+<li><b>Roll out and roll back.</b> Money code goes to a shadow path first: the new code runs on copies of real requests and its entries are compared with the old code's, writing nothing. Then 1% of real transfers, then 10%. Roll back by flag; a transfer in flight finishes on the code that started it.</li>
+<li><b>Blast radius.</b> A bug that writes wrong entries is the worst case, so the wall is the reversal rule: entries are never edited, only reversed, and a nightly job proves that every transfer sums to zero and that stored balances equal summed entries. The blast radius is then "transfers since the last clean check", a number you can name. A dead bank adapter holds only its own transfers pending.</li>
+<li><b>Watch.</b> Page on any transfer whose entries do not balance (target zero), on pending older than the bank's promised window, and on the break queue growing. Ticket on idempotency-key conflicts, which can be a client bug.</li>
+<li><b>Monthly cost line.</b> 2,400 transfers a second at peak x 1.5 over 1,000 transactions a primary is 3.6, so 4 shards with three copies. Storage at the year-end size, 15.1 TB x 3 copies, is 3.8 TB a node, over the 1 TB a node includes, so all of it sits on block storage at Rs 8 per GB (Rs 3.62 lakh), and the 12 nodes are network-disk ones at Rs 40,000 (Rs 4.8 lakh; load-test the 2 ms commit on network disk). 10 app servers (Rs 1.2 lakh, assumed). That is Rs 9.6 lakh a month at the end of year one. Database nodes dominate.</li>
+</ul></div>
+
+<h2>Design 6: a notification system</h2>
+
+<div class="example"><span class="tag">INVENTED example · a vague prompt turned into numbers</span>
+<p><b>Interviewer.</b> Design a notification system.</p>
+<p><b>Candidate.</b> Five questions, then I state assumptions. Which channels: push, email, SMS, in-app? Who sends: other services through an API, or marketing campaigns too? How many a day, and how bursty? What latency classes: a one-time password in seconds versus a newsletter in hours? And what must never happen: a duplicate, a send to someone who opted out, or a lost message? Assumptions, said aloud: all four channels; 50 million users, 5 notifications a user a day, so 250 million a day, 2,894 a second on average; a marketing campaign of 10 million pushes inside 10 minutes, 16,667 a second; OTP within 5 seconds; opt-outs honoured at send time; at least once with a dedupe key, so a duplicate is rare and a loss is not allowed. If you want a different number I change the design only where it matters.</p>
+<p><i>Signal: five questions with a reason each, and every answer becomes a number or a rule the design uses.</i></p></div>
+
+<p><b>The design.</b> Producers call one API with a template id, a recipient, a channel list, a priority and an idempotency key. The service writes the request, then fans it into per-channel queues, one set per priority: a one-time password must never wait behind a campaign, so the priority lanes are separate queues with separate workers, not one queue sorted. A worker checks the user's preferences and quiet hours at send time (not at enqueue time, since a campaign may sit for an hour), applies a per-user cap (for example 3 marketing messages a day), renders the template, calls the provider, and records the result. Providers answer with a message id and later a delivery receipt on a webhook; the status table moves queued, sent, delivered or failed. Retries back off with jitter up to a limit, then go to a dead-letter queue. The dedupe key is checked before the provider call and passed to a provider that takes one, since a timeout may have sent. Two SMS providers with a health check and a failover.</p>
+
+<p><b>Deep dives.</b> The campaign burst of 16,667 a second against a provider that accepts 2,000 a second (assumption): the queue absorbs it, the campaign takes 10,000,000 / 2,000 = 5,000 seconds, 83 minutes, and the OTP lane is unaffected because it has its own workers and its own provider quota. Fan-out of one request to a million users is a job that walks a segment in pages and writes per-user rows, with a cursor so a crash resumes. If 1% of the 250 million a day goes by SMS, that is 2.5 million at an invented Rs 0.4, Rs 10 lakh a day, Rs 3 crore a month, far above the infrastructure, so the product rule "push first, SMS only for OTP and fraud alerts" is a design decision worth Rs 3 crore.</p>
+
+<div class="callout"><span class="tag">Operate it · Design 6: notifications</span>
+<ul>
+<li><b>Roll out and roll back.</b> A new template or provider route goes to 1% of recipients by hash of the user id, with the old route as control; compare delivery rate and complaint rate. A provider switch is a flag per channel, back in seconds. A kill switch stops a campaign's fan-out job; a sent message cannot be recalled, so the review step is the real control.</li>
+<li><b>Blast radius.</b> A wrong campaign reaches its whole segment, which can be millions of people: the walls are a per-user daily cap, a send-rate ceiling per campaign, and a required second approver above a size limit. A dead provider affects one channel and one lane.</li>
+<li><b>Watch.</b> The SLO: 99.9% of OTPs accepted by an SMS provider within 5 seconds of the request, over 30 days (the handset leg is the carrier's, so it is ticketed per provider). Page when more than 1.44% of the last hour's OTPs were slower, a burn rate of 14.4 that spends 2% of the month's budget in that hour; ticket on a slow burn. Also page on dead-letter queue growth, and on a send to a user who opted out (target zero). Ticket on delivery-receipt rate per provider, complaint or unsubscribe spikes after a campaign, and queue age per lane.</li>
+<li><b>Monthly cost line.</b> Peak sends are 3 x 2,894 = 8,682 plus a campaign paced at its provider's 2,000, about 10,700 a second. At an assumed 1,000 sends a worker and 1.5 times the peak, that is 17 workers, plus 5 servers for the API, the fan-out job and receipt webhooks: 22 app servers (Rs 2.64 lakh). Three status writes a message: queued at enqueue, where the campaign still runs at 16,667 a second (8,682 + 16,667 = 25,349), then sent and receipt at the paced 10,682 each, about 46,700 a second in all; at an assumed 10,000 writes a node, 46,700 x 1.5 / 10,000 is just over 7, so 8 shards with three copies, 24 nodes on local SSD (Rs 15.36 lakh), and 30 days of rows at 200 bytes, 4.5 TB with copies, is 0.19 TB a node. 3 queue brokers on local SSD, for the write rate (Rs 1.92 lakh); 2 cache nodes for preferences (Rs 32,000). Infrastructure about Rs 20.2 lakh a month; SMS, Rs 3 crore, is about 15 times that.</li>
+</ul></div>
+
+<h2>Recovery, SLOs and migrations: one table</h2>
+
+<table>
+<thead><tr><th>Question</th><th>The rule</th><th>A number</th></tr></thead>
+<tbody>
+<tr><td>RPO: data you may lose</td><td>With an async replica, the lag at the moment of loss; at risk = lag x write rate</td><td>The ledger at 2,400 writes a second risks 2,400 per second of lag, so it commits synchronously to a second site (60 ms, assumed)</td></tr>
+<tr><td>RTO: time to recover</td><td>Detect from outside, fence the old primary, promote, repoint, verify</td><td>Ledger 15 minutes, chat 5 (assumed); rehearse it</td></tr>
+<tr><td>Active-active</td><td>A conflict rule: last writer wins (skew drops writes), a home region per entity, or CRDTs</td><td>Chat homes each conversation in one region</td></tr>
+<tr><td>SLO and burn rate</td><td>Budget = 100% minus the SLO; page on fast burn over a short window, ticket on slow burn</td><td>99.9% over 30 days is 43.2 minutes; a burn rate of 14.4 spends 2% of it in an hour</td></tr>
+<tr><td>Headroom</td><td>Lose one of three zones and two thirds carry the peak</td><td>At most two thirds busy at peak: nodes = 1.5 x peak / budget, rounded up; except the shortener's six shards, sized for a dead cache, and the feed's memory, a cache that refills</td></tr>
+<tr><td>Expand, then contract</td><td>Add the new shape, dual write, backfill in throttled batches that never overwrite newer rows, verify, switch reads behind a flag, then drop the old</td><td>Every step reversible but the last; 50.5 billion ledger rows at an assumed 20,000 a second take 29 days</td></tr>
+</tbody></table>
+
+<h2>Overload: retry budgets, deadlines, shedding, breakers</h2>
+<p class="for">For: SDE-3, Staff, Principal.</p>
+
+<p><b>Context.</b> Overload gets worse when every caller retries. Rows one to three follow the Google SRE book (read 4 Nov 2026); the breaker row is the author's reading.</p>
+
+<table>
+<thead><tr><th>Tool</th><th>The rule</th><th>A number</th></tr></thead>
+<tbody>
+<tr><td>Retry budget</td><td>Retries multiply down the stack: retry only at the layer just above the one rejecting, and only while retries are under 10% of requests</td><td>3 tries in each of 5 layers is 3^5 = 243 calls at the bottom for one request; the 10% budget holds it near 1.1 times</td></tr>
+<tr><td>Deadlines</td><td>Pass the caller's remaining time down every hop; drop work whose deadline has passed</td><td>A 100 ms call that has spent 70 ms gives the next hop 30 ms</td></tr>
+<tr><td>Load shedding</td><td>Near overload, reject the lowest priority first, cheaply, with 503 or 429 and Retry-After</td><td>Design 6 sheds the campaign lane long before an OTP</td></tr>
+<tr><td>Circuit breaker</td><td>Stop calling a dependency that keeps failing: answer at once with a fallback, then let one probe through</td><td>Open at 50% errors over 10 s, probe after 5 s (assumed)</td></tr>
+</tbody></table>
+
+<p>Page on the shed rate and the retry ratio, not only on errors.</p>
+
+<h2>A senior-bar model answer: a rate-limiting service, start to finish</h2>
+
+<p><b>Context.</b> An invented interview, condensed to the exchanges that matter. Lines marked Signal say why a Senior reader would credit the sentence. Cover the candidate's lines and answer each interviewer line aloud first.</p>
+
+<div class="example"><span class="tag">INVENTED example · a Senior transcript</span>
+<p><b>Interviewer.</b> Design a rate-limiting service for a public API.</p>
+<p><b>Candidate.</b> Two questions before I draw. Who is limited: an API key, a user, an IP? And is this a library each service calls or a shared service? I will assume per API key, called by the gateway on every request. In scope: allow or reject with a reason and a retry-after, limits configured per plan, a decision in a few milliseconds. Out: billing-grade metering, and abuse detection beyond the limit. Is that right?</p>
+<p><b>Interviewer.</b> Fine. Say 50,000 customers.</p>
+<p><i>Signal: the in-list and out-list are agreed first, and "per key, at the gateway" is an assumption said aloud, not silently chosen.</i></p>
+<p><b>Candidate.</b> Numbers. I will assume 40,000 requests a second at peak across the fleet, so 40,000 limiter checks a second. The check sits on every request, so I budget 2 ms at p99 of a 100 ms call. That is one cache node's whole budget of 40,000 short scripts, so I shard by key over three (two meet 1.5 x peak / budget; the third buys headroom), each a third busy with a replica, and load-test it. Memory depends on the algorithm, which is my first decision.</p>
+<p><b>Candidate.</b> Four options: fixed window, sliding log, sliding counter, token bucket. Fixed window lets a client send twice the limit across a boundary, 10 at 999 ms and 10 at 1,000 ms. The log is exact but stores a timestamp per allowed request: at 1,000 a minute and 50,000 customers that is up to 400 MB at 8 bytes each, more in a real store. The counter stores two 8-byte counts per customer, with the minute in the key name, about 0.8 MB, and is accurate enough if traffic inside a minute is roughly even. The token bucket stores two numbers and permits a burst, which customers like. I pick the sliding counter for the default limit and a token bucket for plans that sell bursts.</p>
+<p><b>Interviewer.</b> Two gateways read the count at the same time. What happens?</p>
+<p><b>Candidate.</b> If the check is a read, a compare and a write, both read 99 and both allow the 100th, so the limit leaks under concurrency. The check, the refill and the decrement have to be one atomic operation in the store, a Lua script on Redis for example. I tested it in Java: eight threads, a limit of 100 and a store round trip between the read and the write. The atomic version let exactly 100 through, get-then-set about 800 (each SET overwrites the others' increments) and get-then-INCR up to 107.</p>
+<p><i>Signal: the race is named, the fix is the mechanism, and the claim is backed by something run, not asserted.</i></p>
+<p><b>Interviewer.</b> Whose clock?</p>
+<p><b>Candidate.</b> Not the gateways'. 200 ms of skew is only 0.3% of my one-minute window, but near each boundary two gateways would count one key's requests into different minutes. The script reads the store's own time, so one clock decides every window for that key.</p>
+<p><b>Interviewer.</b> The Redis node dies. What do you do?</p>
+<p><b>Candidate.</b> It is a choice between two failures. Fail closed rejects everyone, which turns a limiter outage into a full outage, so I would not. Fail open allows everything, which risks overload but only until the node returns. I take a middle path: on a timeout the gateway applies a local limit of the customer's limit divided by the number of gateways, in memory. It is inaccurate but bounded. A replica takes over; I accept losing the last second of counters, which means a brief over-allowance, not a wrong answer for a minute.</p>
+<p><i>Signal: both extremes named with their cost, then a bounded third option; the lost state is quantified as one second.</i></p>
+<p><b>Interviewer.</b> One customer grows to 100,000 requests a second on one key.</p>
+<p><b>Candidate.</b> At 5,000 a second I would change nothing: that is an eighth of one node's 40,000 budget. At 100,000, that key alone outruns its shard, and sharding cannot split one key. The gateway can keep a local token lease: it asks the store for 100 tokens at a time for that key and serves from memory, so the store sees 1,000 calls a second, not 100,000. The cost is accuracy: unused leased tokens are held by a gateway, so the customer can briefly exceed the limit by up to the leased amount across the fleet.</p>
+<p><b>Interviewer.</b> Now two regions, and the limit is global.</p>
+<p><b>Candidate.</b> A global count synced on every request puts a cross-region round trip, tens of milliseconds, inside every call, which breaks my 2 ms budget. So the regions exchange usage every 10 seconds, and each admits against the global count as of the last exchange plus its own requests since. For a customer at a steady 1,000 a minute, 16.7 a second, a region misses the other's last 10 seconds, so the overshoot is rate times the interval, about 167 requests, 17% of the minute. A flood is worse: both regions see the same remaining quota and each can spend all of it, up to 100% over. So between exchanges each region spends at most half the remaining quota; the total cannot pass the limit, at the cost of rejecting a one-region burst early until the next exchange. If a paid quota must be exact, I route that customer's checks to one home region and accept the added latency for them only.</p>
+<p><i>Signal: the bound is computed for steady and for hostile traffic, the fix names its cost, and the exact path (home region) is offered where it matters.</i></p>
+<p><b>Interviewer.</b> What would you alert on, and what breaks first at ten times the load?</p>
+<p><b>Candidate.</b> Alert on limiter latency p99 above 2 ms, the fail-open rate, and the rejection rate per plan; a sudden jump in rejections is either an attack or my bug, and I want to know which. At 400,000 checks a second the store's single-thread throughput is the first limit; I shard by key hash, 15 shards at two thirds busy, and the local token leases cut calls by about a hundred for heavy keys.</p>
+</div>
+
+<div class="callout"><span class="tag">Gave up · revisit when · signal</span>
+<ul>
+<li><b>What I gave up.</b> Exactness for speed: the sliding counter misjudges uneven traffic and leased tokens sit unused on gateways, so a limit holds to within a few percent, not to the request.</li>
+<li><b>Revisit when.</b> A contract makes a limit a hard cap (the home-region path), burst complaints reach support (the token bucket), or checks pass 400,000 a second (re-shard and re-measure).</li>
+<li><b>Signal that tells me.</b> Disputed rejections at the minute boundary, the fail-open share above its baseline, limiter p99 near 2 ms.</li>
+</ul></div>
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="Timeline from 0 to 2000 milliseconds with two fixed windows each allowing ten, ten requests at 999 and ten at 1000 milliseconds, and a sliding log at 1000 milliseconds looking back one second and rejecting"><rect class="fl" x="40" y="20" width="240" height="34" rx="3"/><text x="160" y="41" text-anchor="middle">fixed window 1: sees 10, allows</text><rect class="fl" x="280" y="20" width="240" height="34" rx="3"/><text x="400" y="41" text-anchor="middle">fixed window 2: sees 10, allows</text><rect class="fa" x="272" y="70" width="6" height="44"/><rect class="fa" x="282" y="70" width="6" height="44"/><text x="264" y="96" text-anchor="end">10 at 999 ms</text><text x="296" y="96" text-anchor="start">10 at 1000 ms</text><polyline class="ln" points="40,130 520,130"/><text x="40" y="146" text-anchor="middle">0</text><text x="280" y="146" text-anchor="middle">1000 ms</text><text x="520" y="146" text-anchor="middle">2000 ms</text><polyline class="ac" points="40,160 40,166 282,166 282,160"/><text x="300" y="170" text-anchor="start" style="fill:#1e3bd4;">sliding log at 1000: looks back 1000 ms, sees 10, rejects</text></svg><figcaption>Figure 11.4. The fixed-window edge burst against a sliding log.</figcaption></figure>
+
+<h3>The four algorithms, and the race run</h3>
+
+<table>
+<thead><tr><th>Algorithm</th><th>State per key</th><th>Rule</th><th>Fails when</th></tr></thead>
+<tbody>
+<tr><td>Fixed window</td><td>One count, the window in the key name</td><td>Allow while count &lt; limit; each window starts at zero</td><td>A burst at a boundary passes twice the limit (Figure 11.4)</td></tr>
+<tr><td>Sliding window log</td><td>A timestamp per allowed request: 400 MB at 1,000 a minute for 50,000 keys</td><td>Drop stamps older than the window; allow while fewer than the limit remain</td><td>Memory and work grow with the limit</td></tr>
+<tr><td>Sliding window counter</td><td>Two 8-byte counts, this window's and the last: 0.8 MB for 50,000 keys</td><td>Estimate = last x (1 - elapsed fraction) + current. Limit 100, last minute 80, 50 so far, halfway: 80 x 0.5 + 50 = 90, allow</td><td>Traffic in the last window was uneven</td></tr>
+<tr><td>Token bucket</td><td>Tokens and the last refill time</td><td>tokens = min(capacity, tokens + rate x elapsed); take one if tokens &gt;= 1. Capacity 10 at 5 a second: a burst of 10, then 5 a second</td><td>A full bucket lets a burst through, by design</td></tr>
+</tbody></table>
+
+<p>The race needs a gap between the read and the write, a store round trip; on one machine with no gap, get-then-set leaks almost nothing. The program gives eight gateways a limit of 100, puts a 50-microsecond pause where the round trip would be, and runs three checks.</p>
+
+<pre>import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
+
+class RaceTest {
+  static final int LIMIT = 100, GATEWAYS = 8, TRIES = 100;
+  static final AtomicInteger count = new AtomicInteger();
+  static final AtomicInteger allowed = new AtomicInteger();
+
+  // Atomic: the store checks and adds in one step (a Lua script).
+  static synchronized void checkAtomic() {
+    if (count.get() &lt; LIMIT) {
+      count.incrementAndGet();
+      allowed.incrementAndGet();
+    }
+  }
+
+  // GET, a store round trip (50 microseconds), then SET or INCR.
+  static void checkGap(boolean incr) {
+    int seen = count.get();                  // GET
+    LockSupport.parkNanos(50_000);           // the network gap
+    if (seen &lt; LIMIT) {
+      if (incr) count.incrementAndGet();     // INCR: no update lost
+      else count.set(seen + 1);              // SET: overwrites others
+      allowed.incrementAndGet();
+    }
+  }
+
+  static int run(Runnable check) throws InterruptedException {
+    count.set(0); allowed.set(0);
+    var start = new CountDownLatch(1);
+    var done = new CountDownLatch(GATEWAYS);
+    for (int g = 0; g &lt; GATEWAYS; g++) {
+      Thread.ofPlatform().start(() -&gt; {
+        try { start.await(); } catch (InterruptedException e) { return; }
+        for (int i = 0; i &lt; TRIES; i++) check.run();
+        done.countDown();
+      });
+    }
+    start.countDown();
+    done.await();
+    return allowed.get();
+  }
+
+  public static void main(String[] args) throws Exception {
+    int atomic = run(RaceTest::checkAtomic);
+    int set = run(() -&gt; checkGap(false));
+    int incr = run(() -&gt; checkGap(true));
+    if (atomic != LIMIT) throw new AssertionError("atomic " + atomic);
+    if (set &lt;= 2 * LIMIT) throw new AssertionError("set " + set);
+    if (incr &lt;= LIMIT || incr &gt; LIMIT + GATEWAYS - 1)
+      throw new AssertionError("incr " + incr);
+    System.out.println("atomic=" + atomic + " set=" + set + " incr=" + incr);
+  }
+}</pre>
+
+<p>Run with <code>java --source 21 RaceTest.java</code> on 4 Nov 2026, ten runs: <code>atomic=100</code> every time; <code>set</code> 783 to 800 (with a cold re-run of ten on 9 Nov) and <code>incr</code> 106 or 107, varying with thread timing. SET writes the count it read plus one over the others' increments, so the count stays under 100 and nearly every try passes. INCR loses no update, so only the reads in flight as the count nears 100 leak: at most 99 + 8 = 107.</p>
+
+<h2>The deep-dive kit: six mechanisms said aloud</h2>
+<p class="for">For: SDE-3, SDE-2.</p>
+
+<div class="example"><span class="tag">INVENTED example · the geo row, Design 5</span>
+<p><b>Interviewer.</b> You said "cell". What is it?</p>
+<p><b>Candidate.</b> A map tile with an id, so "near me" becomes "in these cells". A geohash-6 tile is about 1.2 by 0.6 km; a rider near an edge has drivers next door, so I read nine cells, in memory.</p>
+<p><b>Interviewer.</b> Why not a geo index in the database?</p>
+<p><b>Candidate.</b> 250,000 position writes a second is 375 database nodes at 1,000 a node, two thirds busy; 8 cache shards hold them in memory, and only the 5% that cross an edge move a driver in the index.</p>
+<p><i>Signal: the word defined before use, and the number that rules out the obvious store.</i></p></div>
+
+<table>
+<thead><tr><th>Deep dive, and where</th><th>Say this</th><th>The number</th><th>Pushback, and the answer</th></tr></thead>
+<tbody>
+<tr><td>Geo index (Design 5; food delivery)</td><td>Geohash interleaves longitude and latitude bits; H3 tiles hexagons, every neighbour equally far.</td><td>Geohash-6: 30 bits, about 1.2 x 0.6 km; H3 resolution 8: 0.74 km² on average.</td><td>Too few drivers? Widen a ring: 25 cells, or 19 hexagons.</td></tr>
+<tr><td>Stream windows (trending; surge per cell)</td><td>Windows run on event time, so a phone back from a tunnel arrives late. A watermark at t says nothing older is coming; a window closes when it passes the end plus allowed lateness.</td><td>A 1-minute window with 30 s of lateness is final at 90 s. 3 million behind, at 300,000 consumed against 250,000 produced a second, drains in 60 s.</td><td>Exactly once? Inside the processor (state and offsets checkpoint together); the sink sees replays, so writes are idempotent by event id.</td></tr>
+<tr><td>Cache writes and invalidation (Designs 1, 2, 6)</td><td>Look-aside fills on a miss; write-through writes both; write-back loses writes in a crash, so never for money. Invalidate by deleting after the commit, not by setting.</td><td>11,574 redirects a second at 95% hits leave 579 for the store; at 85%, 1,736.</td><td>A read refills the old value after the delete? The miss takes a lease the delete voids (the Memcache paper).</td></tr>
+<tr><td>Re-sharding live (Designs 1, 3)</td><td>Copy a snapshot, catch up from the change log, fence writes for a second, flip a versioned routing map, keep the old copy read-only until a verifier agrees.</td><td>500 GB at 50 MB/s: about 2.8 hours. From 6 to 7 shards, mod N moves 6 keys in 7, consistent hashing 1 in 7.</td><td>A client has the old map? Requests carry its version; a shard refuses keys it no longer owns.</td></tr>
+<tr><td>Bloom filter (Design 1; crawlers)</td><td>A bit array and k hashes: a clear bit means "no" for certain; all set means "maybe".</td><td>At 1% false positives, 9.6 bits a key and k = 7: 6.0 billion codes fit in 7.2 GB.</td><td>Delete a code? A counting filter at four times the memory, or a nightly rebuild.</td></tr>
+<tr><td>Change data capture (Design 3; product search)</td><td>Read the commit log (PostgreSQL's WAL through a replication slot, MySQL's binlog) and publish each commit in order; unlike a dual write it misses none, but carries rows, not intent.</td><td>The ledger's 1,600 entries a second (the mean, not the peak) at 200 bytes: 27.6 GB a day, 194 GB a week.</td><td>Consumer down a day? The slot keeps WAL, so the primary's disk fills: alert on slot lag in bytes.</td></tr>
+</tbody></table>
+
+<div class="example"><span class="tag">INVENTED example · queue delivery, Design 6's send workers</span>
+<p><b>Interviewer.</b> Your 17 send workers each own one partition of the send queue. A deploy restarts them. What does a user see?</p>
+<p><b>Candidate.</b> A worker polls a batch, 500 messages (assumed), sends each, then commits its offset. Stopped cleanly, it commits on the way out: nothing repeats. Killed mid-batch, or stalled in garbage collection past the session timeout, it is declared dead; a rebalance hands its partition to a neighbour, which resumes from the last commit, so what it had already sent goes out again. At-least-once is the queue's default, not a bug.</p>
+<p><b>Interviewer.</b> How many?</p>
+<p><b>Candidate.</b> Up to 500 a rebalance, 250 on average. A deploy that kills all 17 instead of draining them repeats up to 8,500: 0.003% of the day's 250 million, each a user with the same push or OTP twice. A slow provider is worse: a batch outlasts the poll interval, the group evicts a worker still sending, and two workers send the same messages at once. Smaller batches shrink the count, never to zero.</p>
+<p><b>Interviewer.</b> Fix it.</p>
+<p><b>Candidate.</b> An idempotent consumer. Design 6 checks the dedupe key before the call, but a read races when two workers hold one partition, so the read becomes a claim: one conditional update by message id from queued, or from sending with a lapsed 30-second lease (assumed), to sending. Zero rows: already sent, skip; or held, so to the retry queue, never dropped. Commit the offset after the provider accepts, never before, or a crash in between loses the message: at-most-once. One gap stays: a worker dies after the provider accepts but before "sent" is written, the lease lapses, the message goes again; that is why Design 6 passes the key to a provider that takes one. Price: a fourth status write at the paced 10,682 a second takes Design 6's 46,700 to 57,400; x 1.5 / 10,000 is 8.6, so 9 shards, three more SSD nodes, Rs 1.92 lakh a month.</p>
+<p><b>Interviewer.</b> The broker advertises exactly once.</p>
+<p><b>Candidate.</b> Inside the broker: a producer's retry is dropped by sequence number, and a read-process-write between topics commits output and offset in one transaction. The SMS provider is outside it. End to end, exactly once is a contract, not a setting: at-least-once delivery plus an effect idempotent by key, or the offset stored with the output (the Kafka design documentation).</p>
+<p><i>Signal: the duplicates counted before the fix, the fix priced, exactly once placed where it is true.</i></p></div>
+
+<h2>A Senior product round, worked: chat with two pushbacks</h2>
+<p class="for">For: SDE-3.</p>
+
+<div class="example"><span class="tag">INVENTED example · a Senior round on Design 4; numbers derived in chapter 13, "Design 4: chat"</span>
+<p><b>0 to 28.</b> <b>Interviewer.</b> Design chat for 500 million daily users. <b>Candidate.</b> The Design 4 skeleton above, said in full, with three promises first: never lose an acknowledged message; one order per conversation; send to delivered under 2 seconds at p99. 1,500 gateways hold the sockets; a log partitioned by conversation, 70 shards of three, returns the seq before delivery, so a crash before delivery makes a message late, never lost. Sockets size the system; order is the hard part.</p>
+<p><b>28 to 34.</b> <b>Interviewer.</b> Order by server timestamp. It is simpler. <b>Candidate.</b> Clocks differ by milliseconds and step back, so two sends to one group inside that skew sort differently on two phones. The conversation's shard leader numbers it, and a retry with the same client message id gets the same seq. The price: a dead leader stalls its shard's conversations a few seconds (assumed) until a new one is elected, fenced by term so no seq repeats.</p>
+<p><i>Signal: the alternative's failure named, then the choice's own price.</i></p>
+<p><b>34 to 40.</b> <b>Interviewer.</b> Product wants history kept for good, not 30 days. <b>Candidate.</b> Only retention moves. 20 billion messages a day at 200 bytes is 4 TB a day, 1.46 PB a year; three copies on block storage at Rs 8 a GB add Rs 3.5 crore a month for every year kept, more than the system. So after 30 days a job compacts each conversation's day into one file on object storage at Rs 1.6 a GB: Rs 23.4 lakh a month a year kept. The price: scrolling back past 30 days reads a file, a few hundred milliseconds (assumed), not a shard.</p>
+<p><i>Signal: one decision moved, both options priced.</i></p>
+<p><b>40 to 45.</b> <b>Candidate.</b> Overload: a gateway dies and 67,000 phones reconnect; jitter over 30 seconds: about 2,200 a second; a user sees "connecting" up to 30 seconds. Close: Rs 3.25 crore a month, plus Rs 23.4 lakh a year of history. Gateways are Rs 1.8 crore of it, so the first load test is the assumed 100,000 sockets a gateway: at 200,000, 750 gateways save Rs 90 lakh. Page on send-to-delivered p99 above 2 seconds.</p></div>
+
+<p><b>Scored on the rubric below:</b> 7 of 8, Numbers and Failure among them (three failures, each with what the user sees), the SDE-3 pass mark in chapter 5's "The readiness gate: when to book loops". Staff signals is the miss: no owner for the history line, no home region; the Chat row of "What changes at Staff" adds them (author's reading).</p>
+
+<h2>What changes at Staff</h2>
+<p class="for">For: Staff and Principal; SDE-3 readers who want the next bar. Chapter 17 covers the rest of a Staff loop.</p>
+
+<table>
+<thead><tr><th>Design</th><th>Staff: what is raised unprompted</th></tr></thead>
+<tbody>
+<tr><td>URL shortener</td><td>Scopes the round to two hard parts, the redirect contract and the delete race; puts a cost on cacheability; plans link lifecycle (expiry sweep, cached-but-deleted links, legal takedown); says who owns the ID service.</td></tr>
+<tr><td>News feed</td><td>Worked below, condensed; also falls back to newest-first when ranking is down.</td></tr>
+<tr><td>Payments ledger</td><td>Raises data residency (RBI/2017-18/153 requires that "the entire data relating to payment systems operated by them are stored in a system only in India"; ask your own counsel how it applies to you); names what is out (card data, FX, tax) and who owns it; treats reconciliation as a product with break rates and an owner for manual fixes; plans a stored-to-derived balance migration with dual writes and a verifier, not a big-bang cut; puts cold storage for 106 TB over seven years on a cost line.</td></tr>
+<tr><td>Chat</td><td>Names the connection tier and ordering through an owner failover as the hard parts; end-to-end encryption (author's reading: the server still sequences and stores encrypted bodies but cannot search them, and group fan-out is per device key); a home region per conversation so one writer stays one writer; the 360 TB retention line, push cost and spam abuse, each with an owner.</td></tr>
+<tr><td>Ride matching</td><td>Greedy versus batch matching and its waiting cost; a degradation plan (wider radius, longer offers, a queue for riders); the location trail, 2.16 TB a day raw or 432 GB keeping every fifth point, on a cost line; location history as personal data: the DPDP Act, 2023 (section 8(7)) says to erase it once "the specified purpose is no longer being served", so the trail's 30 days is a decision with an owner, checked with counsel; regional shards and who is paged.</td></tr>
+<tr><td>Rate limiter</td><td>Limits as owned, versioned config rolled out like code; a published fail-open policy, so product teams know what a limiter outage means; the exact home-region path only for paid hard caps, on a cost line; a new algorithm on 1% of gateways with the old one counting in shadow.</td></tr>
+<tr><td>Notifications</td><td>Worked below as a 45-minute round.</td></tr>
+<tr><td>Flash sale</td><td>Fixes the words, not the promise (the cart says a unit is held only at checkout); levers as config during the sale, never a first deploy that day; names who owns go or no-go and the refund queue; puts the CDN requests on the cost line.</td></tr>
+<tr><td>Principal, any design</td><td>Often handed someone else's page; sometimes a blank board at company scope. The handed-over page is worked below.</td></tr>
+</tbody></table>
+
+<p>Under every cell: the rubric's three failures with a number each, a cost on each decision, fewer boxes. A Staff answer is shorter than a Senior one.</p>
+
+<h2>A Staff product round, worked: notifications in 45 minutes</h2>
+<p class="for">For: Staff; SDE-3 readers who want the next bar.</p>
+
+<div class="example"><span class="tag">INVENTED example · a Staff round on Design 6</span>
+<p><b>0 to 5.</b> <b>Interviewer.</b> Design a notification system for our company. <b>Candidate.</b> Do product teams send their own today? <b>Interviewer.</b> Four teams, four senders. Last month an OTP took 40 seconds during a campaign, and a promotion reached people who had opted out. <b>Candidate.</b> Then this is a platform and a migration, and the round goes on those two incidents; templates and scheduling get a sentence each.</p>
+<p><i>Signal: the scope cut, before any box.</i></p>
+<p><b>5 to 12.</b> <b>Candidate.</b> Design 6 is the Senior answer; its boxes stay. Rs 20.2 lakh a month of servers over 7,500 million sends is about Rs 0.0003 each; an SMS at Rs 0.4 is about 1,500 times that, so 1% by SMS is Rs 3 crore a month. "Push first" is the product head's call; I bring the number.</p>
+<p><i>Signal: a unit cost that takes the biggest decision to its owner.</i></p>
+<p><b>12 to 25.</b> <b>Candidate.</b> The new part is the contract. The platform team owns the lanes, provider contracts and pager. Each product team owns its templates and a quota per lane, carved from the provider's rate, so its campaign waits in its own lane. Design 6's OTP SLO pages the platform team; a product team is ticketed for its own template errors.</p>
+<p><i>Signal: the team contract: who is paged, who owns which quota.</i></p>
+<p><b>25 to 35.</b> <b>Interviewer.</b> Take the OTP lane. <b>Candidate.</b> Own workers, quota on both providers. A provider dies: fail over when its acceptance p99 passes 2 seconds for a minute (assumed); a repeated OTP carries the same code. A timeout that may have sent: Design 6's dedupe key. A campaign flood: 83 minutes in its own lane. <b>Interviewer.</b> And opt-out? <b>Candidate.</b> Before the first team moves, the four teams' lists load into the preference store as a union: out anywhere is out everywhere for that category. A union only removes sends, so a mistake fails safe; the product head sees reach lost beside complaints.</p>
+<p><i>Signal: dives chosen by the incidents; three failure classes, each with a number.</i></p>
+<p><b>35 to 40.</b> <b>Candidate.</b> One team at a time, behind a flag: two weeks of dry run logging "would send" against the old sender, then the flip, the old sender disabled, not deleted, for 30 days. Smallest team first, OTPs last, since a regression there locks users out. About two engineer-weeks a team (author's estimate, not measured) go on its roadmap before I promise a date.</p>
+<p><i>Signal: a way back at every step, ordered by risk, paid by named teams.</i></p>
+<p><b>40 to 45.</b> <b>Candidate.</b> Not built, and what reopens each: our own carrier gateway (both providers failing together twice in a quarter); a template editor (non-engineers changing 20 templates a week, assumed); send-time optimisation (an experiment showing it lifts opens). Close: Rs 20.2 lakh a month of servers and Rs 3 crore of SMS unless push goes first; pages on OTP burn, dead letters and any send after opt-out.</p>
+<p><i>Signal: what not to build, each with its trigger; a close with cost and pages.</i></p></div>
+
+<p><b>Scored on the rubric below:</b> 8 of 8, with Staff signals met unasked and delivery by the close. Without the contract, migration and not-build list the same answer meets seven rows: a strong SDE-3, a Staff down-level (author's reading).</p>
+
+<h2>A Staff cost prompt: the bill grew 60%</h2>
+<p class="for">For: Staff, SDE-3.</p>
+
+<p><b>Context.</b> Chapter 17 names four shapes of Staff situation prompt. This is the cost shape, priced from the Operate-it list.</p>
+
+<div class="example"><span class="tag">INVENTED example · a Staff cost prompt, condensed</span>
+<p><b>Interviewer.</b> Our cloud bill grew 60% in a year. You are the Staff engineer. What do you do?</p>
+<p><b>Candidate.</b> Three questions before I cut anything. Did the business grow, is the bill tagged by service, and is there a target?</p>
+<p><b>Interviewer.</b> Orders went from 40 lakh to 50 lakh a month, the bill from Rs 50 lakh to Rs 80 lakh. Most of it is tagged.</p>
+<p><b>Candidate.</b> Unit cost first: Rs 1.25 an order became Rs 1.60, up 28%, so growth is not the whole story. Sorted by change, three lines stand out. "Out for delivery" now goes by SMS on 60% of orders: 30 lakh messages at Rs 0.4, Rs 12 lakh. A release put a per-user query string in image URLs, so the CDN hit ratio fell from 95% to 85%; on 1,250 TB a month the origin sends 187.5 TB, not 62.5, so 125 TB more at Rs 6.4 a GB, Rs 8 lakh. Debug logs, 1 TB a day, are kept 90 days instead of 14: 76 TB more on block storage at Rs 8 a GB, about Rs 6 lakh.</p>
+<p><i>Signal: a unit cost before any cut, and each driver priced from a volume and a rate.</i></p>
+<p><b>Candidate.</b> Fixes, ranked by saving over effort. SMS first: push, with SMS only for the one user in six with push off (assumed), saves Rs 10 lakh for a day of config. That rule is the product head's, so I take them the number. Logs second: 14 days again saves about Rs 6 lakh for two days' work. Egress third: the query string out of the cache key saves Rs 8 lakh for a week and an app release. Together Rs 24 lakh: Rs 56 lakh a month, Rs 1.12 an order, below last year's.</p>
+<p><b>Interviewer.</b> Finance wants 30% off this quarter.</p>
+<p><b>Candidate.</b> Rs 24 lakh is 30% of Rs 80 lakh, with no cut to capacity. Two things I would not do: buy a one-year commitment before the fixes land, which locks in today's waste; or drop the ledger's synchronous standby, which buys an RPO of zero, so I show finance its price and keep it.</p>
+<p><b>Interviewer.</b> How does it stay fixed?</p>
+<p><b>Candidate.</b> Guardrails with owners. Cost per order by service on one dashboard, with a ticket to the owning team when its line grows 10% faster than orders in a month; the platform team owns the dashboard, each team its line. Defaults in shared code: 14-day retention in the logging library, a ticket when the CDN hit ratio drops below 92%, and a channel list per template that only the product head can widen. And a cost line in every design review.</p>
+<p><i>Signal: the biggest lever goes to the person who owns the decision, what is kept is priced, and each guardrail has an owner, so the fix outlives the project.</i></p></div>
+
+<h2>Principal: two handed-over pages to review</h2>
+<p class="for">For: Principal, Staff.</p>
+
+<p><b>Context.</b> A Principal design round often hands you someone else's page. Chapter 17 scores two reviews on "The review rubric"; here are two more, a design and a strategy, for ten minutes each on its six rows. The gate is chapter 17's Principal pass mark under "Practice and a rubric" (two recorded reviews, three bar rows, the vision talk); these two pages are 10-minute drills, so the gate's 60-minute reviews are chapter 17's, or one of these pages run for 60 minutes with a partner pushing on every row. A loop that gives a Principal a build round adds the blank-board build after them.</p>
+
+<div class="example"><span class="tag">INVENTED example · a page: move search to a vendor</span>
+<p><b>The page.</b> "Search costs Rs 12.3 lakh a month: 12 self-hosted nodes (Rs 4.8 lakh) and 1.5 engineers on call (Rs 7.5 lakh). A vendor at Rs 2 per 1,000 queries charges Rs 6 lakh for our 300 million; with a quarter of an engineer, Rs 7.25 lakh, saving Rs 5 lakh a month. Nine services call the vendor directly, each writing its products to it after its own commit." Its appendix: queries grow 40% a year.</p>
+<p><b>Ask.</b> What does each line cost at next year's volume, like for like? The page sets the vendor at 1.84 times against today's Rs 12.3 lakh. If the 12 nodes grow with queries and the people stay, self-hosting is Rs 16.3 lakh to the vendor's Rs 12.3 lakh at 1.84 times, Rs 17.1 lakh to Rs 13.25 lakh at twice; they cross at 5.2 times, about 4.9 years. The 22 months hold only if today's nodes are a third busy, with headroom to twice: is there a load test? And where do query logs, which hold names and phone numbers, live, and how long? That answer is a condition, checked with counsel.</p>
+<p><b>Block, and what lifts it.</b> So the exit, not the price, is the flaw. Nine direct callers make leaving nine teams' work: at 80 hours a move and Rs 60 lakh an engineer-year (author's estimate, not measured), about Rs 24 lakh. One internal search service, owned by the search team, goes in front first. A crash between commit and send loses a product from search, so change data capture feeds the index (the kit's last row).</p>
+<p><b>Let go, and close.</b> The vendor's brand, analysers, dashboards and cutover week: cheap to change, the search team's call. "Approve with the two conditions, on a contract shorter than 4.9 years. If a load test shows headroom to twice, the vendor passes Rs 12.3 lakh in 22 months: keep search."</p>
+<p><i>Scored on the six rows: flaw found first (nine direct callers), priced (Rs 24 lakh to leave), deadline (5.2 times, about 4.9 years), owner (the search team), the rest let go, mind-changer (the load test): six of six. Blocking on the 22 months alone misses the first row.</i></p></div>
+
+<div class="example"><span class="tag">INVENTED example · a strategy page: split the monolith</span>
+<p><b>The page.</b> A VP writes: "The monolith slows us down. In 18 months 220 engineers split it into 30 services, sharing today's database for safety, with two quarters of feature freeze. Success: 30 services in production." Its appendix: weekly deploys; builds grew from 25 to 40 minutes in two years.</p>
+<p><b>Ask.</b> Which number gets better, and by when? A count of services can be met with nothing improved. Builds grew about 26% a year, so they pass an hour in about 21 months: that is the deadline and the measure. And the freeze: 220 engineers for half a year is 110 engineer-years, about Rs 66 crore at Rs 60 lakh an engineer-year. Does the board know?</p>
+<p><b>Block, and what lifts it.</b> The shared database. Thirty services on one schema is a distributed monolith: every schema change still needs every team, and tables read across services are harder to pull apart than today's. It lifts when each extracted service owns its tables, read by others through its API.</p>
+<p><b>Let go, and close.</b> Containers or VMs, the CI tool, names, the repository layout. "Not as written. A modular monolith first: boundaries enforced in a build that rebuilds only the changed module, each module owning its tables; extract one only for a measured need, a different scale or deploy rhythm. No freeze: module teams put extractions on their roadmaps; the VP owns deploys a day and build minutes. What would change my mind: a build profile showing the time is in tests no module split can shorten."</p>
+<p><i>Scored: flaw first (a shared database; a count as the goal), priced (Rs 66 crore), deadline (21 months), owners (module teams; the VP's measures), platform choices let go, mind-changer (the build profile): six of six. A Staff answer often blocks the database and misses the freeze's price.</i></p></div>
+
+<p><b>A page in a domain you do not know.</b> An invented page moves warehouse picking to batch routes "for 12% fewer metres walked". You cannot judge routing, so ask three questions that need no domain. What number pays: 12% of which bill, measured how? What date: the festive peak, and if it slips? Who owns the rollback: a flag, or a re-slotted warehouse? The answers fill the priced, deadline and owner rows of chapter 17's "The review rubric"; the unanswered one is usually the flaw, routing is let go, the measurement is the mind-changer.</p>
+
+<h2>How a system design round is examined</h2>
+<p class="for">For: SDE-1 and up.</p>
+
+<p><b>Context.</b> Interviewers commonly keep timestamped notes of each step, and a hiring committee reads those notes (the author's reading). Figure 11.5 is the clock the notes follow, with what goes in them and the order to cut when the round runs late.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 250" role="img" aria-label="The 45-minute system design clock as six steps on a time axis: clarify 0 to 5, estimate 5 to 10, API and data 10 to 15, design 15 to 28, deep dives 28 to 40 and wrap up 40 to 45, each with what goes in the interviewer's notes, and the order to cut when behind"><text x="20" y="16">A 45 to 60 minute slot loses 5 to 9 minutes to introductions and your questions.</text><text x="112" y="36" text-anchor="middle">0</text><text x="132" y="36" text-anchor="middle">5</text><text x="152" y="36" text-anchor="middle">10</text><text x="172" y="36" text-anchor="middle">15</text><text x="224" y="36" text-anchor="middle">28</text><text x="272" y="36" text-anchor="middle">40</text><text x="292" y="36" text-anchor="middle">45</text><text x="304" y="36">What goes in the notes</text><line class="ln" x1="112" y1="42" x2="292" y2="42"/><line class="ln" x1="132" y1="42" x2="132" y2="198" stroke-dasharray="2 3"/><line class="ln" x1="152" y1="42" x2="152" y2="198" stroke-dasharray="2 3"/><line class="ln" x1="172" y1="42" x2="172" y2="198" stroke-dasharray="2 3"/><line class="ln" x1="224" y1="42" x2="224" y2="198" stroke-dasharray="2 3"/><line class="ln" x1="272" y1="42" x2="272" y2="198" stroke-dasharray="2 3"/><rect class="fl" x="112" y="50" width="20" height="18"/><text x="104" y="63" text-anchor="end">Clarify</text><text x="304" y="63">Verbs, an agreed out-list, numeric targets</text><rect class="fl" x="132" y="76" width="20" height="18"/><text x="104" y="89" text-anchor="end">Estimate</text><text x="304" y="89">Peak rates and bytes, each ending in "so"</text><rect class="fl" x="152" y="102" width="20" height="18"/><text x="104" y="115" text-anchor="end">API and data</text><text x="304" y="115">Two to four calls; the partition key</text><rect class="fl" x="172" y="128" width="52" height="18"/><text x="104" y="141" text-anchor="end">Design</text><text x="304" y="141">A write and a read traced; the bottleneck</text><rect class="fa" x="224" y="154" width="48" height="18"/><text x="104" y="167" text-anchor="end">Deep dives</text><text x="304" y="167">Two risks, each a decision and its cost</text><rect class="fl" x="272" y="180" width="20" height="18"/><text x="104" y="193" text-anchor="end">Wrap up</text><text x="304" y="193">Decisions, then what breaks at ten times</text><text x="20" y="222" style="fill:#1e3bd4;">Behind? Cut API detail first, then fold the data model into labels, then shorten the estimate.</text><text x="20" y="240" style="fill:#1e3bd4;">Never cut the deep dives (shaded) to zero.</text></svg><figcaption>Figure 11.5. The system design clock. The minute marks and the minutes lost are the author's estimate (not measured).</figcaption></figure>
+
+<p>Pushback mid-round is where the clock is most often lost: answer it, then say how the remaining minutes will go.</p>
+
+<div class="example"><span class="tag">INVENTED example: weak vs strong answer</span>
+<p>Minute 31 of 45 on Design 6. The interviewer pushes back: "Why separate OTP queues? One queue sorted by priority is simpler."</p>
+<p><b>Weak:</b> "Sure, one queue works too." The candidate redraws the lanes for seven minutes, the deep dive on duplicates never starts, and the round ends with no wrap-up.</p>
+<p><b>Strong:</b> "One sorted queue shares its workers and the provider's quota, so a campaign of 10 million at 2,000 a second keeps both busy for 83 minutes, and an OTP waits behind messages already taken. If OTPs could wait 30 seconds, one queue would be simpler and I would take it. I have nine minutes: six on duplicates after a provider timeout, three to close. All right?"</p>
+<p><i>Annotation: the strong answer gives the number behind the choice, says when the interviewer's version wins, and hands back a plan for the clock. The weak one changes the design with no reason and lets the clock run out.</i></p></div>
+
+<h3>The bar by level: hire and strong hire</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>Scope, an API, tables, one diagram; one failure and what the user sees</td><td>Peak rates from the exact day, each ending in "so"</td><td>Used within two minutes</td></tr>
+<tr><td>SDE-2</td><td>A read and a write traced; two deep dives, each a decision and its cost; three failures and what the user sees</td><td>Nodes from a per-node budget; where a stale read happens, and its fix; two metrics to watch</td><td>Turned into one changed decision and its number</td></tr>
+<tr><td>SDE-3</td><td>The number that decides the design; dives chosen by risk, the alternative priced; the promise as a consistency model</td><td>A number on each failure; region loss as RTO and RPO; the Operate-it block</td><td>Asked for late; gaps raised first</td></tr>
+<tr><td>Staff, Principal</td><td>Scope cut to the hard parts before any box; an owner, migration and cost on each decision</td><td>What not to build, each with its trigger; fewer boxes</td><td>Rarely needed</td></tr>
+</tbody></table>
+
+<p>The SDE-2 row asks this much because chapter 5's "The readiness gate: when to book loops" passes an SDE-2 design round at 7 of the rubric's 8 rows, Numbers and Failure among them. At SDE-2 the design weight often falls on machine coding (chapter 9); from SDE-3 up, this round weighs heavily on the level offered (author's estimate, not measured).</p>
+
+<h2>A rubric to score your own answer</h2>
+
+<p>After a practice run, score each row yourself from a recording.</p>
+
+<table>
+<thead><tr><th>Area</th><th>A pass looks like</th><th>Met</th></tr></thead>
+<tbody>
+<tr><td>Scope</td><td>Agreed in-list and out-list before any box; targets stated as numbers.</td><td class="box"></td></tr>
+<tr><td>Numbers</td><td>Rates computed from stated assumptions with the exact day; every estimate ends in "so".</td><td class="box"></td></tr>
+<tr><td>Blocks</td><td>Every box justified by a number or a requirement; none drawn "just in case".</td><td class="box"></td></tr>
+<tr><td>Mechanism</td><td>You can say why this key, this cache pattern, this quorum, in one sentence each.</td><td class="box"></td></tr>
+<tr><td>Failure</td><td>Component death, half-completed step and overload each named, with the user-visible effect.</td><td class="box"></td></tr>
+<tr><td>Depth</td><td>Two deep dives on the riskiest parts, with a decision and its cost.</td><td class="box"></td></tr>
+<tr><td>Staff signals</td><td>Cost, migration, owner and the out-list raised before prompted.</td><td class="box"></td></tr>
+<tr><td>Delivery</td><td>Decisions summarised aloud; recovered cleanly when redirected.</td><td class="box"></td></tr>
+</tbody></table>
+
+<h2>Unseen prompts: a one-page method</h2>
+
+<p><b>Context.</b> The method, the author's, starts from the eight designs you know.</p>
+
+<ol>
+<li><b>Say "it is X, except Y" in the first five minutes.</b> Name the nearest design aloud and the one difference that matters. "An exchange is chat's ordered log, except that the order of two messages decides who gets money."</li>
+<li><b>Write the never-list.</b> One or two things that must never happen. The hard part is almost always one of four hot things: a hot row (one counter many people want, Design 7), a hot key or partition (one celebrity, one symbol, Design 2), a hot connection tier (millions of open sockets, Design 4), or a hot bill (egress, SMS, model calls; Design 6's SMS line).</li>
+<li><b>Derive the numbers; do not recall them.</b> Put the interviewer's figures into the three formulas from the estimation section, and say the window: 86,400 seconds for a day, but a trading session or a sale is shorter.</li>
+<li><b>Reuse boxes aloud, and spend the time on the new part.</b> "The edge, a gateway, a queue and an outbox, as in Design 3" takes ten seconds and earns the minutes for the one part that is new.</li>
+<li><b>When you stall, say so and go back to the never-list.</b> "Let me step back. What must never happen is X. Design N keeps the same promise with Y. Is Y fast enough? Here is the number." The simple correct version first, then the improvement.</li>
+<li><b>When a requirement changes, restate it and change one thing.</b> Name the one earlier decision it breaks, change only that, recompute the one number it moves, and say what the change costs. Do not redraw the board.</li>
+</ol>
+
+<p>Ten prompts outside the eight, each taken through steps 1 and 2 (the author's selection; numbers invented); the last four add a number and the pushback:</p>
+
+<table>
+<thead><tr><th>Prompt: it is X, except Y</th><th>Two hard parts</th><th>The key choice</th></tr></thead>
+<tbody>
+<tr><td>Food delivery: ride matching, except three parties and a food-ready time</td><td>One partner claimed by two orders; one order's state across restaurant, partner and customer</td><td>Claim the partner by compare-and-set with a lease, offered at food-ready time minus travel time; the order moves state only by a conditional update on its version</td></tr>
+<tr><td>Seat booking: the flash sale, except every unit is a named seat</td><td>Two buyers on one seat; a group that needs all its seats or none</td><td>One row per seat per show; hold them all with <code>UPDATE ... WHERE state = 'FREE'</code> in one transaction and check the count; an expiring hold the payment saga confirms</td></tr>
+<tr><td>Typeahead: a cache read, except the key is a prefix and each keystroke is a request</td><td>A p99 inside a keystroke, 50 ms assumed; trending queries that are new</td><td>The top 10 per prefix precomputed from query logs into an in-memory table rebuilt hourly; a client debounce; new counts merged at the next build</td></tr>
+<tr><td>Live streaming of a cricket final: a CDN, except the bytes are live</td><td>10 million viewers at 3 Mbit/s is 30 Tbit/s; delay against stalls</td><td>Ingest, transcode a ladder of bitrates, 2 to 6 s segments through a CDN that coalesces requests; shorter segments cut delay and add stalls; egress is the hot bill</td></tr>
+<tr><td>Product search: typeahead, except every word is indexed and stock changes</td><td>Stale stock in results; filters inside 200 ms p99 (assumed)</td><td>An inverted index, word to product ids, fed by change capture from the database and never written directly; rebuilt and swapped by alias; stock rechecked at add-to-cart, so staleness costs a click, not an oversell</td></tr>
+<tr><td>A key-value store: Design 1's shards, except you build replication and repair</td><td>Writes while a replica is down; replicas that drift</td><td>Three copies on a hash ring, R = W = 2; a down node's writes go to the next node with a hint and are handed back (hinted handoff); background Merkle-tree comparison repairs drift; concurrent writes kept by vector clock, or last-writer-wins said aloud (the Dynamo paper)</td></tr>
+<tr><td>File sync: the blob store, except files are big and edited on two devices</td><td>A dropped upload; two offline edits of one file</td><td>4 MB chunks (assumed) to object storage on signed URLs; a version row of chunk hashes commits when all land, so a dropped 2 GB upload (500 chunks) re-sends 4 MB. "Two devices edit offline?" The commit names its base version; the loser becomes a conflicted copy</td></tr>
+<tr><td>Leaderboard, top K: a cache counter, except the read is a rank</td><td>One hot board; a rank far down</td><td>A sorted set in memory over stored scores: 10 million players at 100 bytes (assumed) is 1 GB; 20,000 writes a second (assumed) is 1.5 x 20,000 / 50,000 = 0.6 of a node, so one and a replica. "Too big?" Shard by player and merge each shard's top 100; a rank sums the players above you on every shard</td></tr>
+<tr><td>Job scheduler: a queue, except each job has a run-at time</td><td>Millions due in one minute; a worker dying mid-job</td><td>Workers claim due rows with <code>FOR UPDATE SKIP LOCKED</code> and a lease. 2 million due at midnight (assumed), claimed and marked done, are 4 million writes: 67 minutes at a row a transaction, 40 seconds at 100. "A worker dies?" The lease lapses and another runs it, so jobs are idempotent by id and run time</td></tr>
+<tr><td>ID generation: Design 1's ID service, except many machines mint time-ordered IDs with no call</td><td>Duplicate IDs; a clock stepping back</td><td>64 bits, the layout called Snowflake: 41 of milliseconds, 10 of a leased machine id, 12 of sequence: 69.7 years, 1,024 machines, 4,096 IDs a millisecond each. "The clock steps back?" Issue nothing until it passes the last millisecond used</td></tr>
+</tbody></table>
+
+<p>Chapter 13 works typeahead (Design 9), video (8), file sync (11), key-value store (13), IDs (14), leaderboard (15) and job scheduler (17).</p>
+
+<h2>The pushback bank: five follow-ups for each know-cold design</h2>
+
+<p><b>Context.</b> The follow-ups are the author's selection, with invented numbers. Cover the right-hand column, read a follow-up aloud, and answer before you look. Designs 3 and 6 are answered in full above.</p>
+
+<table>
+<thead><tr><th>Design</th><th>The follow-up</th><th>One-line answer</th></tr></thead>
+<tbody>
+<tr><td>1 URL shortener</td><td>301 or 302?</td><td>302 with a short max-age while clicks may matter; 301 is the saving if we stop counting.</td></tr>
+<tr><td>1 URL shortener</td><td>Sequential codes can be walked.</td><td>The counter goes through a keyed permutation, so codes look random; 0.17% of guesses hit, so rate-limit misses.</td></tr>
+<tr><td>1 URL shortener</td><td>A new link 404s on its first click.</td><td>Return the code after the primary commits; on a replica miss, ask the primary before a 404.</td></tr>
+<tr><td>1 URL shortener</td><td>One link goes viral.</td><td>The cache takes it; an in-process cache on each app server keeps it off one cache node.</td></tr>
+<tr><td>1 URL shortener</td><td>How many shards?</td><td>11,574 a second over an assumed 2,000 a shard is 5.8, so six, each with two replicas (18 nodes); the six carry the peak if the cache dies. I would load-test.</td></tr>
+<tr><td>Rate limiter</td><td>Why not a fixed window?</td><td>Twice the limit at a boundary (Figure 11.4).</td></tr>
+<tr><td>Rate limiter</td><td>Two gateways read the count together.</td><td>One atomic check-and-decrement script; RaceTest above shows the leak.</td></tr>
+<tr><td>Rate limiter</td><td>The store dies.</td><td>A local limit of the limit over the gateways; about 1 s of counters lost.</td></tr>
+<tr><td>Rate limiter</td><td>One key sends 100,000 a second.</td><td>Lease 100 tokens at a time to each gateway; at 5,000 a second, change nothing.</td></tr>
+<tr><td>Rate limiter</td><td>The limit is global across two regions.</td><td>Exchange usage every 10 s, each region spending at most half what remains; exact caps go to a home region.</td></tr>
+<tr><td>2 News feed</td><td>Why not push to everyone?</td><td>One 20-million-follower post is 20 million writes, 173 seconds of the whole site's mean push load of 115,741 a second.</td></tr>
+<tr><td>2 News feed</td><td>Where is the threshold?</td><td>10,000 followers, assumed; lower makes reads merge more lists, higher floods the queue.</td></tr>
+<tr><td>2 News feed</td><td>My own post is missing.</td><td>The author's own list is written synchronously; "own post missing" is a metric.</td></tr>
+<tr><td>2 News feed</td><td>A huge post lags the queue.</td><td>Nothing is lost; lower the threshold for the duration and add workers by partition.</td></tr>
+<tr><td>2 News feed</td><td>Ranking next quarter?</td><td>A separate call with a 50 ms timeout that reorders candidates, falling back to newest first; version the cursor.</td></tr>
+<tr><td>4 Chat</td><td>How is order kept?</td><td>One writer per conversation assigns the next number; client clocks are never used.</td></tr>
+<tr><td>4 Chat</td><td>The client sees 40, then 42.</td><td>It asks for the gap with sync.</td></tr>
+<tr><td>4 Chat</td><td>A crash after the append, before delivery.</td><td>The log has it; the recipient syncs from its last number on reconnect.</td></tr>
+<tr><td>4 Chat</td><td>A gateway with 67,000 sockets dies.</td><td>Clients reconnect with jitter, the registry moves them, and the log loses nothing.</td></tr>
+<tr><td>4 Chat</td><td>Why not a flag per message for read?</td><td>A cursor per member per conversation, one number, instead of a flag on every message.</td></tr>
+<tr><td>7 Flash sale</td><td>Why not reserve at add-to-cart?</td><td>Most carts never buy, so window-shoppers would hold the sale.</td></tr>
+<tr><td>7 Flash sale</td><td>Why not a Redis counter?</td><td>Its replication is asynchronous, so a failover can lose a decrement; Redis says no, the database says yes.</td></tr>
+<tr><td>7 Flash sale</td><td>The stock row is hot.</td><td>About 500 holds a second a row at 2 ms; 20 rows of 50 leave the primary's 1,000 writes a second as the limit, so the gate's 2,000 admits clear in about 2 seconds.</td></tr>
+<tr><td>7 Flash sale</td><td>Payment lands after the hold expired.</td><td>Confirm needs RESERVED and an unexpired hold; otherwise refund automatically.</td></tr>
+<tr><td>7 Flash sale</td><td>Ten times the crowd?</td><td>Nothing inside changes; the edge absorbs it and the gate admits by stock, not by people.</td></tr>
+<tr><td>5 Ride matching</td><td>Why not store every update?</td><td>2.16 TB a day; keep the latest 100 MB in memory and sample a trail to cold storage.</td></tr>
+<tr><td>5 Ride matching</td><td>Two matchers pick one driver.</td><td>Compare-and-set by driver from available to offered, with a lease.</td></tr>
+<tr><td>5 Ride matching</td><td>The rider is at a cell edge.</td><td>Search the rider's cell and its neighbours, about nine cells.</td></tr>
+<tr><td>5 Ride matching</td><td>The driver never answers.</td><td>The lease ends after 10 seconds, the driver returns to the pool, the offer moves on.</td></tr>
+<tr><td>5 Ride matching</td><td>A driver's phone goes quiet.</td><td>Three missed updates, 12 seconds, remove the driver from the index.</td></tr>
+</tbody></table>
+
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Giuseppe DeCandia et al., "Dynamo: Amazon's Highly Available Key-Value Store", SOSP 2007, read 31 Oct 2026.</li>
+<li>Daniel Abadi, "Consistency Tradeoffs in Modern Distributed Database System Design", IEEE Computer, Feb 2012, read 1 Nov 2026. PACELC.</li>
+<li>Seth Gilbert and Nancy Lynch, "Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services", 2002, opened 1 Nov 2026; text not extractable.</li>
+<li>Jim Gray and Leslie Lamport, "Consensus on Transaction Commit", 2004, arXiv cs/0408036, opened 2 Nov 2026.</li>
+<li>Hector Garcia-Molina and Kenneth Salem, "Sagas", SIGMOD 1987, read 1 Nov 2026.</li>
+<li>PostgreSQL 18 documentation, 13.2 "Transaction Isolation", postgresql.org/docs/18/transaction-iso.html, read 1 Nov 2026.</li>
+<li>Rajesh Nishtala et al., "Scaling Memcache at Facebook", NSDI 2013, read 31 Oct 2026. Look-aside cache, leases.</li>
+<li>David Karger et al., "Consistent Hashing and Random Trees", STOC 1997, abstract read 31 Oct 2026.</li>
+<li>Google SRE book, "Load Balancing in the Datacenter", sre.google, re-read 2 Nov 2026.</li>
+<li>Google SRE book, "Handling Overload" and "Addressing Cascading Failures", sre.google, read 4 Nov 2026.</li>
+<li>Google SRE Workbook, "Canarying Releases", sre.google/workbook/canarying-releases/, re-read 2 Nov 2026.</li>
+<li>Elastic, "Near real-time search" (older guide), read 31 Oct 2026.</li>
+<li>Stripe, "Idempotent requests", docs.stripe.com/api/idempotent_requests, read 31 Oct 2026.</li>
+<li>Redis, Lua scripting introduction, redis.io/docs, read 2 Nov 2026. Scripts run atomically.</li>
+<li>Reserve Bank of India, "Storage of Payment System Data", RBI/2017-18/153, 6 Apr 2018, rbi.org.in, read 2 Nov 2026.</li>
+<li>OWASP Top 10, 2025 edition, top10.owasp.org/2025, read 1 Nov 2026.</li>
+<li>Digital Personal Data Protection Act, 2023, section 8(7), as reproduced at dpdpa.in/chapter2.htm, read 4 Nov 2026 (a mirror, not the Gazette).</li>
+<li>H3 documentation, "Tables of Cell Statistics Across Resolutions", h3geo.org/docs/core-library/restable, read 7 Nov 2026.</li>
+<li>Apache Flink documentation, "Timely Stream Processing", nightlies.apache.org/flink/flink-docs-stable/docs/concepts/time/, read 7 Nov 2026. Watermarks.</li>
+<li>PostgreSQL 18 documentation, "Logical Decoding Concepts", postgresql.org/docs/18/logicaldecoding-explanation.html, read 7 Nov 2026. Slots retain WAL.</li>
+<li>Wikipedia, "Geohash", en.wikipedia.org/wiki/Geohash, read 8 Nov 2026. Length 6 is 15 bits each of longitude and latitude, ±0.0055° by ±0.0027°: about 1.2 by 0.6 km at the equator.</li>
+<li>Apache Kafka 4.4 documentation, "Design": The Consumer and Message Delivery Semantics, kafka.apache.org/44/design/design/, read 8 Nov 2026. One consumer a partition; at-least-once by default; sequence numbers; offset stored with the output.</li>
+<li>Programs run with <code>java --source 21</code> on OpenJDK 25, 4 Nov 2026, each with <code>AssertionError</code> checks: RaceTest, printed with the rate limiter (ten runs, three checks). All passed. No program has been added since; the newer sections are arithmetic, checked twice in python3, 8 Nov 2026. Every volume, price and count in the designs is invented.</li>
+</ol></div>

@@ -1,0 +1,115 @@
+<!-- title: Behavioural: more (web) | blurb: Material moved out of the PDF in edition 6, kept for the website. Not updated for edition 6 chapter numbers. -->
+
+<h2>The senior story bank: S9 to S14</h2>
+<p>A senior panel asks who besides you was affected, what was different a year later, whom you hired or let go, and what you did when you could not get agreement. What seniors are read on here is the author's reading; beyond Google's individual-contributor leadership line (quoted earlier), no source read publishes level-by-level expectations. Use it to choose stories.</p>
+
+<p>The six stories below are for a second invented engineer, Nikhil Deshpande, ten years in, a platform engineer at an invented parcel-logistics company, Routely. Every name, count and number is invented, and each says how it was measured. They run longer than S1 to S8, between 137 and 200 words, under a minute and a half at 140 words a minute, because each has more parties in it; what is new is the twelve-month check, since "what happened a year later?" is where a senior story is most often cut.</p>
+
+<h3>Cross-org change, with the twelve-month check (S9)</h3>
+
+<p>Senior scope is not "a big project" but a decision that reached people who did not report to you and that you can still measure a year later. If yours is under a year old, say how long and what you will measure next.</p>
+
+<div class="example"><span class="tag">INVENTED example: S9, one library across three organisations</span>
+<p><b>Competencies:</b> scope, leadership, judgement.</p>
+<p>"Routely had five delivery services owned by three organisations, and each wrote its own retry and duplicate-payment guard. Duplicate cash-on-delivery postings ran at about 120 a month across the five, from the finance team's monthly reconciliation report. Nobody owned the problem. I wrote a one-page proposal for a shared library and a single rule for retries, and asked one director to sponsor a six-week pilot on my own team's service. I rejected asking the CTO for a mandate, because it would have made the library the CTO's project, and I needed each organisation to own its change after the pilot ended. I had no authority over the other two organisations, so I made the cost to them small: I sent each a ready change for review and did the testing myself. What I gave up was my team's own roadmap item for that quarter. A year later, four of the five services use the library. I left the fifth alone on purpose, because it is due to be retired. Duplicates fell from about 120 to about 15 a month on the same report. What I would change: I counted postings, not rupees, and I never asked finance for the value."</p>
+<p><b>What the notes say:</b> scope named (three organisations, five services), an option rejected with its reason (the mandate), a cost of the choice, a before and after on a stated source, and a candid gap, which S28 (web) later shows him acting on. <b>Probes:</b> "Who said no first, and what did you do?" and "Why not the fifth service?"</p></div>
+
+<h3>Hire, develop and manage out (S10 and S11)</h3>
+
+<p>People stories are where an engineer without a manager title is most exposed, and they are asked at senior level and above. Amazon's published principles include "Hire and Develop the Best", so for Amazon the question is expected. Three notes before the stories.</p>
+<ul>
+<li><b>If you have never managed,</b> use your nearest honest event: a loop you designed or sat on, a junior you brought up, or a performance concern you raised to a manager with evidence. Say what your role was; do not borrow a manager's story.</li>
+<li><b>Protect the person.</b> No names, no personal details, no health or family reasons, and nothing under your employer's confidentiality. Performance processes in India run through your employer's policy and HR. This chapter is general information, not legal advice.</li>
+<li><b>The probes are about process</b>: what evidence, what the person said, what you tried first, how long it took, what happened to them.</li>
+</ul>
+
+<div class="example"><span class="tag">INVENTED example: S10, a hire and what became of her</span>
+<p><b>Competencies:</b> hiring, leadership, growth.</p>
+<p>"I led a team of five with one open seat. I wrote the design question for our loop and a four-line rubric before we saw anyone. We interviewed eleven people. I argued against one candidate who solved the coding task fast but waved away the pairing exercise, because the seat needed someone who works in other people's code. We hired an engineer from a smaller services firm whose algorithms were weaker and whose debugging was the best I saw. I gave her a 90-day plan with two named milestones. A year later she owns the on-call tooling and led a postmortem last quarter, which my manager has since asked her to repeat for another team. What I got wrong: in her first three weeks I gave her too little, and she had to ask for harder work."</p>
+<p><b>What the notes say:</b> a bar defended before a name was known, a rejection with a reason, and a twelve-month outcome. <b>Probes:</b> "What did the rejected candidate do well?" and "What if she had not worked out?"</p></div>
+
+<div class="example"><span class="tag">INVENTED example: S11, managing someone out</span>
+<p><b>Competencies:</b> people management, ownership, judgement.</p>
+<p>"For eleven months I was acting manager of a team of six. One engineer had missed three consecutive commitments over two quarters, and two incidents traced to changes that nobody had reviewed. I spoke to him within a week of the second incident, with the specific examples written down, and asked what was in his way. Part of it was my fault: his expectations on one project had never been written. I fixed that. When the pattern held, I agreed a written eight-week plan with HR and my manager: three measurable goals, a weekly check, and his words on whether they were fair. By week six two of the three were missed. He left through an HR-led exit with an agreed handover, and he has since joined another company. The team met its sprint commitments in seven of nine sprints over the next two quarters, against four of nine before. What I would change: I waited about six weeks too long before the first conversation."</p>
+<p><b>What the notes say:</b> evidence before action, the person's view heard, process followed, the outcome for the person as well as the team, and a candid delay. <b>Probes:</b> "What did he say the problem was?" and "What would you have done had he improved?"</p></div>
+
+<h3>Ambiguity: a method, then a story (S12)</h3>
+
+<p>"The goal was vague" is the senior question with the least structure in most answers. The interviewer hears judgement in the order of this short method.</p>
+<ol>
+<li><b>Restate it.</b> Write the goal in one sentence with a measure, and send it to the person who set it. "Here is what I think you asked."</li>
+<li><b>List assumptions</b> and mark each: can be tested cheaply, or must be decided by someone.</li>
+<li><b>Test the riskiest cheap assumption first.</b> Use a week of logs, a prototype or five conversations, not a design.</li>
+<li><b>Set a revisit date</b> and say what result would change the plan.</li>
+<li><b>Tell the sponsor the date.</b> Ambiguity is easier to hold when someone expects the next checkpoint.</li>
+</ol>
+
+<div class="example"><span class="tag">INVENTED example: S12, "make deliveries predictable"</span>
+<p><b>Competencies:</b> ambiguity, judgement, scope.</p>
+<p>"Leadership said: make deliveries predictable. There was no metric. I wrote a one-sentence reading and sent it to the director: for urban parcels, the promised date should be right within one day for nine in ten parcels. Our share was 62%. My riskiest assumption was that the misses came from the last-mile handover and not from warehouse dispatch. The cheapest test was two weeks of scan data for 8,000 parcels. It showed that dispatch delay explained most of the misses. That changed the plan: we spent the quarter on dispatch estimates, not on route planning. I set a revisit at week six, when the share was 71% on the same definition. A year later it is 78%, short of the 90% I wrote down, and that miss is mine. Most of the remaining misses were parcels handed to two partner carriers, and closing them meant reopening their contracts. I priced that and took it to the director; she chose to spend the next quarter elsewhere, and I agreed and wrote 78% down as the level to hold until then. What was wrong: I had assumed the handover, and I set 90% before I knew where the misses were."</p>
+<p><b>What the notes say:</b> a written assumption, a cheap test, a changed plan, a revisit date, the number labelled with its definition, and the result compared with its own target: the 12-point miss owned, with the reason he stopped and who chose. <b>Probes:</b> "What if the director had disagreed with your reading?", "Why stop at 78%?" and "What did you stop doing?"</p></div>
+
+<h3>Influence and escalation (S13)</h3>
+
+<p>Escalation is not a failure; going over a head without warning is. The pattern that reads as good: understand the other side's best argument, make a trade that costs them less, tell them before you go up, and ask the person above to choose, not to side with you. Amazon's "Have Backbone; Disagree and Commit" is the nearest published principle; its page does not say how the story is scored.</p>
+
+<div class="example"><span class="tag">INVENTED example: S13, a refusal and the escalation after it</span>
+<p><b>Competencies:</b> influence, conflict, judgement.</p>
+<p>"A platform team in another organisation refused to add a field my service needed. Their roadmap was full, and their best argument was fair: each new field is another thing they are paged for. I looked for what they would gain. Our heavy lookup was about 30% of their API traffic on their own dashboard, and the field would let me remove it. I offered to write and maintain the change behind a flag. They still said no for the quarter. I told their lead before I went up: on Thursday I would send both directors a one-page note stating both positions and asking them to decide. I did, and the directors approved the change for the next quarter with my team carrying the on-call for the field. I accepted that. A year later their lead asked me to review their API redesign, and the lookup is gone. What I would change: I opened with my ask, not their traffic problem; I now start from the other side's problem."</p>
+<p><b>What the notes say:</b> the other side's argument stated fairly, a trade, notice given before escalating, a decision taken by the right level, and the relationship a year on. <b>Probes:</b> "What if the directors had sided with them?" and "Did anyone think you went around them?"</p></div>
+
+<h3>A costly failure, and the postmortem template (S14)</h3>
+
+<p>At senior level a failure with no cost sounds chosen. Pick a miss that cost money, days or trust, in which your decision was part of the cause, and tell it as a postmortem would: the system condition, not a person, and a change still in force. Fill each line of the author's template before you tell the story, then tell the four bold lines in order: the impact, your part, the prevention and the proof. Leave the impact out and the story sounds chosen again; the other lines wait for a probe.</p>
+
+<pre>
+POSTMORTEM (blameless)                 (template; fill each line)
+WHAT HAPPENED   two sentences, with dates and the customer effect
+<b>IMPACT</b>          who, how many, how long, cost in money or days
+DETECTION       how it was found; how long after it began
+<b>MY PART</b>         the decision I made; what I knew then; what I did not
+CAUSE           the system condition, not a person
+FIX NOW         what stopped the damage, and who did it
+<b>PREVENTION</b>      the change to the system; owner; date
+<b>PROOF</b>           what I measured after, and over what window
+</pre>
+
+<div class="example"><span class="tag">INVENTED example: S14, the migration without a rehearsal</span>
+<p><b>Competencies:</b> ownership, growth, judgement.</p>
+<p>"A migration I approved cost our finance team about six person-days and made a partner's invoice a week late. For four hours one morning about 2,300 settlements posted with a zero fee. Finance reversed them by hand over three days, about six person-days by my estimate, and one partner's invoice went out a week late. My part: I approved a schema change to the settlements table without rehearsing it on a copy. I had assumed our staging data was close enough, and I did not know the change dropped a column default. A finance analyst found the zero fees in her midday check, and I told finance the cause that afternoon. I rejected a quiet fix to my own review habit, because a habit fails the next time someone else approves. I changed the system instead: money-table migrations now need a rehearsal on a copy, checked by a second person, and a CI check blocks any migration that changes a default. In the next twelve months there were nine such migrations, all rehearsed, and none caused an incident."</p>
+<p><b>What the notes say:</b> the four bold lines told in order. Impact: 2,300 settlements, about six person-days labelled as an estimate, a late invoice. His part: the decision, what he assumed and what he did not know. Prevention: a change to the system, with the quiet fix rejected. Proof: nine migrations over twelve months. Detection and cause get a clause each; the rest waits for a probe. The one-minute cut near the end of the chapter keeps the same decisions and numbers. <b>Probes:</b> "What did you know when you approved it?", "How was the 2,300 counted?" and "Who objected to the new rule?"</p></div>
+
+<h2>The project deep-dive, worked: an outbox and a platform page</h2>
+<p>The print chapter keeps the round's format and probe order; this is the worked half page and its answers.</p>
+<p>Meera's half page for an order-events outbox (INVENTED; the drawing below): about 1.2 million events a day, 600 a second at a sale peak (broker metrics); order-write p99 38 ms before, 41 after (APM); relay lag p99 1.5 s, 6 s at peak; 3 engineers, 6 weeks, about Rs 60,000 a month for relay hosts (my estimate from the bill). Before: about 35 events a day missing (nightly reconciliation). After: none missing in 18 months by the same check. Rejected: change data capture (nobody ran it; about three months against six weeks) and Kafka first (the order write turns async, and checkout needs the order number at once). A relay dying mid-batch resends rows, so delivery is at-least-once and consumers drop repeats by event id.</p>
+<figure class="fig"><svg viewBox="0 0 560 120" role="img" aria-label="Order service writes the order and an outbox row in one transaction; a relay publishes to a topic read by three consumers; a nightly reconciliation checks">
+<rect class="fl" x="8" y="28" width="96" height="44" rx="4"/><text x="56" y="54" text-anchor="middle">Order service</text>
+<rect class="fa" x="120" y="20" width="148" height="60" rx="4"/><text x="194" y="38" text-anchor="middle" style="fill:#fff">One DB transaction</text><text x="194" y="60" text-anchor="middle" style="fill:#fff">orders + outbox row</text>
+<rect class="fl" x="284" y="28" width="76" height="44" rx="4"/><text x="322" y="54" text-anchor="middle">Relay</text>
+<rect class="fl" x="376" y="28" width="76" height="44" rx="4"/><text x="414" y="54" text-anchor="middle">Topic</text>
+<rect class="fl" x="468" y="14" width="82" height="22" rx="3"/><text x="509" y="29" text-anchor="middle">payments</text>
+<rect class="fl" x="468" y="42" width="82" height="22" rx="3"/><text x="509" y="57" text-anchor="middle">loyalty</text>
+<rect class="fl" x="468" y="70" width="82" height="22" rx="3"/><text x="509" y="85" text-anchor="middle">warehouse</text>
+<path class="ac" d="M104 50 L120 50 M268 50 L284 50 M360 50 L376 50 M452 50 L468 50"/>
+<text x="10" y="112" text-anchor="start">Dashed in life: a nightly reconciliation compares the day's orders with what each consumer acknowledged.</text>
+</svg><figcaption>The drawing, in under a minute.</figcaption></figure>
+<p>The probes, in order, with Meera's answers shortened:</p>
+<ul>
+<li><b>Why a table, not change data capture or Kafka first?</b> "Three options, each with its cost in our terms: months, or a change the user would see. The outbox cost a second write, 3 ms, and a table to clean up. I took it because it stopped the loss with tools we already ran."</li>
+<li><b>What was your part?</b> "I wrote the proposal and the failure analysis and built the relay with Tarun. Deepa moved the three consumers."</li>
+<li><b>The relay dies halfway?</b> "Rows are marked sent only after Kafka acknowledges, so nothing is lost, and a consumer can see an event twice."</li>
+<li><b>Ten times the load?</b> "Peak 6,000 a second. One relay did about 2,000 in a load test, so the relay is second. The database breaks first: one node takes about 1,000 write transactions a second (cheat sheet C3), so 6,000 needs partitioning first. More relays that each grab any free row would break each order's event order. On paper: hash the order id into eight buckets, one lease per bucket. Only the relay limit was tested; the buckets are a design."</li>
+<li><b>What failed in production?</b> "Week three: two relays ran together for 40 seconds during a deploy and loyalty double-credited 212 orders. My design said 'exactly once', which I had never checked against what a consumer sees. We added a lease and an event id in every message."</li>
+<li><b>How do you know none were lost?</b> "The same nightly check that found 35 a day. It cannot see wrong contents, only missing events, and I say so when I quote the zero."</li>
+<li><b>Cost, and who disagreed?</b> "18 engineer-weeks, about Rs 60,000 a month, 3 ms. Naveen wanted change data capture and his argument was right: a second write on the busiest table. We settled on the outbox now and a written trigger to revisit when a second database must publish; that came at month 14."</li>
+<li><b>What would you change?</b> "Write 'at-least-once' on day one and ship a dedupe library with it; partition the table by day from the start."</li>
+</ul>
+<p><b>Staff and Principal: the page at platform scale.</b> Farhan's page for the service that replaced the shared database (INVENTED): 40 million records, 1.2 TB (about 30 KB a customer: audit keeps seven years of 2 KB versions, about 15 each); 9,000 reads and 300 writes a second at peak (service metrics); read p99 22 ms (APM); an owner team of five plus about 30 engineer-months across seven teams (an estimate); about Rs 4 lakh a month more in hosts. His part: the page, the dated-notice policy, the read cutover. Redo: access logs on day one, and a change feed for the fourteen reporting jobs. The ten-times probe is now about people: which team carries ten times the consumers.</p>
+
+<h2>Staff S7 worked: a senior grown, told to a director</h2>
+<p>The print edition points here from "Stories at Staff and Principal scope"; Lakshmi's Devika story in chapter 17 is the Principal version.</p>
+<div class="example"><span class="tag">INVENTED: Staff, S7 a senior grown, told to a director (Farhan, chapter 15)</span>
+<p>Farhan: "Ritika (INVENTED), the strongest senior in collections, sent every cross-team call up to her manager because she would not write the page. I handed her the dialler's queue design, three teams, and asked for the one-pager, not the code. Two drafts commented, silence in her first review, absent from month three. When support-tools refused her date, she priced the delay instead of escalating, and they moved. A year on she runs our organisation's design reviews and her queue-ownership rule is in our standards. What I got wrong: her first problem sat inside her own team and taught nothing; the second crossed three teams."</p>
+<p><b>Director:</b> How much was you? <b>Farhan:</b> The problem and the month I stopped going; her promotion case cites the review she ran alone in month four.</p>
+<p><b>Director:</b> The cost? <b>Farhan:</b> Her page took four weeks where mine takes one, and the dialler slipped a month; I told you before it did.</p>
+<p><b>Page:</b> the gap as a behaviour, a problem handed over, the month you stopped attending, a year on, a miss; Lakshmi's Devika (chapter 17) is the Principal version.</p></div>

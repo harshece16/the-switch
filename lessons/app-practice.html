@@ -1,0 +1,54 @@
+<!-- title: Practice banks | blurb: Ten unseen transfer problems for the coding round and fifteen machine-coding prompts, for practice after chapters 7 and 9. -->
+
+<p class="lede">Practice after the chapters, not instead of them. Chapter 7 and chapter 9 teach every move these use; the banks give you problems you have not seen worked, which is what the round gives you.</p>
+
+<h2>Ten transfer problems for the coding round</h2>
+
+<p><b>Context.</b> Every listing so far was solved in front of you, so writing one cleanly proves recall, not transfer. The round itself gives you a problem you have not seen worked, so some practice has to as well (<b>author's reading</b>). These ten are standard problem types that chapter 7 has not solved. Each one yields to a pattern from the selector, and none is named here. The statements are the author's wording, and every example and limit in the table is invented. The solutions are in the Solutions appendix; do not open one until you have scored your own attempt.</p>
+
+<p>The targets are the author's estimate (not measured). Do them after the chapter 7 drill set, one per sitting on the 45-minute clock of Figure 7.1; T8 is the hard one. The ten problems, with an example and limits for each:</p>
+
+<table>
+<thead><tr><th>#</th><th>Problem</th><th>Invented example</th><th>Limits</th><th>Target</th></tr></thead>
+<tbody>
+<tr><td>T1</td><td>Rearrange an array of integers, in place, into the next larger arrangement in dictionary order. If it is already the largest, rearrange it into the smallest. Extra space must be O(1).</td><td>[1, 3, 5, 4, 2] becomes [1, 4, 2, 3, 5]; [3, 2, 1] becomes [1, 2, 3].</td><td>n up to 10<sup>5</sup>; values may repeat.</td><td class="num">15 min</td></tr>
+<tr><td>T2</td><td>An array holds only the values 0, 1 and 2 (three colours of ticket). Sort it in place in a single pass, without counting the values first.</td><td>[2, 0, 1, 2, 1, 0] becomes [0, 0, 1, 1, 2, 2].</td><td>n up to 10<sup>5</sup>; O(1) extra space.</td><td class="num">10 min</td></tr>
+<tr><td>T3</td><td>Return the smallest positive integer that does not appear in an unsorted array. You may change the array.</td><td>[3, -1, 4, 1] gives 2; [7, 8, 9] gives 1; [] gives 1.</td><td>n up to 10<sup>5</sup>; any int values, with repeats; O(n) time, O(1) extra space.</td><td class="num">18 min</td></tr>
+<tr><td>T4</td><td>Return the longest contiguous part of a string that reads the same in both directions. If several tie, return any one.</td><td>"cabbad" gives "abba".</td><td>Length up to 1,000; lowercase letters.</td><td class="num">18 min</td></tr>
+<tr><td>T5</td><td>Say whether a string can be made to read the same in both directions by deleting at most one character.</td><td>"radkar" gives true (delete k: "radar"); "abcda" gives false.</td><td>Length up to 10<sup>5</sup>.</td><td class="num">12 min</td></tr>
+<tr><td>T6</td><td>A message of capital letters was coded as numbers, A as 1 up to Z as 26, and the separators were lost. Given the digit string, count the ways to read it back.</td><td>"2263" gives 3 (2 2 6 3, 22 6 3, 2 26 3); "1020" gives 1; "100" gives 0.</td><td>Length up to 90; the count can pass 2<sup>31</sup>.</td><td class="num">15 min</td></tr>
+<tr><td>T7</td><td>Given a string and a dictionary of words, say whether the string can be cut into a sequence of dictionary words. A word may be used more than once.</td><td>"loopready" with {loop, re, ad, y} gives true; "loopread" with {loop, ready} gives false.</td><td>String length up to 300; up to 1,000 words, each up to 20 letters.</td><td class="num">18 min</td></tr>
+<tr><td>T8 (hard)</td><td>Count the ways to place n queens on an n by n chessboard so that no two share a row, a column or a diagonal.</td><td>n = 6 gives 4; n = 8 gives 92.</td><td>n from 1 to 10.</td><td class="num">30 min</td></tr>
+<tr><td>T9</td><td>A grid holds 0 (empty), 1 (a working machine) and 2 (an infected machine). Each minute, every infected machine infects the working machines directly above, below, left and right of it. Return the minutes until no working machine is left, or -1 if some never get infected.</td><td>{{2, 1, 1}, {0, 1, 0}, {1, 1, 2}} gives 2; {{1, 0, 2}} gives -1; {{0, 2}} gives 0.</td><td>Up to 300 by 300.</td><td class="num">13 min</td></tr>
+<tr><td>T10</td><td>Parcels with weights w must leave in the given order over at most D days. Each day the van takes the next parcels in line until the next one would take it over its capacity. Return the least capacity that ships every parcel within D days.</td><td>w = [4, 2, 7, 3, 5, 1] and D = 3 gives 9 (capacity 8 needs 4 days).</td><td>n up to 5 &times; 10<sup>4</sup>; weights 1 to 500.</td><td class="num">20 min</td></tr>
+</tbody>
+</table>
+
+<p>How to run them: a partner holds this table and the solutions, and reads you only the problem and the example. Each solution carries the one hint a partner may give, which counts as a lost point as on the drill set, and the follow-up the partner asks once you are done. Working alone, cover the solutions, set a timer to the target, and score yourself as on the drill set before you look.</p>
+
+<p><b>Gave up / revisit when / signal (transfer set).</b> Gave up: problems taken from a company's own list; no printed problem stays unseen once it is printed, so these are standard types this chapter has not worked. Revisit when: you have done all ten. Take fresh ones from a list you have not studied, and keep the rule that nobody names the pattern. Signal: you named the right pattern within five minutes on at least seven of the ten, with no hint.</p>
+
+<h2>Fifteen machine-coding prompts</h2>
+
+<p>These prompts are the author's own, written for practice. None is taken from any company, and the author does not claim any is asked anywhere. Each row is a drill, not a model answer. Use it in three passes: cover the last two columns and predict the follow-up and the technique yourself; pick two and spend five minutes each writing only the interface the follow-up would touch; build one on the 90-minute plan of chapter 9 and count the files the follow-up edits. Rows marked with threads need the concurrency section of chapter 9.</p>
+
+<table>
+<thead><tr><th>#</th><th>Prompt</th><th>Entities</th><th>A follow-up an interviewer might add</th><th>Technique exercised</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>Parking lot (chapter 9 builds it)</td><td>Spot, Ticket, Gate, pricing rule</td><td>"Add a monthly pass." Then "two gates, one last spot." (threads)</td><td>Strategy, decorator, repository; lock around check and act</td></tr>
+<tr><td class="num">2</td><td>Expense splitter</td><td>User, Group, Expense, split rule, Balance</td><td>"Split 100 rupees three ways so the shares sum to 100." Then "split by percent."</td><td>Strategy; integer paise with an explicit remainder rule</td></tr>
+<tr><td class="num">3</td><td>Rate limiter</td><td>Limiter, Rule, Clock, Bucket</td><td>"Different limits per user." Then "two requests at once." (threads) Then "no burst at the window edge."</td><td>Strategy, injected clock; atomic check-and-decrement; sliding log</td></tr>
+<tr><td class="num">4</td><td>Elevator</td><td>Car, Request, Scheduler, Door</td><td>"Add a scheduling policy." Then "a request arrives while moving."</td><td>State, strategy; deterministic ticks in tests</td></tr>
+<tr><td class="num">5</td><td>LRU cache with expiry</td><td>Cache, Entry, Clock, EvictionPolicy</td><td>"Add LFU." Then "entries expire." Then "make get thread-safe." (threads)</td><td>Strategy; map plus linked list; a get is a write</td></tr>
+<tr><td class="num">6</td><td>Notification broker</td><td>Topic, Subscriber, Message, Channel</td><td>"A slow subscriber must not block the others." Then "retry a failed delivery." (threads)</td><td>Observer with one bounded queue per subscriber (worked in chapter 9)</td></tr>
+<tr><td class="num">7</td><td>Seat booking</td><td>Show, Seat, Hold, Booking</td><td>"A hold expires after five minutes." Then "two users, one seat." (threads)</td><td>State per seat; atomic check-then-act; sorted locks for several seats</td></tr>
+<tr><td class="num">8</td><td>Vending machine</td><td>Machine, Slot, Coin, State</td><td>"Refund on cancel." Then "add card payment."</td><td>State as classes with a transition table; strategy for payment</td></tr>
+<tr><td class="num">9</td><td>Food ordering</td><td>Restaurant, Menu, Cart, Order, Rider</td><td>"Add a coupon." Then "stack two." Then "reassign the rider if one drops."</td><td>Strategy for discounts; all-or-nothing hold; idempotency key; state</td></tr>
+<tr><td class="num">10</td><td>Logger framework</td><td>Logger, Level, Appender, Formatter</td><td>"Add a file sink." Then "a level per package." Then "the disk is slow."</td><td>Fan-out to sinks; bounded queue with a drop policy</td></tr>
+<tr><td class="num">11</td><td>Task scheduler</td><td>Task, Entry, Clock, Queue</td><td>"Run every 10 seconds." Then "the machine slept for a minute."</td><td>Priority queue with a tie-break; injected time; late-run policy</td></tr>
+<tr><td class="num">12</td><td>Snake and ladder</td><td>Board, Jump, Player, Dice</td><td>"Bounce back from 100." Then "a six gives another turn."</td><td>One jump type for both; injected dice</td></tr>
+<tr><td class="num">13</td><td>Tic-tac-toe</td><td>Board, Move, Status</td><td>"Add undo and redo." Then "make it n by n."</td><td>Command with an exact inverse; line counters</td></tr>
+<tr><td class="num">14</td><td>Meeting-room booking</td><td>Room, Employee, Booking, Calendar</td><td>"Add recurring bookings." Then "two people book at once." (threads)</td><td>Overlap test with a sorted map; validate before write</td></tr>
+<tr><td class="num">15</td><td>Wallet transfer</td><td>Account, Transfer, Entry, idempotency key</td><td>"The client retries with the same key." Then "two transfers in opposite directions at once." (threads)</td><td><code>putIfAbsent</code> on the key; double entry; locks in id order</td></tr>
+</tbody></table>
+

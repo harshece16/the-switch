@@ -1,0 +1,22 @@
+name: A topic that is missing
+description: Something a software engineer changing jobs in India needs that no lesson covers.
+labels: ["topic"]
+body:
+  - type: textarea
+    id: topic
+    attributes:
+      label: The topic
+      description: What a reader would want to know, in a sentence or two, and which lesson it belongs in if you can tell.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources that exist for it
+      description: Links to primary sources (the law, a regulator, a company's own page, a paper). No forum threads.
+  - type: checkboxes
+    id: write
+    attributes:
+      label: Would you like to write it?
+      options:
+        - label: Yes, tell me if the plan fits before I start

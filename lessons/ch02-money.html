@@ -1,0 +1,305 @@
+<!-- title: Money, once | blurb: Every money rule a switch touches, in one place: the payslip and the CTC bundle, PF, gratuity, income tax on salary, stock (cliff, schedule, RSU and ESOP tax), joining bonuses and clawbacks, notice, buyout, early release and bonds, what to say about pay, the switch-or-stay arithmetic and the cash part of Rs 1 Cr. -->
+
+<p class="lede">CTC is what you cost your employer, not what you are paid. Between the two sit lines you never receive monthly (employer PF, the gratuity provision), lines paid only if conditions hold (variable pay, stock, a joining bonus) and income tax at your top rate on every extra rupee. This chapter holds every money rule the book uses, once, with its source and the date it was checked. Other chapters point here. Each rule is a row in a table; Asha, the invented engineer from chapter 0, is the one worked example throughout.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skim · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> read</p>
+<p>Skim means: the lede, the figures, the tables and the section "What to say about pay and notice"; an intern adds the bonds part of "Notice, buyout, early release and bonds". A stipend alone has none of these lines: skip until a full-time offer arrives (chapter 19).</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span><p>General information, not tax, legal or financial advice. Every person and rupee figure in an example is invented. Each statutory figure names where it was read and when. Where a figure could not be checked against an official page or the statute, the text says "check the current rule" and prints no number. Tax examples use the new regime and the tax year 2026-27 (the Income-tax Act, 2025, in force from 1 April 2026). Rules change every Budget: re-check before you rely on one, and ask a chartered accountant (CA) about your own case.</p></div>
+
+<h2>The payslip and the CTC bundle</h2>
+<p>A CTC figure bundles up to ten kinds of line. Read each against this table before you compare two numbers:</p>
+<table>
+<thead><tr><th>Line</th><th>On your monthly payslip?</th><th>Taxed when</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>Basic</td><td>Yes</td><td>Monthly, as salary</td><td>PF and gratuity are computed on it, so a higher basic means less in hand now</td></tr>
+<tr><td>HRA</td><td>Yes</td><td>Monthly; part exempt in the old regime only</td><td>Worth nothing extra in the new regime</td></tr>
+<tr><td>Special allowance</td><td>Yes</td><td>Monthly</td><td>The balancing figure; it shrinks when basic grows</td></tr>
+<tr><td>Employer PF</td><td>No (goes to your PF account)</td><td>Only above Rs 7.5 lakh a year with NPS and superannuation</td><td>Inside CTC, never in hand until you withdraw</td></tr>
+<tr><td>Gratuity provision</td><td>No</td><td>Exempt within the cap, when paid</td><td>Paid only after five years of service</td></tr>
+<tr><td>Variable pay or bonus at target</td><td>Usually once or twice a year</td><td>When paid</td><td>"Target" is not "paid"; ask last cycle's payout percentage</td></tr>
+<tr><td>Insurance premium</td><td>No</td><td>Usually not to you</td><td>A benefit, not pay; it is in some CTCs and not others</td></tr>
+<tr><td>Joining bonus</td><td>Once</td><td>When paid, as salary</td><td>Clawback if you leave early, often on the gross</td></tr>
+<tr><td>Stock (RSU or ESOP)</td><td>No</td><td>At vest (RSU) or exercise (ESOP), as salary</td><td>Counted at grant value; worth what the share is worth on the vest date</td></tr>
+<tr><td>Relocation</td><td>Once</td><td>Check the current rule; ask payroll</td><td>Often reimbursed only against bills</td></tr>
+</tbody></table>
+<p>Asha's offer letter and payslip, both invented, show how the lines fall. She works in Bengaluru with PF on her full basic and no variable pay.</p>
+<div class="example"><span class="tag">INVENTED example · Asha's CTC, rupees</span>
+<pre>  Line                          a year      a month
+  Basic                      11,20,000       93,333
+  HRA                         5,60,000       46,667
+  Special allowance           9,31,754       77,646
+  Gross pay                  26,11,754     2,17,646
+  Employer PF (12% of basic)  1,34,400       11,200
+  Gratuity provision            53,846        4,487
+  CTC                        28,00,000
+  Deductions from gross: her PF 11,200, professional
+  tax (state levy, invented here) 2,500 a year, TDS.</pre>
+<p>Gross pay is CTC minus the two employer-side lines: Rs 26.12 lakh. After her PF, professional tax and Rs 3,54,667 of income tax (worked below), Rs 21,20,187 a year reaches her bank, about Rs 1,76,682 a month: 76 per cent of the CTC.</p></div>
+<p>Figure 2.1 draws that fall from CTC to in hand.</p>
+<figure class="fig"><svg viewBox="0 0 560 206" role="img" aria-label="Horizontal bars from Asha's CTC of 28 lakh: employer PF and gratuity of 1.88 lakh leave first, giving gross pay of 26.12 lakh; her PF of 1.34 lakh and tax with professional tax of 3.57 lakh leave next; 21.20 lakh a year reaches her bank.">
+<text x="10" y="24">CTC 28,00,000</text><rect class="fl" x="200" y="10" width="340" height="20"/>
+<text x="10" y="54">Employer PF + gratuity -1,88,246</text><rect class="fa" x="517" y="40" width="23" height="20"/>
+<text x="10" y="84">Gross pay 26,11,754</text><rect class="fl" x="200" y="70" width="317" height="20"/>
+<text x="10" y="114">Her PF -1,34,400</text><rect class="fa" x="501" y="100" width="16" height="20"/>
+<text x="10" y="144">Tax + prof. tax -3,57,167</text><rect class="fa" x="458" y="130" width="43" height="20"/>
+<text x="10" y="174">In hand 21,20,187</text><rect class="fa" x="200" y="160" width="258" height="20"/>
+<line class="ln" x1="200" y1="6" x2="200" y2="186"/>
+<text x="200" y="200">Bars to scale: 1 lakh = about 12 px. Invented figures.</text>
+</svg><figcaption>Figure 2.1. From CTC to in hand for Asha (invented), new regime, rupees a year. Employer-side lines leave before any salary is paid.</figcaption></figure>
+<p><b>How to check yours.</b> Lay three documents side by side: the offer or increment letter that set your CTC, your last three payslips, and last year's Form 16. Write the ten lines above for yourself, in rupees, and mark which reach your bank.</p>
+
+<h2>Provident fund</h2>
+<p>PF is 12 per cent of your EPF wages from each side, but only up to a wage ceiling unless you and your employer chose more.</p>
+<table>
+<thead><tr><th>Rule</th><th>Figure</th><th>Source, checked</th></tr></thead>
+<tbody>
+<tr><td>EPF wages</td><td>Basic + dearness allowance + retaining allowance</td><td>EPFO wage-ceiling FAQ, read 4 Nov 2026</td></tr>
+<tr><td>Wage ceiling</td><td>Rs 25,000 a month from 17 Sep 2026 (S.O. 5109(E)); Rs 15,000 before</td><td>EPFO FAQ, read 4 Nov 2026</td></tr>
+<tr><td>Your share</td><td>12% of EPF wages: Rs 3,000 a month at the ceiling</td><td>EPFO FAQ, read 4 Nov 2026</td></tr>
+<tr><td>Employer share</td><td>12%: 8.33% to the pension scheme (EPS), the rest to EPF; at the ceiling Rs 2,083 and Rs 917</td><td>EPFO FAQ, read 4 Nov 2026</td></tr>
+<tr><td>Above the ceiling</td><td>Allowed, with the employer's consent; existing higher-wage arrangements continue</td><td>EPFO FAQ, read 4 Nov 2026</td></tr>
+<tr><td>CTC and PF</td><td>"CTC is not itself a statutory concept" for the employer's PF liability; the employer's share cannot be deducted from your pay</td><td>EPFO FAQ, read 4 Nov 2026</td></tr>
+<tr><td>Employer contributions taxed</td><td>Employer PF + NPS + superannuation above Rs 7.5 lakh a year is a perquisite</td><td>Income-tax Act 2025, s.17(1)(h), read 31 Oct 2026</td></tr>
+<tr><td>Your share and tax</td><td>Deductible in the old regime only, within a cap</td><td>Cap: check the current rule</td></tr>
+<tr><td>Interest on your own large contributions</td><td>Taxable above a yearly threshold</td><td>Threshold: check the current rule</td></tr>
+</tbody></table>
+<p>Two engineers on the same CTC can take home different amounts. If Asha's PF were at the ceiling instead of on her full basic, her gross would rise to Rs 27,10,154 and her in hand to Rs 22,86,286 a year: Rs 13,842 a month more, and Rs 1,96,800 a year less saved in PF. Neither is wrong. When you compare offers, compare the PF basis too.</p>
+
+<h2>Gratuity</h2>
+<p>Gratuity is a lump sum paid when you leave after five years. The five-year line is the one most often crossed by accident, by a few weeks.</p>
+<table>
+<thead><tr><th>Rule</th><th>Figure</th><th>Source, checked</th></tr></thead>
+<tbody>
+<tr><td>Formula</td><td>15 days' last-drawn wages per completed year; a day's wage = monthly wages ÷ 26 (the long-standing divisor; the FAQ does not restate it)</td><td>Labour Ministry FAQ compilation, read 30 Nov 2026</td></tr>
+<tr><td>Part year</td><td>More than six months counts as a full year</td><td>Same</td></tr>
+<tr><td>Eligibility on resignation</td><td>After five years of continuous service; fixed-term staff after one year, pro rata</td><td>Same</td></tr>
+<tr><td>Wages for gratuity</td><td>If allowances exceed half of pay, the excess is added back to wages; ask HR how they apply it</td><td>Labour Ministry FAQ compilation, read 30 Nov 2026</td></tr>
+<tr><td>Paid within</td><td>30 days of falling due</td><td>Labour Ministry FAQ compilation, read 30 Nov 2026</td></tr>
+<tr><td>Tax-free up to</td><td>"currently Rs 20 lakhs"</td><td>Labour Ministry FAQ compilation, read 30 Nov 2026; Income-tax Act 2025, s.19, read 31 Oct 2026</td></tr>
+</tbody></table>
+<p>Asha joined on 3 January 2022 on a basic of Rs 93,333 a month. Five completed years on 3 January 2027 give 93,333 × 15 ÷ 26 × 5 = <b>Rs 2,69,231</b>, tax-free. Leave a day early and she receives nothing. After early July 2027 the formula counts six years: Rs 3,23,077.</p>
+
+<h2>Income tax on salary</h2>
+<p>Two regimes; the new one is the default. Slabs and rates, tax year 2026-27:</p>
+<table>
+<thead><tr><th>New regime: taxable income</th><th class="num">Rate</th><th>Old regime (under 60)</th><th class="num">Rate</th></tr></thead>
+<tbody>
+<tr><td>Up to Rs 4 lakh</td><td class="num">nil</td><td>Up to Rs 2.5 lakh</td><td class="num">nil</td></tr>
+<tr><td>Rs 4 to 8 lakh</td><td class="num">5%</td><td>Rs 2.5 to 5 lakh</td><td class="num">5%</td></tr>
+<tr><td>Rs 8 to 12 lakh</td><td class="num">10%</td><td>Rs 5 to 10 lakh</td><td class="num">20%</td></tr>
+<tr><td>Rs 12 to 16 lakh</td><td class="num">15%</td><td>Above Rs 10 lakh</td><td class="num">30%</td></tr>
+<tr><td>Rs 16 to 20 lakh</td><td class="num">20%</td><td></td><td></td></tr>
+<tr><td>Rs 20 to 24 lakh</td><td class="num">25%</td><td></td><td></td></tr>
+<tr><td>Above Rs 24 lakh</td><td class="num">30%</td><td></td><td></td></tr>
+</tbody></table>
+<p>Source: the Income Tax Department's e-filing portal, "Salaried individuals", read 4 Nov 2026, and the 2025 Act, s.202, read 31 Oct 2026. The rules around the slabs:</p>
+<table>
+<thead><tr><th>Rule</th><th>New regime</th><th>Old regime</th><th>Source, checked</th></tr></thead>
+<tbody>
+<tr><td>Standard deduction</td><td>Rs 75,000</td><td>Rs 50,000</td><td>2025 Act, s.19, read 31 Oct 2026</td></tr>
+<tr><td>Rebate</td><td>Up to Rs 60,000 if taxable income ≤ Rs 12 lakh; marginal relief just above</td><td>Up to Rs 12,500 at ≤ Rs 5 lakh</td><td>e-filing portal, read 4 Nov 2026; s.156, read 31 Oct 2026</td></tr>
+<tr><td>Surcharge</td><td>10% above Rs 50 lakh, 15% above Rs 1 crore, 25% above Rs 2 crore (the top)</td><td>Same, then 37% above Rs 5 crore</td><td>e-filing portal, read 4 Nov 2026</td></tr>
+<tr><td>Cess</td><td>4% on tax + surcharge</td><td>Same</td><td>e-filing portal, read 4 Nov 2026</td></tr>
+<tr><td>HRA exemption</td><td>None</td><td>Least of: HRA received; rent − 10% of salary; 50% of salary in eight listed cities, 40% elsewhere</td><td>Rule 279, read 31 Oct 2026</td></tr>
+<tr><td>Your PF, insurance and similar</td><td>Not deductible</td><td>Deductible within caps</td><td>Caps: check the current rule</td></tr>
+<tr><td>Professional tax</td><td>Not deductible</td><td>Deductible</td><td>Amount: a state levy; check your state's current rule</td></tr>
+</tbody></table>
+<p>Asha, new regime: taxable income is 26,11,754 − 75,000 = Rs 25,36,754. Slab tax is Rs 3,00,000 on the first Rs 24 lakh plus 30% of Rs 1,36,754, so Rs 3,41,026; no rebate, no surcharge; cess Rs 13,641; tax <b>Rs 3,54,667</b>, about Rs 29,556 a month of TDS. Under the old regime, with HRA of Rs 4,88,000 exempt against Rs 6 lakh of rent and her PF and Rs 25,000 of insurance deducted, her tax would be Rs 4,01,498. The new regime leaves her Rs 46,831 a year better off. Run both for yourself every April; rent is what swings it.</p>
+<p>The number every other chapter needs is how much of one extra rupee of salary you keep. It falls with each band, as Figure 2.2 shows:</p>
+<table>
+<thead><tr><th>New regime: taxable income</th><th class="num">Tax on the next rupee</th><th class="num">Paise kept</th></tr></thead>
+<tbody>
+<tr><td>Rs 12 to 16 lakh</td><td class="num">15.6%</td><td class="num">84</td></tr>
+<tr><td>Rs 16 to 20 lakh</td><td class="num">20.8%</td><td class="num">79</td></tr>
+<tr><td>Rs 20 to 24 lakh</td><td class="num">26.0%</td><td class="num">74</td></tr>
+<tr><td>Rs 24 to 50 lakh</td><td class="num">31.2%</td><td class="num">69</td></tr>
+<tr><td>Rs 50 lakh to 1 crore</td><td class="num">34.3%</td><td class="num">66</td></tr>
+<tr><td>Rs 1 to 2 crore</td><td class="num">35.9%</td><td class="num">64</td></tr>
+<tr><td>Above Rs 2 crore</td><td class="num">39.0%</td><td class="num">61</td></tr>
+</tbody></table>
+<p>In two narrow zones tax takes about the whole extra rupee: from Rs 12 lakh to about Rs 12.7 lakh (the rebate's marginal relief) and from Rs 50 lakh to about Rs 51.6 lakh (the surcharge's). Computed from the rates above; no estimate.</p>
+<figure class="fig"><svg viewBox="0 0 560 220" role="img" aria-label="Bar chart of paise kept from each extra rupee of salary under the new regime: 84 in the 12 to 16 lakh band, 79, 74, 69 from 24 to 50 lakh, 66 from 50 lakh to 1 crore, 64 from 1 to 2 crore and 61 above 2 crore.">
+<line class="ln" x1="30" y1="180" x2="540" y2="180"/>
+<rect class="fl" x="40" y="54" width="48" height="126"/><text x="64" y="48" text-anchor="middle">84</text><text x="64" y="196" text-anchor="middle">12-16L</text>
+<rect class="fl" x="112" y="61" width="48" height="119"/><text x="136" y="55" text-anchor="middle">79</text><text x="136" y="196" text-anchor="middle">16-20L</text>
+<rect class="fl" x="184" y="69" width="48" height="111"/><text x="208" y="63" text-anchor="middle">74</text><text x="208" y="196" text-anchor="middle">20-24L</text>
+<rect class="fa" x="256" y="77" width="48" height="103"/><text x="280" y="71" text-anchor="middle">69</text><text x="280" y="196" text-anchor="middle">24-50L</text>
+<rect class="fa" x="328" y="81" width="48" height="99"/><text x="352" y="75" text-anchor="middle">66</text><text x="352" y="196" text-anchor="middle">50L-1Cr</text>
+<rect class="fa" x="400" y="84" width="48" height="96"/><text x="424" y="78" text-anchor="middle">64</text><text x="424" y="196" text-anchor="middle">1-2Cr</text>
+<rect class="fa" x="472" y="89" width="48" height="91"/><text x="496" y="83" text-anchor="middle">61</text><text x="496" y="196" text-anchor="middle">2Cr+</text>
+<text x="30" y="16">Paise kept from each extra rupee of salary, new regime, with cess and surcharge</text>
+<text x="30" y="214">Taxable income band. Bars start at zero.</text>
+</svg><figcaption>Figure 2.2. Paise kept per extra rupee of salary, by taxable-income band, tax year 2026-27, new regime. Stock at vest and joining bonuses are salary, so the same bars apply to them.</figcaption></figure>
+<p>So a Rs 1 lakh raise at Asha's band is worth about Rs 68,800 in hand, and at an Rs 80 lakh taxable income about Rs 65,700.</p>
+
+<h2>Stock: grant, cliff, schedule, vest</h2>
+<p>Stock is the line that most often makes a CTC look larger than the pay. Learn the words first:</p>
+<table>
+<thead><tr><th>Term</th><th>What it means</th><th>What to ask</th></tr></thead>
+<tbody>
+<tr><td>Grant</td><td>The total stock promised, as units or a rupee value at a grant price</td><td>Units, grant price and the date the price was set</td></tr>
+<tr><td>RSU</td><td>Restricted stock unit: a share you receive free at vest</td><td>Listed in India, listed abroad, or unlisted?</td></tr>
+<tr><td>ESOP</td><td>An option to buy shares at a fixed exercise price after vesting</td><td>Exercise price, latest valuation, exercise window after you leave, any buyer before a sale or listing</td></tr>
+<tr><td>Cliff</td><td>Nothing vests until a first date, often 12 months; leave before it and you receive nothing</td><td>The cliff date against your likely tenure</td></tr>
+<tr><td>Schedule</td><td>How the rest vests: even (25% a year) or back-loaded (for example 5, 15, 40, 40)</td><td>The percentage in each of years 1 to 4</td></tr>
+<tr><td>Vesting during notice</td><td>Whether units vest while you serve notice</td><td>The plan's own wording</td></tr>
+<tr><td>Refresh</td><td>Later grants, usually at review</td><td>Not in the offer, so worth nothing until written</td></tr>
+<tr><td>Sign-on stock</td><td>An extra first grant to replace stock you forfeit</td><td>Its own schedule and clawback</td></tr>
+</tbody></table>
+<p>The schedule decides how much of a grant counts in this book's Rs 1 Cr, which takes only the first twelve months. Figure 2.3 draws the same grant on two schedules.</p>
+<figure class="fig"><svg viewBox="0 0 560 230" role="img" aria-label="Cumulative share of a four-year grant vested by month. Even schedule: nothing until the 12-month cliff, then 25 per cent, then 6.25 per cent a quarter to 100 per cent at month 48. Back-loaded schedule: 5 per cent at 12 months, 20 by 24, 60 by 36, 100 at 48. The first twelve months are shaded.">
+<rect class="fl" x="50" y="30" width="120" height="150"/>
+<text x="110" y="46" text-anchor="middle">First 12 months:</text><text x="110" y="60" text-anchor="middle">counted in Rs 1 Cr</text>
+<line class="ln" x1="50" y1="180" x2="540" y2="180"/><line class="ln" x1="50" y1="30" x2="50" y2="180"/>
+<polyline class="ln" fill="none" points="50,180 170,180 170,142.5 200,142.5 200,133.1 230,133.1 230,123.8 260,123.8 260,114.4 290,114.4 290,105 320,105 320,95.6 350,95.6 350,86.2 380,86.2 380,76.9 410,76.9 410,67.5 440,67.5 440,58.1 470,58.1 470,48.8 500,48.8 500,39.4 530,39.4 530,30"/>
+<polyline class="ac" fill="none" stroke-dasharray="5 3" points="50,180 170,180 170,172.5 290,172.5 290,150 410,150 410,90 530,90 530,30"/>
+<text x="176" y="138">Even: 25% at the cliff</text>
+<text x="176" y="168">Back-loaded: 5%</text>
+<text x="44" y="34" text-anchor="end">100%</text><text x="44" y="184" text-anchor="end">0</text>
+<text x="170" y="196" text-anchor="middle">12</text><text x="290" y="196" text-anchor="middle">24</text><text x="410" y="196" text-anchor="middle">36</text><text x="530" y="196" text-anchor="middle">48</text>
+<text x="290" y="214" text-anchor="middle">Months from joining. Solid: even. Dashed: back-loaded.</text>
+</svg><figcaption>Figure 2.3. One four-year grant, two schedules. On Rs 1.24 crore of grant value, the even schedule counts Rs 31 lakh in year one and the back-loaded one Rs 6.2 lakh. Invented figures.</figcaption></figure>
+<p>How stock is taxed, rule by rule:</p>
+<table>
+<thead><tr><th>Event</th><th>Rule</th><th>Source, checked</th></tr></thead>
+<tbody>
+<tr><td>RSU vests</td><td>Salary (a perquisite) at fair market value (FMV) on the vest date, minus anything you paid; TDS through payroll, often by selling some shares ("sell to cover")</td><td>2025 Act, s.17(1)(d) and s.17(4)(h), read 31 Oct 2026</td></tr>
+<tr><td>ESOP exercised</td><td>Salary (a perquisite) of FMV on the exercise date minus the exercise price, taxed through payroll in that year</td><td>Same</td></tr>
+<tr><td>FMV</td><td>"Prescribed": for listed shares an exchange price; for unlisted, a merchant banker's valuation</td><td>s.17(4)(a); Department ESOP page, search extract, read 31 Oct 2026</td></tr>
+<tr><td>Shares sold</td><td>Capital gain = sale price minus the FMV already taxed as salary</td><td>Department ESOP page, search extract, read 31 Oct 2026</td></tr>
+<tr><td>Capital-gains rates and holding periods</td><td>Differ for listed, unlisted and foreign shares</td><td>Check the current rule</td></tr>
+<tr><td>Eligible start-up</td><td>TDS on the exercise perquisite can be deferred; the e-filing portal confirms such deferrals exist</td><td>s.392(3), read 31 Oct 2026; e-filing portal, read 4 Nov 2026; timing: check the current rule</td></tr>
+<tr><td>Shares of a foreign parent</td><td>Extra disclosure in the return; tax withheld abroad may be claimed as credit</td><td>Check the current rule; ask a CA</td></tr>
+</tbody></table>
+<div class="example"><span class="tag">INVENTED example · one RSU vest and one ESOP exercise</span>
+<p><b>Asha's RSU.</b> 100 units vest on 15 February 2027 at an FMV of Rs 4,250: Rs 4,25,000 of salary that day. At 31.2 per cent she keeps Rs 2,92,400 of shares. If the price then falls, she has still paid tax on Rs 4,25,000.</p>
+<p><b>Nandini's ESOP.</b> 4,000 vested options, exercise price Rs 50, FMV Rs 400 on the day she exercises. Perquisite: 4,000 × (400 − 50) = Rs 14,00,000 of salary. If her total income stays under Rs 50 lakh, tax at 31.2 per cent is Rs 4,36,800. She needs Rs 2,00,000 to exercise plus Rs 4,36,800 of tax, Rs 6,36,800 of cash, for shares she may be unable to sell until the company lists or is bought. That cash, inside the exercise window after she leaves, is the question to ask before signing.</p></div>
+
+<h2>Joining bonus and clawbacks</h2>
+<p>A joining bonus is salary, taxed in the month paid, and almost always comes with a clawback. Read the clause for each row:</p>
+<table>
+<thead><tr><th>Clause</th><th>What to read</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>Period</td><td>Months you must stay: commonly 12 to 24</td><td>A start-date slip can push the end past a vest you wanted</td></tr>
+<tr><td>Amount</td><td>Full or pro rata</td><td>Full repayment in month 11 of 12</td></tr>
+<tr><td>Basis</td><td>Gross or net of tax</td><td>Repaying the gross loses the tax you already paid</td></tr>
+<tr><td>Trigger</td><td>Resignation only, or dismissal too</td><td>"Any reason" includes a layoff</td></tr>
+<tr><td>Recovery</td><td>From final settlement, or a demand</td><td>Your final settlement can come out at zero</td></tr>
+<tr><td>Stock clawback</td><td>Vested shares or sale proceeds recoverable</td><td>Rare, but read it in a sign-on grant</td></tr>
+</tbody></table>
+<p>On Rs 3,00,000 at 31.2 per cent, Rs 93,600 goes in tax and Rs 2,06,400 reaches you. Leave after 8 of 12 months on a pro-rata gross clause and you repay Rs 1,00,000. On a net clause it would be Rs 68,800, so the word "gross" costs Rs 31,200. Whether tax already paid comes back when you repay: check the current rule, and ask payroll whether a same-year repayment can be netted.</p>
+
+<h2>Notice, buyout, early release and bonds</h2>
+<p>Your notice period is the date most likely to decide your start, so read it before any recruiter asks.</p>
+<table>
+<thead><tr><th>Term</th><th>What it means</th><th>Cost, and what to ask</th></tr></thead>
+<tbody>
+<tr><td>Serving notice</td><td>Work to the last day the letter sets (calendar or working days)</td><td>Nothing; the dated items in your letter decide the date</td></tr>
+<tr><td>Early release</td><td>Your employer lets you go before the end, at its discretion</td><td>Free if granted; ask only after a written offer</td></tr>
+<tr><td>Buyout</td><td>You pay for the unserved days, on the basis your letter states</td><td>Ask: basic, gross or CTC? Who approves?</td></tr>
+<tr><td>Buyout reimbursed by the new employer</td><td>Repaid to you, usually through payroll</td><td>Likely taxed as salary: check the current rule; ask for a gross-up</td></tr>
+<tr><td>Leave against notice</td><td>Leave balance used to shorten notice</td><td>Only if the policy says so</td></tr>
+<tr><td>Service bond</td><td>An amount owed for leaving before a set period</td><td>A service bond can be enforced; read yours before resigning</td></tr>
+<tr><td>Final settlement</td><td>Dues paid after you leave</td><td>Within two working days of leaving (Labour Ministry FAQ compilation, read 30 Nov 2026)</td></tr>
+<tr><td>Relieving letter</td><td>Proof you left properly</td><td>No central law found that makes it compulsory; ask HR when it is issued</td></tr>
+</tbody></table>
+<p>Asha's letter says 90 calendar days. Buying out 60 unserved days costs Rs 1,86,667 if computed on two months of basic, or Rs 4,35,292 on two months of gross. Ask which before anything else. If a new employer reimburses Rs 1,86,667 and it is taxed as salary at her 31.2 per cent, she keeps Rs 1,28,427; a reimbursement grossed up to Rs 2,71,318 covers it fully.</p>
+<p>Before you ask HR anything, read the whole appointment letter and the policies it names. Write down:</p>
+<table>
+<thead><tr><th>Look for</th><th>Write down</th></tr></thead>
+<tbody>
+<tr><td>Notice period</td><td>Length; calendar or working days; different on probation?</td></tr>
+<tr><td>Pay in lieu, buyout</td><td>Exact wording; basic, gross or CTC; who approves</td></tr>
+<tr><td>Bond, training or relocation recovery</td><td>Amount, period, conditions</td></tr>
+<tr><td>Bonus and clawback</td><td>Dates; on the rolls or not serving notice; gross or net</td></tr>
+<tr><td>Stock</td><td>Vest dates, vesting during notice, exercise window</td></tr>
+<tr><td>Service</td><td>Date of joining, for the five-year line</td></tr>
+<tr><td>Non-compete, non-solicit</td><td>Scope and duration; ask a lawyer, assume nothing</td></tr>
+</tbody></table>
+<p>Then decide whether to resign before you hold an offer. The routes, in the author's judgement (untested):</p>
+<table>
+<thead><tr><th>Route</th><th>Buys</th><th>Costs</th><th>Fits when</th></tr></thead>
+<tbody>
+<tr><td>A. Stay; interview on full notice; ask HR after a written offer (the default)</td><td>Pay continues; nobody is alerted</td><td>Openings that insist on 30 days drop you</td><td>Most target roles can hold a month after an offer</td></tr>
+<tr><td>B. Ask about early release before any offer</td><td>A confirmed date to quote</td><td>Your employer knows before you have anywhere to go</td><td>Your manager already supports the move</td></tr>
+<tr><td>C. Resign on the written offer and buy out</td><td>Joining in about 30 days</td><td>The buyout, or its tax if reimbursed without gross-up</td><td>The new employer grosses it up</td></tr>
+<tr><td>D. Ask for a shorter notice, not a waiver</td><td>45 or 60 days without a full buyout</td><td>May be refused</td><td>The new employer can hold 45 to 60 days</td></tr>
+<tr><td>E. Resign first</td><td>"Serving notice, last day [date]"</td><td>No pay if no offer lands; every dated item lost; the recruiter knows you must close</td><td>Savings cover months beyond the notice and you leave whatever happens</td></tr>
+</tbody></table>
+<p>Do not resign to prepare: it trades every dated item for a deadline with no income.</p>
+
+<h2>What to say about pay and notice</h2>
+<p>Recruiters (chapter 4) and hiring managers (chapter 16) ask the same four things. Answer from your documents; the wordings are the author's, untested.</p>
+<table>
+<thead><tr><th>Question</th><th>Say</th><th>Never</th></tr></thead>
+<tbody>
+<tr><td>"Current CTC?"</td><td>The components as your letter states them: "CTC 28: gross 26.1 plus 1.9 of employer PF and gratuity, PF on full basic, no variable, RSUs on top. Payslips at the offer stage."</td><td>A rounded or inflated figure; payslips may be asked for later</td></tr>
+<tr><td>A portal field that will not accept a blank</td><td>The CTC your latest letter states, with the split in any notes field</td><td>0, 1 or a guess to pass the field: it becomes the number on the form</td></tr>
+<tr><td>"I can't submit you without it."</td><td>Give it once, with the frame: "Please read my expectation against the band for the level, not as a percentage of this."</td><td>A refusal, unless you would rather lose the process</td></tr>
+<tr><td>"Expected CTC?"</td><td>Ask the band for the level first; then a range from it (chapter 18). Your floor stays private; say it once, aloud, only if a stated budget is already below it (chapter 4, Figure 4.1)</td><td>A hike percentage</td></tr>
+<tr><td>"Notice period?"</td><td>"My letter says 90 days. I will ask about early release once I hold a written offer. Is your date fixed?"</td><td>"Negotiable" or "can be bought out" unless the letter says so</td></tr>
+<tr><td>"What stock do you hold?"</td><td>Three numbers: granted, vested, still to vest, with the next vest date</td><td>The grant value as if it were pay</td></tr>
+</tbody></table>
+
+<h2>Switch or stay: the arithmetic</h2>
+<p>A CTC hike does not give the same rise in hand, because each extra rupee is taxed at your top rate. On Asha's structure, with every line (basic, PF, allowance) scaled by the hike:</p>
+<table>
+<thead><tr><th>CTC hike</th><th class="num">New CTC (Rs)</th><th class="num">In hand a month (Rs)</th><th class="num">Rise in hand</th></tr></thead>
+<tbody>
+<tr><td>20%</td><td class="num">33,60,000</td><td class="num">2,04,390</td><td class="num">15.7%</td></tr>
+<tr><td>30%</td><td class="num">36,40,000</td><td class="num">2,18,244</td><td class="num">23.5%</td></tr>
+<tr><td>40%</td><td class="num">39,20,000</td><td class="num">2,32,098</td><td class="num">31.4%</td></tr>
+</tbody></table>
+<p>Her floor, 25 per cent more in hand, is Rs 2,20,853 a month: a CTC of about Rs 36.9 lakh, a 32 per cent "hike". The gap from today, Rs 44,171 a month, is also what each month of delay costs once she holds such an offer.</p>
+<p>Next, every dated item the coming year pays her for staying, tested against her last working day (90 days after she resigns): gratuity at five years on 3 January 2027 (Rs 2,69,231), the RSU vest on 15 February 2027 (Rs 2,92,400 after tax, and her plan vests during notice), and a Rs 1,50,000 bonus on 30 June 2027 paid only to staff not serving notice (Rs 1,03,200 after tax).</p>
+<table>
+<thead><tr><th>Resign on</th><th>Last day</th><th>Gratuity</th><th>Vest</th><th>Bonus</th><th class="num">Given up (Rs)</th></tr></thead>
+<tbody>
+<tr><td>2 Nov 2026</td><td>31 Jan 2027</td><td>Kept</td><td>Lost</td><td>Lost</td><td class="num">3,95,600</td></tr>
+<tr><td>2 Nov 2026, released early</td><td>15 Dec 2026</td><td>Lost</td><td>Lost</td><td>Lost</td><td class="num">6,64,831</td></tr>
+<tr><td>1 Dec 2026</td><td>1 Mar 2027</td><td>Kept</td><td>Kept</td><td>Lost</td><td class="num">1,03,200</td></tr>
+<tr><td>3 May 2027</td><td>1 Aug 2027</td><td>Kept, six years</td><td>Kept</td><td>Lost</td><td class="num">1,03,200</td></tr>
+<tr><td>1 Jul 2027</td><td>29 Sep 2027</td><td>Kept, six years</td><td>Kept</td><td>Kept</td><td class="num">0</td></tr>
+</tbody></table>
+<p>Price each wait at Rs 44,171 a month:</p>
+<ul>
+<li><b>November or December?</b> One month costs Rs 44,171 and keeps the Rs 2,92,400 vest. Wait.</li>
+<li><b>December or July?</b> Seven months cost Rs 3,09,197 to gain Rs 1,57,046 (the bonus and a sixth year of gratuity). Do not wait.</li>
+<li><b>Early release in November?</b> It gains about Rs 68,000 of new pay and loses Rs 2,69,231 of gratuity: the worst row.</li>
+<li><b>Ask the new employer to cover the vest?</b> To replace Rs 2,92,400 after tax, a joining bonus taxed at 31.2 per cent must be Rs 4,25,000.</li>
+</ul>
+<p>Her rule: "Not before 1 December 2026: the February vest."</p>
+
+<h2>The cash part of Rs 1 Cr</h2>
+<p>Chapter 0 defines Rs 1 Cr as fixed pay plus target variable plus first-year vested stock at grant price, and prints an invented Senior offer: Rs 60 lakh fixed, Rs 9 lakh variable, Rs 31 lakh of first-year stock. Here is what it pays in year one, new regime, if the share price stays at the grant price:</p>
+<table>
+<thead><tr><th>Line</th><th class="num">Rupees a year</th></tr></thead>
+<tbody>
+<tr><td>Fixed pay</td><td class="num">60,00,000</td></tr>
+<tr><td>minus employer PF (12% of Rs 24 lakh basic) and gratuity provision</td><td class="num">−4,03,385</td></tr>
+<tr><td>Salary paid, plus Rs 9,00,000 variable at target: the cash part as paid</td><td class="num">64,96,615</td></tr>
+<tr><td>minus her own PF</td><td class="num">−2,88,000</td></tr>
+<tr><td>minus tax on the cash (10% surcharge band)</td><td class="num">−17,23,418</td></tr>
+<tr><td><b>Cash in hand</b> (about Rs 3.74 lakh a month; before professional tax)</td><td class="num">44,85,197</td></tr>
+<tr><td>Stock vested at grant price</td><td class="num">31,00,000</td></tr>
+<tr><td>minus extra tax on the vest at 34.3%</td><td class="num">−10,63,920</td></tr>
+<tr><td><b>Shares kept</b></td><td class="num">20,36,080</td></tr>
+</tbody></table>
+<p>So this Rs 1 Cr offer has a cash part of Rs 69 lakh before tax, about Rs 45 lakh in hand, and about Rs 20 lakh of shares whose value moves with the price. The pay figures are the author's estimate (not measured) of a Senior offer at a large employer; the tax is computed.</p>
+
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<h2 class="src">Sources</h2><div class="sources"><ol>
+<li>Income Tax Department, e-filing portal, "Salaried individuals for AY 2026-27" (slabs, rebate, surcharge, cess; ITR-1 exclusion for deferred ESOP tax), https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1, read 4 Nov 2026.</li>
+<li>Income Tax Department, Income-tax Act 2025, section 202 (new-regime rates), https://www.incometaxindia.gov.in/w/section-202-76; section 19 (standard deduction, gratuity exemption), https://www.incometaxindia.gov.in/w/section-19-206; section 156 (rebate), https://www.incometaxindia.gov.in/w/section-156-84; read 31 Oct 2026.</li>
+<li>Income Tax Department, section 17 (perquisites: s.17(1)(d), s.17(1)(h), s.17(4)(a), s.17(4)(h)), https://www.incometaxindia.gov.in/w/section-17-225, read 31 Oct 2026.</li>
+<li>Income Tax Department, section 392 (TDS on salary; s.392(3) for eligible start-ups), https://wm.incometaxindia.gov.in/w/section-392-6, read 31 Oct 2026.</li>
+<li>Income Tax Department, "Taxation of employee stock option plan (ESOP)", https://www.incometaxindia.gov.in/w/taxation-of-employee-stock-option-plan-esop-, read 31 Oct 2026 (search extract).</li>
+<li>Income-tax Rules, Rule 279 (HRA exemption), as read on the Income Tax Department's site, 31 Oct 2026.</li>
+<li>EPFO, "Revision of EPFO Statutory Wage Ceiling: FAQs", https://pmvbry-cdn.epfindia.gov.in/wp-content/uploads/2026/09/EPFO_Wage_Ceiling_FAQs.pdf (S.O. 5109(E), 17 Sep 2026; Rs 25,000), read 30 Nov 2026.</li>
+<li>Ministry of Labour and Employment, "Compilation of FAQs on Four Labour Codes &amp; Central Rules (As on 25.10.2026)", https://www.labour.gov.in/static/uploads/2026/11/da640b1558a315e81e22ce5ac12f463f.pdf (wages and the 50% rule; gratuity at 15 days' wages a year, within 30 days, "currently Rs 20 lakhs"; one year for fixed-term employees; final settlement within 2 working days), read 30 Nov 2026.</li>
+<li>Press Information Bureau, "Government makes the four Labour Codes effective", PRID 2192463 (in force 21 Nov 2025), read 30 Nov 2026; PIB, "Income-tax Act, 2025 comes into force from today (1st April, 2026)", PRID 2248005, read 30 Nov 2026.</li>
+<li>Supreme Court of India, Vijaya Bank and another v. Prashant B. Narnaware, Civil Appeal No. 11708 of 2016, 2025 INSC 691, decided 14 May 2025 (a service-bond clause upheld), https://api.sci.gov.in/supremecourt/2014/40179/40179_2014_9_1503_61700_Judgement_14-May-2025.pdf, read 31 Oct 2026.</li>
+</ol></div>

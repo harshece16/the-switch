@@ -1,0 +1,1846 @@
+<!-- title: CS fundamentals | blurb: Operating systems, concurrency theory, databases and SQL, networks, and OOP with the JVM, taught as interview answers: what each idea is, how it is asked, the model answer and the trap, with Java and SQL that ran. Then the web security and the shipping (Git, tests, Docker, Kubernetes, CI, cloud and monitoring tools) an engineer is asked about. Ends with a 46-question rapid-fire drill. -->
+
+<p class="lede">Fundamentals are the questions that arrive inside other rounds. A coding interviewer asks why you picked a <code>ConcurrentHashMap</code>; a design interviewer asks what isolation level the payment table runs at; a campus panel asks what a page fault is and waits. None is a round of its own, yet a weak answer costs marks in the round that asked. This chapter teaches six areas from zero, then two practical ones: web security, and how code ships. Each topic gives the idea in plain words, the way it is asked, a model answer or code that ran, and the trap that costs marks.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> read · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> skim · <b>Staff:</b> skim · <b>Principal:</b> skip</p>
+<p>Skim means: the figures, the tables, each section's "How it is examined" and the drill. Skip means: a Principal loop rarely tests textbook fundamentals (author's estimate, not measured); chapter 17 covers what it tests instead.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>General information, not career advice, and no guarantee of any result. Which topics come up, and how often, is the author's estimate (not measured). Every table of people, salaries and orders in the SQL sections is INVENTED, as are the users table and the Git repository in the last two sections.</p></div>
+
+<div class="callout"><span class="tag">In this chapter</span>
+<ul>
+<li><b>Operating systems:</b> processes and threads, scheduling, system calls, paging and the TLB, page faults and thrashing, deadlock, files and I/O.</li>
+<li><b>Concurrency theory:</b> races, mutex, semaphore and monitor, the bounded buffer, the Java memory model, CAS and atomics, thread pools.</li>
+<li><b>Databases:</b> keys, ER to tables, one table taken from 1NF to BCNF, ACID, every isolation anomaly, locking and MVCC, B+ tree indexes, query plans, SQL or NoSQL.</li>
+<li><b>SQL you write:</b> every join, GROUP BY and HAVING, subqueries, window functions, and the standard puzzles, each run in sqlite3 with its result.</li>
+<li><b>Networks:</b> layers, TCP and UDP, the handshake, flow and congestion control, DNS, HTTP/1.1 to 3, TLS 1.3, the URL question, cookies to OIDC, CORS, real-time and API styles.</li>
+<li><b>OOP and Java:</b> the four pillars, composition, interfaces, dispatch, equals and hashCode, immutability, strings, collections internals, exceptions, JVM memory and GC, and Spring Boot as it is probed.</li>
+<li><b>Web security:</b> SQL injection run in sqlite3, XSS and CSP, CSRF, SSRF, password hashing, cookie flags and session fixation, secrets management, dependency scanning, rate limiting, input validation, penetration tests.</li>
+<li><b>Shipping code:</b> Git (merge, rebase, conflicts, revert, reset) run in a real repository, test levels and doubles, API versioning, Docker and Compose, Kubernetes and Helm, CI/CD with GitHub Actions, AWS, Terraform, Ansible, Prometheus, Grafana, ELK, auto scaling, and the Spring ORM, migrations and job queues.</li>
+</ul></div>
+
+<h2>How these questions are asked</h2>
+
+<p>Fundamentals reach you in three shapes (author's estimate, not measured): multiple-choice in an online test (a snippet's output, a page-fault count, a query's result; chapter 19 covers the test); a viva in a campus or SDE-1 interview, one question straight, then one deeper; and, from SDE-2 up, follow-ups inside a coding, machine-coding or design round: "two threads call this method, what breaks?" or "this query is slow, why?"</p>
+
+<p>One answer shape fits all three: what it is in two sentences, one example or number, the trade-off or trap, then where it showed up in your own work.</p>
+
+<h3>The bar by level: hire and strong hire</h3>
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>Correct definitions; one trap named unprompted</td><td>A small example worked by hand (a page-fault count, a join result)</td><td>Restates the question, then answers the narrower one</td></tr>
+<tr><td>SDE-2</td><td>The mechanism underneath: why the proxy skips self-calls, why MVCC readers do not block</td><td>Says which of two answers is cheaper and why</td><td>Uses it to name the mechanism, not to guess</td></tr>
+<tr><td>SDE-3</td><td>The production consequence and the fix</td><td>The failure you have seen, with the number that showed it</td><td>Turns it into a trade-off the interviewer had not asked</td></tr>
+</tbody></table>
+
+
+<h2>Processes, threads and CPU scheduling</h2>
+
+<p>A <b>process</b> is a running program: its own virtual address space (code, data, heap, stack), its open files and sockets, and at least one thread. The kernel tracks it in a process control block (PCB): id, state, saved registers, memory map, open files. A <b>thread</b> is one line of execution inside a process, with its own stack, registers and program counter; the threads of a process share its heap, code and open files. On Linux both are "tasks" made by the same <code>clone</code> system call, with different flags for what is shared.</p>
+
+<table>
+<thead><tr><th></th><th>Process</th><th>Thread</th></tr></thead>
+<tbody>
+<tr><td>Memory</td><td>Own address space; another process cannot touch it</td><td>Shares the heap with sibling threads; own stack</td></tr>
+<tr><td>Create and switch</td><td>Heavier: new page tables, and a switch changes the address space</td><td>Lighter: no address-space change between threads of one process</td></tr>
+<tr><td>A crash</td><td>Kills one process; the others live</td><td>A wild write or an uncaught fatal error can take the whole process down</td></tr>
+<tr><td>Use when</td><td>Isolation matters: a browser tab, a worker that runs untrusted code</td><td>Shared state and cheap hand-offs: request threads in one server</td></tr>
+</tbody>
+</table>
+
+<p>A <b>context switch</b> saves the running thread's registers into its control block and loads another's; between processes it also switches page tables, so cached translations go stale. The direct cost is small; the larger cost is the cold CPU caches and TLB the new thread starts with (author's reading of the operating-systems texts in Sources).</p>
+
+<p>Every process moves through five states, shown in Figure 6.1. Two words come up in follow-ups: a <b>zombie</b> is a child that has exited but whose parent has not yet called <code>wait</code> to collect its exit status, so its PCB lingers; an <b>orphan</b> is a child whose parent exited first, and it is adopted by process 1, which reaps it.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 195" role="img" aria-label="Process states. New goes to Ready when admitted. Ready goes to Running when the scheduler dispatches it. Running goes back to Ready when its time slice ends, to Waiting when it waits for I/O or an event, and to Terminated on exit. Waiting goes to Ready when the I/O is done. Running is highlighted.">
+<defs><marker id="c15ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="10" y="16" text-anchor="start" font-weight="700">Five states; one running thread per core at any instant</text>
+<rect class="fl" x="10" y="50" width="80" height="30"/><text x="50" y="69" text-anchor="middle">New</text>
+<rect class="fl" x="150" y="50" width="90" height="30"/><text x="195" y="69" text-anchor="middle">Ready</text>
+<rect class="fa" x="320" y="50" width="90" height="30"/><text x="365" y="69" text-anchor="middle" style="fill:#fff">Running</text>
+<rect class="fl" x="470" y="50" width="80" height="30"/><text x="510" y="69" text-anchor="middle">Terminated</text>
+<rect class="fl" x="235" y="150" width="90" height="30"/><text x="280" y="169" text-anchor="middle">Waiting</text>
+<line class="ln" x1="90" y1="65" x2="148" y2="65" marker-end="url(#c15ar)"/><text x="119" y="57" text-anchor="middle">admitted</text>
+<line class="ln" x1="240" y1="58" x2="318" y2="58" marker-end="url(#c15ar)"/><text x="280" y="42" text-anchor="middle">dispatched</text>
+<line class="ln" x1="320" y1="73" x2="242" y2="73" marker-end="url(#c15ar)"/><text x="280" y="90" text-anchor="middle">slice ends</text>
+<line class="ln" x1="410" y1="65" x2="468" y2="65" marker-end="url(#c15ar)"/><text x="439" y="57" text-anchor="middle">exit</text>
+<line class="ln" x1="360" y1="80" x2="312" y2="148" marker-end="url(#c15ar)"/><text x="344" y="124" text-anchor="start">waits for I/O or an event</text>
+<line class="ln" x1="250" y1="150" x2="205" y2="82" marker-end="url(#c15ar)"/><text x="221" y="124" text-anchor="end">I/O done</text>
+</svg><figcaption>Figure 6.1. Process states. A thread waiting on a disk read or a lock is in Waiting, not Ready, so it uses no CPU; the scheduler picks only from Ready.</figcaption></figure>
+
+<h3>Scheduling: who runs next</h3>
+
+<p>The scheduler picks the next ready thread, judged on throughput, <b>turnaround</b> (finish minus arrival), <b>waiting time</b> (time in Ready) and <b>response time</b> (arrival to first run). A <b>preemptive</b> scheduler can take the CPU away on a timer; a non-preemptive one waits until the thread blocks or ends.</p>
+
+<table>
+<thead><tr><th>Algorithm</th><th>Rule</th><th>Good at</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>FCFS</td><td>Run in arrival order, to completion</td><td>Simple, fair by arrival</td><td>Convoy effect: one long job holds up many short ones</td></tr>
+<tr><td>SJF</td><td>Shortest next burst first, non-preemptive</td><td>Lowest average waiting time when bursts are known</td><td>Bursts are not known; estimated from history. Long jobs can starve</td></tr>
+<tr><td>SRTF</td><td>SJF with preemption: shortest remaining time</td><td>Even lower average waiting</td><td>More switches; same starvation</td></tr>
+<tr><td>Round robin</td><td>Each thread gets a time quantum, then goes to the back</td><td>Response time; time-sharing</td><td>Quantum too small: all switching; too large: becomes FCFS</td></tr>
+<tr><td>Priority</td><td>Highest priority first, often preemptive</td><td>Urgent work first</td><td>Starvation of low priority; fix with <b>aging</b> (raise priority as it waits). Priority inversion: fix with priority inheritance</td></tr>
+<tr><td>Multilevel feedback queue</td><td>Several RR queues; a thread that uses its whole slice drops a level</td><td>Interactive jobs stay high, batch jobs sink</td><td>Needs a periodic boost so sunk jobs do not starve</td></tr>
+</tbody>
+</table>
+
+<p>A worked example. Four processes (INVENTED): P1 arrives at 0 needing 6 units, P2 at 1 needing 3, P3 at 2 needing 8, P4 at 3 needing 2. Waiting time is finish minus arrival minus burst. A script computed these and they were checked by hand.</p>
+
+<pre>FCFS   P1 0-6 | P2 6-9 | P3 9-17 | P4 17-19
+       waits 0, 5, 7, 14        average 6.5
+SJF    P1 0-6 | P4 6-8 | P2 8-11 | P3 11-19
+       waits 0, 7, 9, 3         average 4.75
+SRTF   P1 0-1 | P2 1-4 | P4 4-6 | P1 6-11 | P3 11-19
+       waits 5, 0, 9, 1         average 3.75
+RR q=2 P1 0-2 | P2 2-4 | P3 4-6 | P1 6-8 | P4 8-10 | P2 10-11
+       | P3 11-13 | P1 13-15 | P3 15-19
+       waits 9, 7, 9, 5         average 7.5</pre>
+
+<p>Two conventions decide RR answers, so state them aloud: a process arriving at the same instant another's quantum expires joins the queue first, and a finished process leaves without using the rest of its quantum. Round robin has the worst average waiting here and the best response time; that is the trade.</p>
+
+<p>Linux replaced its Completely Fair Scheduler (least weighted run time first) with EEVDF in kernel 6.6 (author's reading of the kernel documentation in Sources).</p>
+
+<h3>System calls and user versus kernel mode</h3>
+
+<p>In <b>user mode</b> a program cannot touch devices, page tables or other processes' memory; in <b>kernel mode</b> the operating system can. A <b>system call</b> is the controlled door: the program puts a call number and arguments in registers and executes a trap instruction (<code>syscall</code> on x86-64); the CPU enters kernel mode, the handler checks the arguments, does the work and returns. A mode switch is cheaper than a context switch but not free, which is why buffered streams batch small writes.</p>
+
+<p>How a shell runs a command: <code>fork</code> copies the process (pages are shared copy-on-write, so the copy is cheap until someone writes), the child calls <code>exec</code> to replace its program image with the command, and the parent calls <code>wait</code> to collect the exit code.</p>
+
+<h3>How it is examined</h3>
+
+<p>"What is the difference between a process and a thread, and when would you choose processes?" "What happens during a context switch, and why is it expensive?" "Compute average waiting time under round robin with quantum 2."</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Correct table of process against thread; the five states; computes FCFS, SJF and RR correctly with conventions stated</td><td>The indirect cost of switching (cold caches and TLB), why thousands of blocking threads hurt and what replaces them (an event loop or virtual threads, later in this chapter); zombies seen in a real system and how a supervisor reaps them</td></tr>
+</tbody>
+</table>
+
+<h2>Memory: paging, the TLB and page faults</h2>
+
+<p><b>Virtual memory</b> gives every process its own address space, as if it had the machine to itself. The hardware's memory management unit (MMU) translates each virtual address to a physical one on every access. Memory is cut into fixed-size <b>pages</b> (usually 4 KiB), RAM into <b>frames</b> of the same size, and a per-process <b>page table</b> maps page to frame. So processes cannot read each other's memory, address space can exceed RAM, frames can be shared (a library, a forked child's pages until one writes), and pages load lazily on first touch.</p>
+
+<p>Translation is arithmetic. A virtual address splits into a page number and an offset; with 4,096-byte pages the low 12 bits are the offset. Address 20,500 is page 5 (5 × 4,096 = 20,480) at offset 20. If the page table maps page 5 to frame 9, the physical address is 9 × 4,096 + 20 = 36,884. On 64-bit x86 the page table is a tree of four levels (five on newer chips), so a translation done from scratch costs four extra memory reads. The <b>translation lookaside buffer</b> (TLB) is a small, fast cache of recent page-to-frame translations inside the CPU; a hit skips the walk. Figure 6.2 shows both paths.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 225" role="img" aria-label="The CPU issues virtual address 20,500, page 5 offset 20. The TLB is checked first: on a hit it gives frame 9 and the physical address is frame 9 offset 20, which is 36,884. On a miss the page table in RAM is walked; if the entry is valid the frame is used and the TLB filled; if invalid, a page fault: the kernel loads the page from disk and the instruction is retried.">
+<defs><marker id="c15am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="10" y="16" text-anchor="start" font-weight="700">Translating address 20,500 with 4,096-byte pages</text>
+<rect class="fl" x="10" y="40" width="60" height="30"/><text x="40" y="59" text-anchor="middle">CPU</text>
+<text x="170" y="34" text-anchor="middle">virtual 20,500</text>
+<rect class="fl" x="100" y="40" width="70" height="30"/><text x="135" y="59" text-anchor="middle">page 5</text>
+<rect class="fl" x="170" y="40" width="70" height="30"/><text x="205" y="59" text-anchor="middle">offset 20</text>
+<rect class="fl" x="290" y="40" width="110" height="30"/><text x="345" y="59" text-anchor="middle">TLB</text>
+<text x="490" y="34" text-anchor="middle">physical 36,884</text>
+<rect class="fa" x="430" y="40" width="60" height="30"/><text x="460" y="59" text-anchor="middle" style="fill:#fff">frame 9</text>
+<rect class="fl" x="490" y="40" width="60" height="30"/><text x="520" y="59" text-anchor="middle">offset 20</text>
+<rect class="fl" x="290" y="110" width="110" height="30"/><text x="345" y="129" text-anchor="middle">page table (RAM)</text>
+<rect class="fl" x="195" y="180" width="300" height="30"/><text x="345" y="199" text-anchor="middle">page fault: kernel loads the page, retries</text>
+<line class="ln" x1="70" y1="55" x2="98" y2="55" marker-end="url(#c15am)"/>
+<line class="ln" x1="240" y1="55" x2="288" y2="55" marker-end="url(#c15am)"/>
+<line class="ln" x1="400" y1="55" x2="428" y2="55" marker-end="url(#c15am)"/><text x="414" y="49" text-anchor="middle">hit</text>
+<line class="ln" x1="345" y1="70" x2="345" y2="108" marker-end="url(#c15am)"/><text x="352" y="94" text-anchor="start">miss: walk 4 levels</text>
+<line class="ln" x1="400" y1="125" x2="488" y2="73" marker-end="url(#c15am)"/><text x="452" y="118" text-anchor="start">valid: fill TLB</text>
+<line class="ln" x1="345" y1="140" x2="345" y2="178" marker-end="url(#c15am)"/><text x="352" y="164" text-anchor="start">invalid: not in RAM</text>
+</svg><figcaption>Figure 6.2. Paging with a TLB. Most accesses hit the TLB; a miss costs a page-table walk; an invalid entry costs a page fault, which can mean a disk read.</figcaption></figure>
+
+<p>Effective access time: with 100 ns per memory access, a 99% TLB hit rate and a single-level table, the average is 0.99 × 100 + 0.01 × 200 = 101 ns, because a miss costs one extra access. With a four-level walk a miss costs 500 ns and the average becomes 104 ns. The TLB is why big programs use <b>huge pages</b> (2 MiB): one entry then covers 512 times as much memory.</p>
+
+<h3>Page faults and replacement</h3>
+
+<p>A <b>page fault</b> is the trap the MMU raises when the page-table entry is not valid. If the address is outside anything the process mapped, the process gets a segmentation fault. If the page is legal but not in RAM, the kernel finds a frame (evicting a page, written back first if modified), reads the page from disk or swap, updates the table and restarts the instruction: a <b>major</b> fault. A <b>minor</b> fault needs no disk: the page is already in memory (a shared library) or is a fresh zero page.</p>
+
+<table>
+<thead><tr><th>Replacement policy</th><th>Evicts</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>FIFO</td><td>The page loaded earliest</td><td>Can fault more with more frames (Belady's anomaly)</td></tr>
+<tr><td>Optimal (MIN)</td><td>The page used furthest in the future</td><td>Needs the future; the yardstick others are measured against</td></tr>
+<tr><td>LRU</td><td>The page unused for longest</td><td>Good in practice; exact LRU is costly in hardware</td></tr>
+<tr><td>Clock (second chance)</td><td>Sweeps a circle; a page with its reference bit set gets the bit cleared and is skipped once</td><td>What real kernels approximate LRU with</td></tr>
+</tbody>
+</table>
+
+<p>Worked, with three frames and the reference string 3 5 3 1 6 3 2 6 5 3 6 3 (twelve references): FIFO takes 9 faults, LRU 7 and optimal 6. The classic anomaly string 1 2 3 4 1 2 5 1 2 3 4 5 gives FIFO 9 faults with three frames and 10 with four. LRU and optimal never get worse with more frames; they are "stack algorithms". A script computed these counts; first loads into empty frames count as faults.</p>
+
+<p><b>Thrashing</b> is the state where the pages the running processes actively use (their <b>working sets</b>) add up to more than RAM, so a needed page has always just been evicted: the disk is busy, the CPU idles, and a naive scheduler admits more work. Run fewer things, add memory, or swap whole processes out by fault rate. The modern face of it: a container whose heap plus native memory exceeds its limit is killed by the out-of-memory killer, or crawls if swap is on.</p>
+
+<p><b>Segmentation</b>, in one line: memory divided into variable-sized logical segments (code, data, stack), each with a base and a limit; it suffers external fragmentation (free memory in holes too small to use), which fixed-size pages avoid at the price of internal fragmentation (a half-used last page).</p>
+
+<h3>How it is examined</h3>
+
+<p>"What is virtual memory and why do we need it?" "Walk me through what happens on a page fault." "What is a TLB, and what happens to it on a context switch?" "Count page faults for LRU with three frames."</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Page, frame, page table, the address arithmetic, the fault steps, FIFO against LRU counted correctly, thrashing defined</td><td>Huge pages for TLB reach; memory-mapped files and the page cache that log stores and databases lean on; container memory limits and the OOM killer; sizing a JVM heap below the container limit to leave room for native memory and thread stacks</td></tr>
+</tbody>
+</table>
+
+<h2>Deadlock, files and I/O</h2>
+
+<p>A <b>deadlock</b> is a set of threads each waiting for a resource another in the set holds, so none can move. Four conditions must all hold at once (Coffman and colleagues, 1971): <b>mutual exclusion</b> (a resource is held by one thread at a time), <b>hold and wait</b> (a thread holds one resource while waiting for another), <b>no preemption</b> (a resource cannot be taken away), and <b>circular wait</b> (a cycle of threads, each waiting on the next). Break any one and deadlock cannot happen; the answer is which one you break.</p>
+
+<table>
+<thead><tr><th>Strategy</th><th>How</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Prevention: no circular wait</td><td>Every thread takes locks in one global order (lower account id first)</td><td>Cheap; the usual fix in code (chapter 9 builds it)</td></tr>
+<tr><td>Prevention: no hold and wait</td><td>Take all locks at once, or release everything and retry</td><td>Lower concurrency; retries can livelock</td></tr>
+<tr><td>Prevention: allow preemption</td><td><code>tryLock</code> with a timeout; on failure release what you hold and back off</td><td>Needs random back-off or threads retry in lockstep</td></tr>
+<tr><td>Avoidance</td><td>Banker's algorithm: grant a request only if the state stays safe</td><td>Needs each thread's maximum claim in advance; rare outside textbooks</td></tr>
+<tr><td>Detection and recovery</td><td>Find a cycle in the wait-for graph; kill or roll back one victim</td><td>What databases do: one transaction gets a deadlock error and must retry</td></tr>
+<tr><td>Ignore it</td><td>Assume it is rare; restart if it happens</td><td>What general-purpose operating systems do for user locks</td></tr>
+</tbody>
+</table>
+
+<p>The JVM can find the cycle for you. The file below starts two threads that take locks <code>a</code> and <code>b</code> in opposite orders, waits until each holds one, and asks the JVM's management bean for deadlocked threads. It printed <code>deadlocked threads: 2</code>. A thread dump's "Found one Java-level deadlock" line comes from the same detector: grab one when a service hangs with idle CPU.</p>
+
+<pre>  public static void main(String[] args) throws Exception {
+    var latch = new CountDownLatch(2);
+    worker(a, b, latch);               // A then B
+    worker(b, a, latch);               // B then A: opposite order
+    ThreadMXBean mx = ManagementFactory.getThreadMXBean();
+    long[] stuck = null;
+    for (int i = 0; i &lt; 50 &amp;&amp; stuck == null; i++) {
+      Thread.sleep(20);
+      stuck = mx.findDeadlockedThreads();  // cycle in wait-for graph
+    }
+    if (stuck == null || stuck.length != 2)
+      throw new AssertionError("expected two deadlocked threads");
+    System.out.println("deadlocked threads: " + stuck.length);
+  }</pre>
+
+<h3>Banker's algorithm, worked</h3>
+
+<p>A state is <b>safe</b> if some order exists in which every thread can get its remaining need from what is free, finish and give back everything it holds. Example (INVENTED): two resource types with 9 and 6 units in total.</p>
+
+<table>
+<thead><tr><th>Thread</th><th class="num">Allocated</th><th class="num">Maximum</th><th class="num">Need = max − allocated</th></tr></thead>
+<tbody>
+<tr><td>P0</td><td class="num">2, 1</td><td class="num">5, 3</td><td class="num">3, 2</td></tr>
+<tr><td>P1</td><td class="num">3, 2</td><td class="num">4, 4</td><td class="num">1, 2</td></tr>
+<tr><td>P2</td><td class="num">1, 1</td><td class="num">6, 2</td><td class="num">5, 1</td></tr>
+<tr><td>P3</td><td class="num">2, 0</td><td class="num">3, 2</td><td class="num">1, 2</td></tr>
+</tbody>
+</table>
+
+<p>Available is (9, 6) minus the allocated total (8, 4), which is (1, 2). P1's need (1, 2) fits; P1 finishes and returns (3, 2), so available becomes (4, 4). Then P0 fits, available (6, 5); then P2, (7, 6); then P3, (9, 6). The safe sequence is P1, P0, P2, P3. Now suppose P2 asks for (1, 0). Granting it leaves (0, 2) available and P2 needing (4, 1); no need fits, so the state is unsafe and P2 waits although a unit is free. Unsafe is not deadlocked; it means deadlock can no longer be ruled out.</p>
+
+<h3>Files and I/O</h3>
+
+<p>On Unix a file's data and metadata (owner, permissions, size, block pointers) live in an <b>inode</b>; a directory is a table mapping names to inode numbers. A <b>hard link</b> is a second name for the same inode, and the data survives until the last name and the last open handle go. A <b>symbolic link</b> is a small file holding a path; it can cross file systems and point at directories, and it dangles if the target is deleted.</p>
+
+<p>A <code>write</code> returning means the bytes reached the kernel's <b>page cache</b> in RAM, not the disk. Only <code>fsync</code> waits until the device reports them stored, which is why databases <code>fsync</code> their write-ahead log on commit, and why a power cut can lose an "acknowledged" write in a system that skips it.</p>
+
+<p>The I/O models, in the order they come up:</p>
+
+<table>
+<thead><tr><th>Model</th><th>What the thread does</th><th>Fits</th></tr></thead>
+<tbody>
+<tr><td>Blocking</td><td>Calls <code>read</code> and sleeps until data arrives</td><td>Thread per connection; simple; fine with virtual threads</td></tr>
+<tr><td>Non-blocking</td><td><code>read</code> returns at once with "would block" if nothing is ready</td><td>Only useful together with readiness notification</td></tr>
+<tr><td>Multiplexing: <code>select</code>, <code>poll</code></td><td>One call watches many sockets; the kernel scans the whole list each time</td><td>Hundreds of connections</td></tr>
+<tr><td><code>epoll</code> (Linux), <code>kqueue</code> (BSD, macOS)</td><td>Register sockets once; each wait returns only the ready ones</td><td>Tens of thousands of connections on one thread: the event loop under Netty and Node</td></tr>
+<tr><td>Completion-based: <code>io_uring</code></td><td>Submit operations to a shared ring; collect completions later, with few system calls</td><td>Very high request rates, file and network I/O alike</td></tr>
+</tbody>
+</table>
+
+<h3>How it is examined</h3>
+
+<p>"State the four conditions for deadlock and how you would prevent each." "Is this state safe? What happens if P2 asks for one more unit?" "Your write returned success and the machine lost power. Is the data there?" "How does one thread serve ten thousand connections?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>The four conditions; lock ordering as the fix; banker's run correctly; links explained; <code>epoll</code> named as the scalable way</td><td>Diagnosing a live deadlock from a thread dump; database deadlock errors as a normal event the code must retry; <code>fsync</code> cost and group commit; why an event loop must never run blocking code, and where virtual threads change that choice</td></tr>
+</tbody>
+</table>
+
+<h2>Concurrency theory: races, locks and the classic problems</h2>
+
+<p>Chapter 7 builds a bounded blocking queue and a draining thread pool from a blank editor, and chapter 9 shows the three race shapes (check-then-act, read-modify-write, unsafe publish) and fixes a transfer deadlock by lock ordering. This section is the theory under those builds.</p>
+
+<p>A <b>race condition</b> is a bug where the result depends on the timing of threads. A <b>data race</b> is narrower, a Java memory model term: two threads touch one variable, at least one writes, and nothing orders them. Two correctly locked steps with a gap between them ("check balance", then "debit") race without a data race; the fix is a larger critical section, not <code>volatile</code>. A <b>critical section</b> is code that touches shared state and must not run in two threads at once. A correct solution gives <b>mutual exclusion</b> (one thread inside), <b>progress</b> (if none is inside, a waiter gets in) and <b>bounded waiting</b> (no thread is overtaken without limit).</p>
+
+<table>
+<thead><tr><th>Tool</th><th>What it is</th><th>Who may release</th><th>Java</th></tr></thead>
+<tbody>
+<tr><td>Mutex (lock)</td><td>One owner at a time</td><td>Only the thread that holds it</td><td><code>synchronized</code>, <code>ReentrantLock</code></td></tr>
+<tr><td>Counting semaphore</td><td>A counter of permits; <code>acquire</code> waits at zero, <code>release</code> adds one</td><td>Any thread; there is no owner</td><td><code>Semaphore</code></td></tr>
+<tr><td>Binary semaphore</td><td>A semaphore with one permit</td><td>Any thread, which is why it is not a mutex: no ownership, no reentrancy</td><td><code>new Semaphore(1)</code></td></tr>
+<tr><td>Monitor</td><td>A lock plus condition queues, bundled with the data they guard</td><td>The owner</td><td>Every object: <code>synchronized</code> with <code>wait</code> and <code>notifyAll</code></td></tr>
+<tr><td>Condition variable</td><td>A queue to wait on until a predicate may be true; always used under its lock, in a <code>while</code> loop</td><td>Signalled by any thread holding the lock</td><td><code>lock.newCondition()</code></td></tr>
+<tr><td>Spinlock</td><td>Busy-waits instead of sleeping</td><td>The owner</td><td>Rare in application code; fine only for very short holds on many cores</td></tr>
+</tbody>
+</table>
+
+<p>Use a mutex to protect data and a semaphore to count things: free slots, permits to a slow downstream, pooled connections. "A one-permit semaphore is a mutex" is the trap; the difference is ownership.</p>
+
+<h3>Producer and consumer with three semaphores</h3>
+
+<p>The textbook solution uses a semaphore counting empty slots, one counting full slots and a binary semaphore guarding the buffer. Chapter 7 ships the same queue with a lock and two conditions; this is the board version.</p>
+
+<pre>  static void put(int x) throws InterruptedException {
+    empty.acquire();          // wait for a slot FIRST ...
+    mutex.acquire();          // ... then lock; swap these and it can hang
+    try { buf.addLast(x); } finally { mutex.release(); }
+    full.release();           // one more item to take
+  }
+
+  static int take() throws InterruptedException {
+    full.acquire();
+    mutex.acquire();
+    int x;
+    try { x = buf.removeFirst(); } finally { mutex.release(); }
+    empty.release();
+    return x;
+  }
+</pre>
+
+<p>The full file passes 100,000 items through four slots and checks the sum (5,000,050,000). The trap is in the comment: if <code>put</code> takes <code>mutex</code> before <code>empty</code>, a producer facing a full buffer sleeps holding the mutex, and no consumer can free a slot. A copy with the lines swapped hung with four items buffered. Wait for the resource, then lock.</p>
+
+<h3>Readers and writers</h3>
+
+<p>Many threads may read at once; a writer needs the data alone. The first textbook solution can starve writers, the second readers. Java's <code>ReentrantReadWriteLock</code> has both modes and an optional fair setting. In this test two fields must sum to 100; a writer moves money between them under the write lock while three readers check the sum.</p>
+
+<pre>  private final ReentrantReadWriteLock rw = new ReentrantReadWriteLock();
+  private int savings = 100, current = 0;   // guarded by rw
+
+  void move(int amount) {                   // a writer: exclusive
+    rw.writeLock().lock();
+    try { savings -= amount; current += amount; }
+    finally { rw.writeLock().unlock(); }
+  }
+
+  int total() {                             // readers share the lock
+    rw.readLock().lock();
+    try { return savings + current; }
+    finally { rw.readLock().unlock(); }
+  }</pre>
+
+<p>With the locks, 600,000 reads all saw 100; without them, a reader caught a half-finished move in each of three runs. A read-write lock pays off only for long reads that far outnumber writes; for short reads it can be slower than a plain lock (author's reading of Goetz, in Sources). The trap in follow-ups: a thread holding the read lock cannot upgrade to the write lock; it deadlocks against itself.</p>
+
+<h3>Dining philosophers</h3>
+
+<p>Five philosophers sit round a table with one fork between each pair; each needs both neighbouring forks to eat. If all pick up their left fork at once, all wait for ever: circular wait. The fixes map to the deadlock conditions: number the forks and always take the lower number first (breaks the cycle), let at most four sit at once with a semaphore, or have one philosopher pick up right-first. The run below uses the ordering fix; all five ate 10,000 meals.</p>
+
+<pre>      int left = p, right = (p + 1) % n;
+      // Break circular wait: always take the lower-numbered fork first.
+      ReentrantLock first = fork[Math.min(left, right)];
+      ReentrantLock second = fork[Math.max(left, right)];
+      int me = p;
+      ts[p] = new Thread(() -&gt; {
+        for (int m = 0; m &lt; meals; m++) {
+          first.lock();
+          try {
+            second.lock();
+            try { eaten.incrementAndGet(me); }   // eat
+            finally { second.unlock(); }
+          } finally { first.unlock(); }</pre>
+
+<p><b>Livelock</b> is threads reacting to each other without progress (both drop the fork and retry in step). <b>Starvation</b> is one thread never getting in. Ordering prevents deadlock, not unfairness; a fair lock (<code>new ReentrantLock(true)</code>) helps at a throughput cost.</p>
+
+<h3>How it is examined</h3>
+
+<p>"What is the difference between a mutex and a binary semaphore?" "Write producer-consumer with semaphores. What happens if you swap the two acquires?" "How would you stop dining philosophers from deadlocking?" "When is a read-write lock worse than a plain lock?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Correct definitions; the three-semaphore solution with the right acquire order; lock ordering for philosophers; the three critical-section properties</td><td>Which tool in production and why (a bounded <code>BlockingQueue</code>, a <code>Semaphore</code> as a bulkhead in front of a slow dependency); starvation and fairness costs; how they would find contention (thread dumps, lock profiling) rather than guess</td></tr>
+</tbody>
+</table>
+
+<h2>The Java memory model, atomics and thread pools</h2>
+
+<p>Without rules, a thread may never see another's write, or may see writes out of source order. Compilers reorder instructions, CPUs reorder memory operations, and each core caches values. The <b>Java memory model</b> (JLS chapter 10) says when a write is promised to be visible, through one relation: <b>happens-before</b>. If action A happens-before action B, B sees A's effects. The rules worth reciting:</p>
+
+<table>
+<thead><tr><th>Rule</th><th>A happens-before B when</th></tr></thead>
+<tbody>
+<tr><td>Program order</td><td>A comes before B in the same thread</td></tr>
+<tr><td>Monitor lock</td><td>A unlocks a monitor and B later locks the same monitor</td></tr>
+<tr><td>Volatile</td><td>A writes a volatile field and B later reads that field</td></tr>
+<tr><td>Thread start and join</td><td>A calls <code>t.start()</code> and B is in <code>t</code>; or A is in <code>t</code> and B returns from <code>t.join()</code></td></tr>
+<tr><td>Final fields (a separate rule, JLS 17.5)</td><td>A constructor sets a final field; any thread that gets the reference after the constructor ends sees the value, if <code>this</code> did not escape during construction</td></tr>
+<tr><td>Transitivity</td><td>A before B and B before C, so A before C</td></tr>
+</tbody>
+</table>
+
+<p>Transitivity is what makes the volatile flag pattern work. Below, the plain write to <code>data</code> comes before the volatile write in program order; the volatile write happens-before the reader's volatile read; so the reader must see 42. Remove <code>volatile</code> and the reader may spin for ever or see 0; the program is then data-racy, and no test run proves it correct.</p>
+
+<pre>class Publish {
+  static int data;                         // plain field
+  static volatile boolean ready;           // the flag that publishes it
+
+  public static void main(String[] args) throws InterruptedException {
+    Thread reader = new Thread(() -&gt; {
+      while (!ready) Thread.onSpinWait();  // volatile read each time
+      if (data != 42) throw new AssertionError("saw stale data");
+      System.out.println("reader saw " + data);
+    });
+    reader.start();
+    data = 42;                             // 1. ordinary write
+    ready = true;                          // 2. volatile write
+    reader.join(5_000);
+    if (reader.isAlive()) throw new AssertionError("reader never woke");
+  }
+}</pre>
+
+<p><code>volatile</code> gives visibility and ordering, not atomicity: <code>vol++</code> is a read, an add and a write, so two threads can both write the same value plus one. Four threads each incremented a volatile <code>int</code> 250,000 times; five runs ended between 701,898 and 802,250 instead of 1,000,000. An <code>AtomicInteger</code> reached 1,000,000 every time.</p>
+
+<h3>Compare-and-set, ABA and counters under contention</h3>
+
+<p>Atomic classes are built on <b>compare-and-set</b> (CAS): one CPU instruction that writes a new value only if the location still holds the expected old value, and reports whether it did. Lock-free code wraps it in a loop: read, compute, try to swap, and on failure re-read. This loop raises a shared maximum and never lowers it; in the test above it ended at 999,999 every run.</p>
+
+<pre>  /** A CAS loop: raise peak to v unless it is already higher. */
+  static void raisePeak(long v) {
+    long cur;
+    do {
+      cur = peak.get();
+      if (cur &gt;= v) return;                // nothing to do
+    } while (!peak.compareAndSet(cur, v)); // lost the race: re-read
+  }</pre>
+
+<p>The <b>ABA problem</b>: a thread reads A and pauses; another changes the value to B and back to A; the first thread's CAS succeeds although the world changed. It bites pointer-based structures, such as a lock-free stack whose top node was popped and pushed back. <code>AtomicStampedReference</code> pairs the reference with a version number to stop it. Under heavy contention many threads spin on one CAS; <code>LongAdder</code> spreads the count over cells and sums them on read, which suits hot counters read rarely, such as request metrics.</p>
+
+<h3>Thread pools: the order the executor follows</h3>
+
+<p>A <code>ThreadPoolExecutor</code> handles a new task in a fixed order, documented in its source: if fewer than <b>core</b> threads run, start a new thread; else if the <b>queue</b> accepts the task, queue it; else if fewer than <b>max</b> threads run, start a thread beyond core; else <b>reject</b>. A natural guess is that the pool grows to max before queueing; it does not. A pool with core 2, max 4 and a queue of 2, given seven tasks that all block, printed:</p>
+
+<pre>task 1: threads 1, queued 0
+task 2: threads 2, queued 0
+task 3: threads 2, queued 1
+task 4: threads 2, queued 2
+task 5: threads 3, queued 2
+task 6: threads 4, queued 2
+task 7: rejected</pre>
+
+<p>The trap follows. <code>Executors.newFixedThreadPool(n)</code> uses an unbounded queue, so under overload tasks pile up until the heap runs out; <code>newCachedThreadPool()</code> has no thread limit, so overload creates threads without end. In a service, build the <code>ThreadPoolExecutor</code> yourself with a bounded queue, a named thread factory and a deliberate rejection policy (<code>CallerRunsPolicy</code> slows the caller: back-pressure).</p>
+
+<p>Sizing, from <i>Java Concurrency in Practice</i>: threads ≈ cores × target utilisation × (1 + wait time / compute time). CPU-bound work wants about one thread per core. A task that waits 90 ms on a database for every 10 ms of compute, on 8 cores at full use, wants about 8 × 1 × (1 + 9) = 80 threads. Then measure; the formula is a starting point.</p>
+
+<h3>Virtual threads</h3>
+
+<p>Since JDK 21 (JEP 444), a <b>virtual thread</b> is a Java thread the JVM schedules onto a few platform threads called carriers. When it blocks on I/O, the JVM unmounts it and the carrier runs another, so a million blocked virtual threads cost heap, not kernel threads. Write plain blocking code, one virtual thread per task, with <code>Executors.newVirtualThreadPerTaskExecutor()</code>, and follow five rules.</p>
+
+<table>
+<thead><tr><th>Rule</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Do not pool virtual threads</td><td>They are cheap to create; a pool only adds a limit you did not mean</td></tr>
+<tr><td>Limit concurrency with a <code>Semaphore</code></td><td>The downstream database still has, say, 50 connections; a million callers need a gate</td></tr>
+<tr><td>They help I/O-bound work only</td><td>CPU-bound work still runs on as many carriers as cores</td></tr>
+<tr><td>Pinning</td><td>In JDK 21 a virtual thread blocking inside <code>synchronized</code> holds its carrier; JEP 491 removed that in JDK 24. On 21, use <code>ReentrantLock</code> around blocking calls</td></tr>
+<tr><td>Careful with <code>ThreadLocal</code> caches</td><td>A cache per thread made sense for 200 threads, not for a million</td></tr>
+</tbody>
+</table>
+
+<h3>How it is examined</h3>
+
+<p>"Does <code>volatile</code> make <code>count++</code> safe? Why not?" "Explain happens-before with an example." "What is CAS, and what is the ABA problem?" "A pool has core 2, max 4, queue 2. What happens to the seventh task?" "When would you use virtual threads?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Visibility against atomicity with the <code>count++</code> example; atomics for counters; the core, queue, max, reject order; virtual threads for blocking I/O</td><td>Safe publication and why double-checked locking needs <code>volatile</code> (chapter 10 builds it); <code>LongAdder</code> for hot metrics; pool sizing from measured wait and compute times; bounded queues as back-pressure; pinning on JDK 21 and the connection pool as the real limit after moving to virtual threads</td></tr>
+</tbody>
+</table>
+
+<h2>Database design: keys, tables and normal forms</h2>
+
+<p>A <b>superkey</b> is any set of columns that identifies a row uniquely. A <b>candidate key</b> is a minimal superkey: drop any column and it stops being unique. The <b>primary key</b> is the one you choose; the others are alternate keys with unique constraints. A <b>foreign key</b>'s values must exist as a key in another table. A <b>surrogate key</b> is a generated id; a <b>natural key</b> is a real attribute such as a PAN or an email. Surrogates are the default because natural keys change; keep a unique constraint on the natural key anyway, or duplicates creep in.</p>
+
+<p>From an ER diagram to tables, three rules: One-to-many: the foreign key goes on the "many" side (each order row holds a <code>customer_id</code>). Many-to-many: a junction table whose key is the pair of foreign keys, plus any attribute of the relationship itself (enrolment holds the grade, which belongs to neither student nor course). One-to-one: a foreign key with a unique constraint, or merge the two tables.</p>
+
+<h3>One table from 1NF to BCNF</h3>
+
+<p>Normalization puts each fact in one place; redundancy causes <b>update anomalies</b> (change a teacher's room in one row and forget the others), <b>insert anomalies</b> (cannot record a new course until someone enrols) and <b>delete anomalies</b> (the last student leaves and the course's title is lost). The tool is the <b>functional dependency</b>: X → Y means rows that agree on X agree on Y. Start with one wide table for a coaching institute (INVENTED):</p>
+
+<p><code>Enrolment(student_id, student_name, phones, course_id, course_title, teacher, teacher_room, grade)</code>, where <code>phones</code> holds "98xxx, 97xxx" and the key is (student_id, course_id).</p>
+
+<table>
+<thead><tr><th>Form</th><th>Rule</th><th>Violation in this table</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>1NF</td><td>Every cell holds one atomic value; no repeating groups</td><td><code>phones</code> holds a list</td><td>Move to <code>StudentPhone(student_id, phone)</code></td></tr>
+<tr><td>2NF</td><td>1NF, and no non-key column depends on only part of a composite key</td><td><code>student_name</code> depends on student_id alone; <code>course_title</code>, <code>teacher</code> on course_id alone</td><td><code>Student(student_id, student_name)</code>, <code>Course(course_id, course_title, teacher, teacher_room)</code>, <code>Enrolment(student_id, course_id, grade)</code></td></tr>
+<tr><td>3NF</td><td>2NF, and no non-key column depends on another non-key column (no transitive dependency)</td><td>In Course: course_id → teacher → teacher_room</td><td><code>Teacher(teacher, teacher_room)</code>; Course keeps <code>teacher</code> as a foreign key</td></tr>
+<tr><td>BCNF</td><td>For every non-trivial X → Y, X is a superkey</td><td>None left here; see the mentor case below</td><td>Nothing to do</td></tr>
+</tbody>
+</table>
+
+<p>The follow-up case, in 3NF but not BCNF: <code>Mentoring(student, subject, mentor)</code>, where each student has one mentor per subject and each mentor teaches exactly one subject. The dependencies are (student, subject) → mentor and mentor → subject. Candidate keys are (student, subject) and (student, mentor). The dependency mentor → subject has a left side that is not a superkey, so BCNF fails; 3NF passes only because <code>subject</code> is part of a candidate key. Decompose into <code>MentorSubject(mentor, subject)</code> and <code>StudentMentor(student, mentor)</code>. It is lossless (the join returns the original rows) but not dependency-preserving: "one mentor per student per subject" now spans two tables and needs an application check or a trigger. Say that cost aloud; it is why 3NF is sometimes the stopping point.</p>
+
+<p><b>Denormalization</b> is adding redundancy back on purpose, for read speed: storing <code>order_total</code> on the order instead of summing line items, or copying a product name into an order line so history survives a rename. It trades write complexity and drift risk for fewer joins. Measure first, and say how the copy stays correct (same transaction, or a rebuild job).</p>
+
+<h3>How it is examined</h3>
+
+<p>"Normalize this table to 3NF and show each step." "What is the difference between 3NF and BCNF? Give an example." "Design tables for students, courses and grades." "When would you denormalize?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Correct keys; the junction table; each normal form with the dependency that breaks it</td><td>The BCNF case and its lost dependency; surrogate keys plus unique natural keys; denormalization with a stated consistency mechanism; how the schema will migrate without downtime (add column, backfill, switch reads, drop)</td></tr>
+</tbody>
+</table>
+
+<h2>Transactions, isolation and MVCC</h2>
+
+<p>A <b>transaction</b> is a group of reads and writes treated as one unit, with four promises. <b>Atomicity</b>: all or nothing; on failure partial work is undone. <b>Consistency</b>: declared constraints hold before and after; rules only the application knows are the application's job. <b>Isolation</b>: concurrent transactions do not see each other's half-done work, to the degree the isolation level sets. <b>Durability</b>: once commit returns, the change survives a crash, because it was written to a write-ahead log and <code>fsync</code>ed first. Chapter 11 has a one-line isolation table for design rounds; this is the deeper version.</p>
+
+<h3>The anomalies, one line each</h3>
+
+<p>Five anomalies, from weakest to subtlest:</p>
+
+<table>
+<thead><tr><th>Anomaly</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>Dirty read</td><td>T2 reads a row T1 changed but has not committed; T1 rolls back; T2 acted on data that never existed</td></tr>
+<tr><td>Non-repeatable read</td><td>T1 reads a row twice and gets different values because T2 committed an update in between</td></tr>
+<tr><td>Phantom read</td><td>T1 runs the same range query twice and gets a different set of rows because T2 inserted or deleted one</td></tr>
+<tr><td>Lost update</td><td>Both read a value, both compute from it, both write; the second write silently erases the first</td></tr>
+<tr><td>Write skew</td><td>Both read the same rows, check a rule, and update <i>different</i> rows; each change is fine alone, together they break the rule</td></tr>
+</tbody>
+</table>
+
+<p>The last two are not in the SQL standard; Berenson and colleagues named them in 1995, showing the standard's levels were too loose. They are the two that reach production. Figure 6.3 shows both as timelines, time running down.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 240" role="img" aria-label="Two timelines. Left, lost update: T1 reads balance 100, T2 reads balance 100, T1 writes 70 and commits, T2 writes 50 and commits; final balance 50 where 20 was right. Right, write skew: two doctors on call; T1 counts 2 on call, T2 counts 2 on call, T1 sets Asha off, T2 sets Bilal off, both commit; zero on call although the rule was at least one.">
+<text x="140" y="16" text-anchor="middle" font-weight="700">Lost update</text>
+<text x="420" y="16" text-anchor="middle" font-weight="700">Write skew: at least one doctor on call</text>
+<text x="75" y="38" text-anchor="middle">T1: debit 30</text><text x="205" y="38" text-anchor="middle">T2: debit 50</text>
+<text x="355" y="38" text-anchor="middle">T1: Asha</text><text x="485" y="38" text-anchor="middle">T2: Bilal</text>
+<line class="ln" x1="280" y1="28" x2="280" y2="228"/>
+<rect class="fl" x="15" y="48" width="120" height="22"/><text x="75" y="63" text-anchor="middle">read bal = 100</text>
+<rect class="fl" x="145" y="76" width="120" height="22"/><text x="205" y="91" text-anchor="middle">read bal = 100</text>
+<rect class="fl" x="15" y="104" width="120" height="22"/><text x="75" y="119" text-anchor="middle">write 70, commit</text>
+<rect class="fl" x="145" y="132" width="120" height="22"/><text x="205" y="147" text-anchor="middle">write 50, commit</text>
+<rect class="fa" x="15" y="196" width="250" height="26"/><text x="140" y="213" text-anchor="middle" style="fill:#fff">final 50; correct answer was 20</text>
+<rect class="fl" x="295" y="48" width="120" height="22"/><text x="355" y="63" text-anchor="middle">count on call: 2</text>
+<rect class="fl" x="425" y="76" width="120" height="22"/><text x="485" y="91" text-anchor="middle">count on call: 2</text>
+<rect class="fl" x="295" y="104" width="120" height="22"/><text x="355" y="119" text-anchor="middle">set Asha off</text>
+<rect class="fl" x="425" y="132" width="120" height="22"/><text x="485" y="147" text-anchor="middle">set Bilal off</text>
+<rect class="fl" x="295" y="160" width="250" height="22"/><text x="420" y="175" text-anchor="middle">both commit: different rows, no conflict</text>
+<rect class="fa" x="295" y="196" width="250" height="26"/><text x="420" y="213" text-anchor="middle" style="fill:#fff">0 on call; each check saw 2</text>
+</svg><figcaption>Figure 6.3. Two anomalies that survive common isolation levels. Lost update needs a locking read, an atomic update or a version check; write skew needs Serializable or an explicit lock on the rows that were read.</figcaption></figure>
+
+<p>Which anomalies each level allows, by the standard and in PostgreSQL (from its documentation on transaction isolation, read 26 Nov 2026). PostgreSQL's Repeatable Read is snapshot isolation, so it is stronger than the standard asks on phantoms and lost updates, and still allows write skew.</p>
+
+<table>
+<thead><tr><th>Level</th><th>Dirty read</th><th>Non-repeatable</th><th>Phantom</th><th>Lost update</th><th>Write skew</th></tr></thead>
+<tbody>
+<tr><td>Read Uncommitted</td><td>Allowed (PostgreSQL: no, runs as Read Committed)</td><td>Allowed</td><td>Allowed</td><td>Allowed</td><td>Allowed</td></tr>
+<tr><td>Read Committed</td><td>No</td><td>Allowed</td><td>Allowed</td><td>Allowed</td><td>Allowed</td></tr>
+<tr><td>Repeatable Read</td><td>No</td><td>No</td><td>Allowed (PostgreSQL: no)</td><td>PostgreSQL: the second writer gets a serialization error</td><td>Allowed</td></tr>
+<tr><td>Serializable</td><td>No</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+</tbody>
+</table>
+
+<p>Defaults matter more than the table. PostgreSQL defaults to Read Committed; MySQL's InnoDB defaults to Repeatable Read, where plain reads come from a snapshot but, per Kleppmann's survey (2017), lost updates are not detected. So the read-modify-write in Figure 6.3 loses money at the default level of both. At PostgreSQL's Repeatable Read and Serializable the loser fails with "could not serialize access", and the documentation says to retry the whole transaction: the application needs retry code.</p>
+
+<p>Four ways to stop a lost update, cheapest first: let the database do the arithmetic (<code>UPDATE acct SET bal = bal - 30 WHERE id = 1 AND bal &gt;= 30</code>); lock the row when reading (<code>SELECT ... FOR UPDATE</code>, pessimistic); check a version column on write (optimistic); or raise the isolation level and retry. The optimistic version, run in sqlite3, where the second writer's stale update touches zero rows:</p>
+
+<pre>CREATE TABLE acct(id INTEGER PRIMARY KEY, bal INTEGER, version INTEGER);
+INSERT INTO acct VALUES (1, 100, 7);
+-- Both users read (bal 100, version 7). User A debits 30 first:
+UPDATE acct SET bal = 70, version = 8 WHERE id = 1 AND version = 7;
+SELECT changes() AS a_rows;
+-- User B debits 50 from the stale read:
+UPDATE acct SET bal = 50, version = 8 WHERE id = 1 AND version = 7;
+SELECT changes() AS b_rows;
+SELECT * FROM acct;
+-- a_rows
+-- 1
+-- b_rows
+-- 0
+-- id | bal | version
+-- 1 | 70 | 8</pre>
+
+<p>Zero rows changed is the signal: re-read, recompute and try again, or tell the user the record moved. Optimistic locking suits low contention (an edit form); pessimistic suits a hot row, where retries would pile up.</p>
+
+<h3>Two-phase locking and MVCC</h3>
+
+<p>Databases isolate transactions in one of two ways, or a mix:</p>
+
+<table>
+<thead><tr><th></th><th>Two-phase locking (2PL)</th><th>Multi-version concurrency control (MVCC)</th></tr></thead>
+<tbody>
+<tr><td>Idea</td><td>Take shared locks to read, exclusive to write; acquire in a growing phase, release in a shrinking phase. Strict 2PL holds write locks to commit; rigorous 2PL holds all</td><td>Each write makes a new row version tagged with its transaction; each reader sees the versions committed as of its snapshot</td></tr>
+<tr><td>Readers and writers</td><td>Block each other</td><td>Readers never block writers, writers never block readers; writers still block writers on the same row</td></tr>
+<tr><td>Cost</td><td>Lock waits and deadlocks (detected and broken by aborting one transaction)</td><td>Old versions pile up and must be cleaned (PostgreSQL's VACUUM, InnoDB's purge); a long-running transaction holds that cleanup back</td></tr>
+<tr><td>Serializable</td><td>Strict 2PL with predicate or range locks is serializable</td><td>Needs extra checks: PostgreSQL's Serializable Snapshot Isolation tracks read-write conflicts and aborts one side</td></tr>
+</tbody>
+</table>
+
+<h3>How it is examined</h3>
+
+<p>"Explain ACID with a bank transfer." "Two users edit the same record at once. How do you stop one overwriting the other?" "What is write skew, and why does Repeatable Read not stop it?" "How does MVCC let reads avoid locks?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>ACID defined correctly, the three standard anomalies against the four levels, <code>FOR UPDATE</code> or a version column for concurrent edits</td><td>The default level of the database they ran and what it permits; write skew with a real rule (seat limits, on-call minimum) and its fix; retry loops for serialization errors with idempotent bodies; long transactions blocking vacuum; deadlock errors in logs as a design signal</td></tr>
+</tbody>
+</table>
+
+<h2>Indexes and query plans</h2>
+
+<p>An <b>index</b> is a separate sorted structure mapping column values to rows, so matching rows are found without reading the table. Most relational indexes are <b>B+ trees</b>: balanced, internal nodes hold routing keys only, leaves hold keys with row pointers (or the rows) and are linked in key order. Each node is a disk page of hundreds of keys, so the tree is shallow. With 400 keys per page, three levels reach 400 × 400 = 160,000 leaf pages, which at 400 keys each is 64 million keys; a lookup reads three pages, and the top levels are almost always cached. Figure 6.4 traces one lookup.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 220" role="img" aria-label="A B plus tree. The root holds keys 100 and 200. Its middle child holds 120 and 160. The lookup for 142 goes root, middle child, then the leaf holding 120, 130 and 142, highlighted. Five leaves are linked left to right.">
+<defs><marker id="c15ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="10" y="16" text-anchor="start" font-weight="700">Find key 142: one page read per level</text>
+<rect class="fl" x="230" y="36" width="100" height="26"/><text x="280" y="53" text-anchor="middle">100 | 200</text>
+<rect class="fl" x="13" y="100" width="90" height="26"/><text x="58" y="117" text-anchor="middle">&lt; 100</text>
+<rect class="fl" x="225" y="100" width="100" height="26"/><text x="275" y="117" text-anchor="middle">120 | 160</text>
+<rect class="fl" x="437" y="100" width="90" height="26"/><text x="482" y="117" text-anchor="middle">200 and up</text>
+<line class="ln" x1="250" y1="62" x2="70" y2="100"/>
+<line class="ac" x1="280" y1="62" x2="275" y2="100"/>
+<line class="ln" x1="310" y1="62" x2="470" y2="100"/>
+<rect class="fl" x="10" y="165" width="90" height="26"/><text x="55" y="182" text-anchor="middle">... 87 95</text>
+<rect class="fl" x="116" y="165" width="90" height="26"/><text x="161" y="182" text-anchor="middle">100 105 118</text>
+<rect class="fa" x="222" y="165" width="90" height="26"/><text x="267" y="182" text-anchor="middle" style="fill:#fff">120 130 142</text>
+<rect class="fl" x="328" y="165" width="90" height="26"/><text x="373" y="182" text-anchor="middle">160 171 190</text>
+<rect class="fl" x="434" y="165" width="90" height="26"/><text x="479" y="182" text-anchor="middle">200 214 ...</text>
+<line class="ln" x1="58" y1="126" x2="55" y2="165"/>
+<line class="ln" x1="250" y1="126" x2="165" y2="165"/>
+<line class="ac" x1="275" y1="126" x2="267" y2="165"/>
+<line class="ln" x1="300" y1="126" x2="370" y2="165"/>
+<line class="ln" x1="482" y1="126" x2="479" y2="165"/>
+<line class="ln" x1="100" y1="178" x2="114" y2="178" marker-end="url(#c15ab)"/>
+<line class="ln" x1="206" y1="178" x2="220" y2="178" marker-end="url(#c15ab)"/>
+<line class="ln" x1="312" y1="178" x2="326" y2="178" marker-end="url(#c15ab)"/>
+<line class="ln" x1="418" y1="178" x2="432" y2="178" marker-end="url(#c15ab)"/>
+<text x="280" y="210" text-anchor="middle">Leaves are linked: a range query descends once, then walks sideways</text>
+</svg><figcaption>Figure 6.4. B+ tree lookup. 142 is between 100 and 200 at the root, between 120 and 160 one level down, and found in the third leaf. "Between 130 and 190" descends to 130 and reads leaves to the right.</figcaption></figure>
+
+<p>A <b>hash index</b> maps a hash of the key to a bucket: one step for equality, useless for ranges, prefixes or sorting. A <b>clustered</b> index stores the table rows themselves in index order; InnoDB clusters every table by its primary key, so a secondary-index lookup finds the primary key and then descends the clustered index a second time. PostgreSQL keeps rows in an unordered heap and every index points into it.</p>
+
+<h3>Composite indexes and when the index is skipped</h3>
+
+<p>A <b>composite index</b> on (user_id, created) is sorted by user_id and, within each user, by created. It serves queries on user_id, or on user_id and created, but not on created alone, because created values are scattered across every user's section. That is the <b>leftmost-prefix rule</b>. A <b>covering index</b> holds every column the query needs, so the table is never read. The plans below come from sqlite3 on a 100,000-row table of transactions (INVENTED) with an index on (user_id, created); <code>SEARCH</code> means the index was used, <code>SCAN</code> means every row was read.</p>
+
+<pre>EXPLAIN QUERY PLAN SELECT * FROM txn WHERE user_id = 42;
+-- QUERY PLAN
+-- `--SEARCH txn USING INDEX idx_user_created (user_id=?)
+EXPLAIN QUERY PLAN SELECT * FROM txn
+  WHERE user_id = 42 AND created &gt;= '2026-06-01';
+-- QUERY PLAN
+-- `--SEARCH txn USING INDEX idx_user_created (user_id=? AND created&gt;?)
+EXPLAIN QUERY PLAN SELECT * FROM txn WHERE created = '2026-06-01';
+-- QUERY PLAN
+-- `--SCAN txn
+EXPLAIN QUERY PLAN SELECT created FROM txn WHERE user_id = 42;
+-- QUERY PLAN
+-- `--SEARCH txn USING COVERING INDEX idx_user_created (user_id=?)
+EXPLAIN QUERY PLAN SELECT * FROM txn WHERE user_id + 0 = 42;
+-- QUERY PLAN
+-- `--SCAN txn
+EXPLAIN QUERY PLAN SELECT * FROM txn
+  WHERE user_id = 42 ORDER BY created DESC LIMIT 10;
+-- QUERY PLAN
+-- `--SEARCH txn USING INDEX idx_user_created (user_id=?)
+EXPLAIN QUERY PLAN SELECT * FROM txn WHERE user_id = 42 OR amount = 7;
+-- QUERY PLAN
+-- `--SCAN txn</pre>
+
+<p>The first two use the index. The third skips it: created alone is not a left prefix. The fourth needs only created, which lives in the index, so the table is not touched. The fifth wraps the column in an expression, <code>user_id + 0</code>, so the index on the raw column no longer applies. The sixth sorts by created with no separate sort step, because inside user 42 the index is already in created order. The seventh has an <code>OR</code> across two columns, only one indexed, so it scans. The causes and fixes:</p>
+
+<table>
+<thead><tr><th>Why the index was not used</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>Function or arithmetic on the column</td><td>Rewrite as a range (<code>created &gt;= '2026-06-01' AND created &lt; '2026-07-01'</code>) or index the expression</td></tr>
+<tr><td>Leading wildcard: <code>LIKE '%son'</code></td><td>A full-text or trigram index; a B+ tree can only use a known prefix</td></tr>
+<tr><td>Not a left prefix of the composite index</td><td>Reorder the index columns: equality columns first, the range column last</td></tr>
+<tr><td>Type mismatch or implicit cast</td><td>Compare like with like; bind parameters of the column's type</td></tr>
+<tr><td>Low selectivity: the filter matches a large share of rows</td><td>Nothing; a scan is genuinely cheaper. A partial index on the rare value can help</td></tr>
+<tr><td>Stale statistics</td><td>Run <code>ANALYZE</code>; the planner chose with wrong row estimates</td></tr>
+</tbody>
+</table>
+
+<p>Indexes are not free: every write updates every index, and each costs disk and cache. In PostgreSQL, <code>EXPLAIN</code> shows the plan as nodes (<code>Seq Scan</code>, <code>Index Scan</code>, <code>Index Only Scan</code>, <code>Bitmap Heap Scan</code>, the join nodes) with estimated rows, and <code>EXPLAIN ANALYZE</code> runs the query and adds actual rows and times; a large gap between estimated and actual rows is the usual clue.</p>
+
+<h3>SQL or NoSQL</h3>
+
+<p>Pick by access pattern:</p>
+
+<table>
+<thead><tr><th>Need</th><th>Leans to</th></tr></thead>
+<tbody>
+<tr><td>Joins, multi-row transactions, ad hoc queries, strong constraints</td><td>Relational (PostgreSQL, MySQL)</td></tr>
+<tr><td>Lookups by one key at very high scale, access pattern known up front</td><td>Key-value or wide-column store</td></tr>
+<tr><td>Self-contained records with varying fields, read whole</td><td>Document store</td></tr>
+<tr><td>Relationships many hops deep</td><td>Graph database</td></tr>
+<tr><td>Append-heavy metrics by time</td><td>Time-series store</td></tr>
+</tbody>
+</table>
+
+<p>The answer is never "NoSQL scales, SQL does not": name the access pattern, the consistency needed and what the team can operate; chapter 11 has the design-round version.</p>
+
+<h3>How it is examined</h3>
+
+<p>"Why are database indexes B+ trees and not hash tables or binary trees?" "We have an index on (a, b). Does <code>WHERE b = 5</code> use it?" "This query is slow despite an index. What do you check?" "What is a covering index?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>B+ tree with high fanout and linked leaves; leftmost prefix; functions on columns defeat indexes; write cost of indexes</td><td>Reads the plan instead of guessing, compares estimated to actual rows; designs the composite index from the query's equality and range columns; covering and partial indexes; clustered primary keys and why a random UUID key fragments an InnoDB table</td></tr>
+</tbody>
+</table>
+
+<h2>SQL in the round: joins, grouping, subqueries, windows</h2>
+
+<p>SQL questions come as "write the query" against two or three small tables. Every query in this section and the next ran in sqlite3 3.51 against the tables below (INVENTED), and the rows after each query, marked <code>--</code>, are its real output. Department 4 has no employees and Hari has no department, on purpose: those two rows are where joins and <code>NOT IN</code> go wrong.</p>
+
+<table>
+<thead><tr><th class="num">id</th><th>name</th><th class="num">dept_id</th><th class="num">manager_id</th><th class="num">salary</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>Asha</td><td class="num">3</td><td class="num">NULL</td><td class="num">250</td></tr>
+<tr><td class="num">2</td><td>Bilal</td><td class="num">1</td><td class="num">1</td><td class="num">180</td></tr>
+<tr><td class="num">3</td><td>Chitra</td><td class="num">1</td><td class="num">2</td><td class="num">190</td></tr>
+<tr><td class="num">4</td><td>Dev</td><td class="num">1</td><td class="num">2</td><td class="num">120</td></tr>
+<tr><td class="num">5</td><td>Esha</td><td class="num">2</td><td class="num">1</td><td class="num">180</td></tr>
+<tr><td class="num">6</td><td>Farhan</td><td class="num">2</td><td class="num">5</td><td class="num">180</td></tr>
+<tr><td class="num">7</td><td>Gauri</td><td class="num">2</td><td class="num">5</td><td class="num">150</td></tr>
+<tr><td class="num">8</td><td>Hari</td><td class="num">NULL</td><td class="num">1</td><td class="num">90</td></tr>
+<tr><td class="num">9</td><td>Isha</td><td class="num">3</td><td class="num">1</td><td class="num">150</td></tr>
+</tbody>
+</table>
+
+<p>Table <code>emp</code> is above; table <code>dept</code> is (1, Payments), (2, Search), (3, Platform), (4, Legal).</p>
+
+<h3>Joins</h3>
+
+<p>Six joins, counted on these tables:</p>
+
+<table>
+<thead><tr><th>Join</th><th>Returns</th><th>Here</th></tr></thead>
+<tbody>
+<tr><td>INNER</td><td>Only pairs that match</td><td>8 rows: Hari and Legal drop out</td></tr>
+<tr><td>LEFT</td><td>Every left row; NULLs where the right has no match</td><td>9 rows; Hari with a NULL department</td></tr>
+<tr><td>RIGHT</td><td>Every right row; rewrite as LEFT with the tables swapped</td><td>Legal with a NULL employee</td></tr>
+<tr><td>FULL OUTER</td><td>Both sides' unmatched rows too</td><td>Hari and Legal both appear</td></tr>
+<tr><td>CROSS</td><td>Every pair</td><td>9 × 4 = 36 rows</td></tr>
+<tr><td>Self join</td><td>A table joined to itself under two aliases</td><td>Employee to manager</td></tr>
+</tbody>
+</table>
+
+<p>The "find rows with no match" pattern, called an anti-join, is a LEFT JOIN that keeps the NULLs, or <code>NOT EXISTS</code>. The trap is <code>NOT IN</code> against a column that contains a NULL. Hari's NULL <code>dept_id</code> makes <code>4 NOT IN (1, 2, 3, NULL)</code> unknown rather than true, so the query returns nothing:</p>
+
+<pre>SELECT e.name, d.name AS dept
+FROM emp e LEFT JOIN dept d ON d.id = e.dept_id
+WHERE d.id IS NULL;
+-- name | dept
+-- Hari | NULL
+
+SELECT e.name, d.name AS dept
+FROM emp e FULL OUTER JOIN dept d ON d.id = e.dept_id
+WHERE e.id IS NULL OR d.id IS NULL;
+-- name | dept
+-- Hari | NULL
+-- NULL | Legal
+
+SELECT name FROM dept
+WHERE id NOT IN (SELECT dept_id FROM emp);
+-- (no rows)
+
+SELECT name FROM dept d
+WHERE NOT EXISTS (SELECT 1 FROM emp e WHERE e.dept_id = d.id);
+-- name
+-- Legal</pre>
+
+<p>Say it before the interviewer does: "<code>NOT EXISTS</code>, because <code>NOT IN</code> returns nothing if the subquery yields a NULL." The other join trap: filtering the right table in <code>WHERE</code> after a LEFT JOIN drops the NULL rows and makes it an inner join; put that condition in <code>ON</code>.</p>
+
+<h3>Grouping and the order SQL runs in</h3>
+
+<p>A query is written SELECT first but evaluated in this logical order: <code>FROM</code> and joins, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>SELECT</code> (window functions run here), <code>DISTINCT</code>, <code>ORDER BY</code>, <code>LIMIT</code>. Three traps follow. <code>WHERE</code> filters rows before grouping and cannot use aggregates; <code>HAVING</code> filters groups after. A column alias from <code>SELECT</code> is not visible in <code>WHERE</code>. A window function cannot be filtered in <code>WHERE</code> either; wrap it in a subquery or a common table expression (CTE) and filter outside. And <code>COUNT(*)</code> counts rows while <code>COUNT(col)</code> skips NULLs.</p>
+
+<pre>SELECT d.name, COUNT(*) AS n, ROUND(AVG(e.salary), 1) AS avg_sal
+FROM emp e JOIN dept d ON d.id = e.dept_id
+WHERE e.salary &gt;= 100
+GROUP BY d.name
+HAVING COUNT(*) &gt;= 2
+ORDER BY avg_sal DESC;
+-- name | n | avg_sal
+-- Platform | 2 | 200.0
+-- Search | 3 | 170.0
+-- Payments | 3 | 163.3</pre>
+
+<h3>Correlated subquery or derived table</h3>
+
+<p>"Employees paid above their department's average" has two standard shapes. A <b>correlated subquery</b> refers to the outer row and, read literally, runs once per row:</p>
+
+<pre>SELECT e.name, e.salary
+FROM emp e
+WHERE e.salary &gt; (SELECT AVG(x.salary) FROM emp x
+                  WHERE x.dept_id = e.dept_id)
+ORDER BY e.id;
+-- name | salary
+-- Asha | 250
+-- Bilal | 180
+-- Chitra | 190
+-- Esha | 180
+-- Farhan | 180</pre>
+
+<p>A <b>derived table</b> computes every department's average once and joins to it; it returned the same five rows:</p>
+
+<pre>SELECT e.name, e.salary
+FROM emp e
+JOIN (SELECT dept_id, AVG(salary) AS a FROM emp
+      GROUP BY dept_id) s ON s.dept_id = e.dept_id
+WHERE e.salary &gt; s.a
+ORDER BY e.id;</pre>
+
+<p>Planners often rewrite one into the other: "both are correct; I'd check the plan". Hari is in neither result, because his NULL department matches no average; say so.</p>
+
+<h3>Window functions</h3>
+
+<p>A <b>window function</b> computes a value for each row from a set of related rows (its window) without collapsing them the way <code>GROUP BY</code> does. <code>PARTITION BY</code> splits rows into groups, <code>ORDER BY</code> orders each group, and the frame says which rows around the current one count. The three ranking functions differ only on ties:</p>
+
+<pre>SELECT name, salary,
+  ROW_NUMBER() OVER (ORDER BY salary DESC, id) AS rn,
+  RANK()       OVER (ORDER BY salary DESC) AS rnk,
+  DENSE_RANK() OVER (ORDER BY salary DESC) AS drnk
+FROM emp
+ORDER BY salary DESC, id
+LIMIT 6;
+-- name | salary | rn | rnk | drnk
+-- Asha | 250 | 1 | 1 | 1
+-- Chitra | 190 | 2 | 2 | 2
+-- Bilal | 180 | 3 | 3 | 3
+-- Esha | 180 | 4 | 3 | 3
+-- Farhan | 180 | 5 | 3 | 3
+-- Gauri | 150 | 6 | 6 | 4</pre>
+
+<p><code>ROW_NUMBER</code> numbers 1, 2, 3 with no ties (break ties with a unique column, here <code>id</code>, or the order changes between runs). <code>RANK</code> gives ties the same number and skips (3, 3, 3, then 6). <code>DENSE_RANK</code> does not skip (3, 3, 3, then 4). <code>LAG</code> and <code>LEAD</code> read the previous or next row's value.</p>
+
+<p>The frame trap: with <code>ORDER BY</code> and no frame, the default frame is <code>RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW</code>, and <code>RANGE</code> includes every row tied with the current one. A running total over orders sorted by amount gives all three 900 orders the same 3,700. Say <code>ROWS</code> and add a tie-breaker when you mean a row-by-row running total:</p>
+
+<pre>SELECT id, amount,
+  SUM(amount) OVER (ORDER BY amount) AS by_range,
+  SUM(amount) OVER (ORDER BY amount, id ROWS UNBOUNDED PRECEDING)
+    AS by_rows
+FROM orders ORDER BY amount, id;
+-- id | amount | by_range | by_rows
+-- 2 | 400 | 400 | 400
+-- 1 | 600 | 1000 | 1000
+-- 3 | 900 | 3700 | 1900
+-- 4 | 900 | 3700 | 2800
+-- 7 | 900 | 3700 | 3700
+-- 5 | 1200 | 4900 | 4900
+-- 6 | 1500 | 6400 | 6400</pre>
+
+<h3>How it is examined</h3>
+
+<p>"List departments with no employees." "Show departments with at least two employees earning 100 or more, with the average." "Find employees earning above their department average." "Why does this <code>NOT IN</code> return nothing?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Right join type, correct <code>GROUP BY</code> and <code>HAVING</code>, NULL rows handled, window functions used where they shorten the query</td><td>Names the NULL and tie cases before writing; picks <code>NOT EXISTS</code> on purpose; states the index that would serve the query; reads the plan for the correlated form; notices when a query should be a pre-computed table instead</td></tr>
+</tbody>
+</table>
+
+<h2>The SQL puzzles, solved and run</h2>
+
+<p>Learn the puzzle shapes, not the wording: the tables change, the trick does not. Each answer below ran on the tables from the previous section, plus a <code>logins(user_id, day)</code> table, an <code>orders</code> table and a <code>contacts</code> table, all INVENTED.</p>
+
+<h3>The Nth highest salary</h3>
+
+<p>Use <code>DENSE_RANK</code>, so that three people tied at 180 count as one salary level. With N = 3 the answer is 180, because 250 and 190 are above it:</p>
+
+<pre>SELECT DISTINCT salary FROM (
+  SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS r
+  FROM emp)
+WHERE r = 3;
+-- salary
+-- 180</pre>
+
+<p>The other standard answer is <code>SELECT DISTINCT salary ... ORDER BY salary DESC LIMIT 1 OFFSET N-1</code>. Its trap: with N above the number of distinct salaries it returns no rows, while the question may ask for NULL. Wrapping it in a scalar subquery turns "no row" into NULL:</p>
+
+<pre>SELECT (SELECT DISTINCT salary FROM emp
+        ORDER BY salary DESC LIMIT 1 OFFSET 8) AS ninth;
+-- ninth
+-- NULL</pre>
+
+<h3>Top N per group</h3>
+
+<p>"The two highest-paid employees in each department": rank inside each department with <code>PARTITION BY</code>, then filter outside, because <code>WHERE</code> runs before window functions.</p>
+
+<pre>SELECT dept_id, name, salary FROM (
+  SELECT dept_id, name, salary,
+    ROW_NUMBER() OVER (PARTITION BY dept_id
+                       ORDER BY salary DESC, id) AS rn
+  FROM emp WHERE dept_id IS NOT NULL)
+WHERE rn &lt;= 2 ORDER BY dept_id, rn;
+-- dept_id | name | salary
+-- 1 | Chitra | 190
+-- 1 | Bilal | 180
+-- 2 | Esha | 180
+-- 2 | Farhan | 180
+-- 3 | Asha | 250
+-- 3 | Isha | 150</pre>
+
+<p>Ask which tie rule they want. <code>ROW_NUMBER</code> returns exactly two per department. <code>DENSE_RANK</code> returns everyone in the top two salary levels, which in Search adds Gauri:</p>
+
+<pre>SELECT dept_id, name, salary FROM (
+  SELECT dept_id, name, salary,
+    DENSE_RANK() OVER (PARTITION BY dept_id
+                       ORDER BY salary DESC) AS r
+  FROM emp WHERE dept_id IS NOT NULL)
+WHERE r &lt;= 2 AND dept_id = 2 ORDER BY salary DESC, name;
+-- dept_id | name | salary
+-- 2 | Esha | 180
+-- 2 | Farhan | 180
+-- 2 | Gauri | 150</pre>
+
+<h3>Paid more than their manager</h3>
+
+<p>A self join: the same table as employee <code>e</code> and as manager <code>m</code>. Farhan earns exactly what his manager Esha earns, so a strict "more than" leaves him out; say which you mean.</p>
+
+<pre>SELECT e.name, e.salary, m.name AS manager, m.salary AS m_salary
+FROM emp e JOIN emp m ON m.id = e.manager_id
+WHERE e.salary &gt; m.salary;
+-- name | salary | manager | m_salary
+-- Chitra | 190 | Bilal | 180</pre>
+
+<h3>Duplicates: find them, then delete all but one</h3>
+
+<pre>SELECT email, COUNT(*) AS n FROM contacts
+GROUP BY email HAVING COUNT(*) &gt; 1 ORDER BY email;
+-- email | n
+-- a@x.in | 3
+-- b@x.in | 2
+
+DELETE FROM contacts
+WHERE id NOT IN (SELECT MIN(id) FROM contacts GROUP BY email);
+SELECT id, email FROM contacts ORDER BY id;
+-- id | email
+-- 1 | a@x.in
+-- 2 | b@x.in
+-- 4 | c@x.in</pre>
+
+<p>Keep the lowest id per email unless told otherwise. In MySQL, a <code>DELETE</code> whose subquery reads the same table fails, so wrap the subquery in one more derived table there. In production, add the unique constraint afterwards, or the duplicates return.</p>
+
+<h3>Consecutive days: gaps and islands</h3>
+
+<p>"Users who logged in on at least three consecutive days" is the gaps-and-islands shape. Number each user's distinct days in order; subtract that number from the date. Consecutive dates minus consecutive numbers give the same value, so each streak shares one group key:</p>
+
+<pre>WITH d AS (SELECT DISTINCT user_id, day FROM logins),
+g AS (
+  SELECT user_id, day,
+    julianday(day) - ROW_NUMBER() OVER (
+      PARTITION BY user_id ORDER BY day) AS grp
+  FROM d)
+SELECT user_id, MIN(day) AS start, MAX(day) AS finish,
+       COUNT(*) AS days
+FROM g GROUP BY user_id, grp
+HAVING COUNT(*) &gt;= 3
+ORDER BY user_id, start;
+-- user_id | start | finish | days
+-- 1 | 2026-11-01 | 2026-11-03 | 3
+-- 2 | 2026-11-03 | 2026-11-06 | 4</pre>
+
+<p>The trap is the <code>DISTINCT</code>. User 2 logged in twice on 4 November. Without <code>DISTINCT</code> the duplicate takes a row number, shifts every later group key by one, and the query reports a four-day streak from 1 to 6 November, which never happened (the run without it printed exactly that). A shorter answer for "at least three" alone is <code>LAG(day, 2)</code>: a day whose second-previous login was two days earlier closes a three-day run.</p>
+
+<h3>Month over month</h3>
+
+<p>Aggregate to months first, then use <code>LAG</code> for the previous month and a windowed <code>SUM</code> for the running total. The first month's change is NULL, not zero; say so.</p>
+
+<pre>WITH m AS (
+  SELECT strftime('%Y-%m', order_date) AS month,
+         SUM(amount) AS revenue
+  FROM orders GROUP BY month)
+SELECT month, revenue,
+  LAG(revenue) OVER (ORDER BY month) AS prev,
+  ROUND(100.0 * (revenue - LAG(revenue) OVER (ORDER BY month))
+        / LAG(revenue) OVER (ORDER BY month), 1) AS pct,
+  SUM(revenue) OVER (ORDER BY month) AS running
+FROM m ORDER BY month;
+-- month | revenue | prev | pct | running
+-- 2026-07 | 1000 | NULL | NULL | 1000
+-- 2026-08 | 1800 | 1000 | 80.0 | 2800
+-- 2026-09 | 1200 | 1800 | -33.3 | 4000
+-- 2026-10 | 2400 | 1200 | 100.0 | 6400</pre>
+
+<h3>How it is examined</h3>
+
+<p>Expect one of these shapes in a new domain (orders, rides, payments), on an editor with no database to run. Write the query, then walk two edge rows through it aloud: a tie, and a NULL.</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Correct query for the shape, ties and NULLs handled, readable CTEs</td><td>States the tie and empty-result rules before writing; knows the dialect gaps (MySQL's self-referencing delete, date functions); names the index that makes the window query cheap; suggests a constraint or a summary table where the query is a symptom</td></tr>
+</tbody>
+</table>
+
+<h2>Networks: layers, TCP and UDP</h2>
+
+<p>The OSI model has seven layers; the internet runs on the four-layer TCP/IP model. Learn the mapping and one example per layer.</p>
+
+<table>
+<thead><tr><th>TCP/IP layer</th><th>OSI layers</th><th>Unit</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>Application</td><td>7 application, 6 presentation, 5 session</td><td>Message</td><td>HTTP, DNS, TLS (sits between 4 and 7), SMTP</td></tr>
+<tr><td>Transport</td><td>4 transport</td><td>Segment, datagram</td><td>TCP, UDP, QUIC (over UDP)</td></tr>
+<tr><td>Internet</td><td>3 network</td><td>Packet</td><td>IP, ICMP; routers</td></tr>
+<tr><td>Link</td><td>2 data link, 1 physical</td><td>Frame, bits</td><td>Ethernet, Wi-Fi, ARP; switches</td></tr>
+</tbody>
+</table>
+
+<p><b>TCP</b> gives a reliable, ordered byte stream over an unreliable network: it numbers every byte, acknowledges what arrived, retransmits what did not and reorders on arrival. <b>UDP</b> sends independent datagrams with no connection, no ordering and no retransmission, and adds only ports and a checksum to IP. Choose TCP when every byte must arrive in order (web, database connections, file transfer). Choose UDP when late data is useless or the application handles loss itself: DNS queries, voice and video calls, game state, and QUIC, which builds its own reliability on top. TCP is a byte stream, not a message stream, so two writes can arrive as one read; protocols on top add length prefixes or delimiters.</p>
+
+<p>A connection opens with the three-way handshake and closes with four segments, as Figure 6.5 shows. Each side picks a random initial sequence number, and each SYN and FIN consumes one sequence number, which is why the acknowledgment is x + 1.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 315" role="img" aria-label="TCP handshake and teardown between client and server. Client sends SYN with sequence x; server replies SYN-ACK with sequence y and ack x plus 1; client sends ACK y plus 1; both are established. Data flows. Client sends FIN, server ACKs, server later sends FIN, client ACKs and waits in TIME_WAIT for twice the maximum segment lifetime. Side labels show each state.">
+<defs><marker id="c15at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="110" y="34" text-anchor="middle" font-weight="700">Client</text>
+<text x="450" y="34" text-anchor="middle" font-weight="700">Server</text>
+<line class="ln" x1="110" y1="42" x2="110" y2="300"/>
+<line class="ln" x1="450" y1="42" x2="450" y2="300"/>
+<line class="ln" x1="110" y1="60" x2="448" y2="80" marker-end="url(#c15at)"/><text x="280" y="63" text-anchor="middle">SYN, seq = x</text>
+<line class="ln" x1="450" y1="95" x2="112" y2="115" marker-end="url(#c15at)"/><text x="280" y="98" text-anchor="middle">SYN-ACK, seq = y, ack = x + 1</text>
+<line class="ln" x1="110" y1="130" x2="448" y2="150" marker-end="url(#c15at)"/><text x="280" y="133" text-anchor="middle">ACK, ack = y + 1</text>
+<text x="280" y="178" text-anchor="middle">data both ways, each segment acknowledged</text>
+<line class="ln" x1="110" y1="195" x2="448" y2="215" marker-end="url(#c15at)"/><text x="280" y="198" text-anchor="middle">FIN</text>
+<line class="ln" x1="450" y1="222" x2="112" y2="242" marker-end="url(#c15at)"/><text x="280" y="225" text-anchor="middle">ACK</text>
+<line class="ln" x1="450" y1="250" x2="112" y2="270" marker-end="url(#c15at)"/><text x="280" y="253" text-anchor="middle">FIN (server done sending)</text>
+<line class="ln" x1="110" y1="276" x2="448" y2="296" marker-end="url(#c15at)"/><text x="280" y="281" text-anchor="middle">ACK</text>
+<text x="100" y="64" text-anchor="end">SYN_SENT</text>
+<text x="100" y="134" text-anchor="end">ESTABLISHED</text>
+<text x="100" y="199" text-anchor="end">FIN_WAIT_1</text>
+<text x="100" y="246" text-anchor="end">FIN_WAIT_2</text>
+<rect class="fa" x="8" y="284" width="94" height="24"/><text x="55" y="300" text-anchor="middle" style="fill:#fff">TIME_WAIT</text>
+<text x="460" y="52" text-anchor="start">LISTEN</text>
+<text x="460" y="99" text-anchor="start">SYN_RCVD</text>
+<text x="460" y="154" text-anchor="start">ESTABLISHED</text>
+<text x="460" y="219" text-anchor="start">CLOSE_WAIT</text>
+<text x="460" y="257" text-anchor="start">LAST_ACK</text>
+</svg><figcaption>Figure 6.5. The TCP handshake and teardown. The side that closes first waits in TIME_WAIT for twice the maximum segment lifetime, so stray old segments die and its last ACK can be resent if lost.</figcaption></figure>
+
+<p>Why three steps and not two: each side must learn that the other received its initial sequence number. Why four to close: each direction closes on its own, since the server may still have data to send after the client's FIN. Two follow-ups. A server that closes many short connections itself piles up sockets in <b>TIME_WAIT</b>; connection reuse (keep-alive, pools) is the fix, not shortening the timer. A <b>SYN flood</b> sends many SYNs with no final ACK to fill the server's queue of half-open connections; <b>SYN cookies</b> encode the connection state in the server's sequence number so it stores nothing until the ACK arrives.</p>
+
+<h3>Flow control and congestion control</h3>
+
+<p><b>Flow control</b> protects the receiver: each ACK carries a receive window saying how many more bytes it can buffer, and the sender stays within it. <b>Congestion control</b> protects the network: the sender keeps a congestion window it never exceeds. In <b>slow start</b> the window starts small (ten segments by RFC 6928) and doubles every round trip until loss or a threshold. Then <b>congestion avoidance</b> grows it by about one segment per round trip and halves it on loss: additive increase, multiplicative decrease. Three duplicate ACKs trigger <b>fast retransmit</b> of the missing segment without waiting for a timeout. Linux defaults to CUBIC (RFC 9438), which grows the window as a cubic function of time since the last loss; BBR instead models the path's bandwidth and round-trip time rather than reacting to loss.</p>
+
+<h3>How it is examined</h3>
+
+<p>"TCP or UDP for a video call, and why?" "Walk through the three-way handshake. Why not two?" "Why do servers pile up TIME_WAIT sockets?" "Flow control or congestion control: what is the difference?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Layer mapping, TCP against UDP with fitting examples, the handshake with sequence numbers, the two controls told apart</td><td>Head-of-line blocking as the reason for QUIC; TIME_WAIT and port exhaustion on a busy proxy and the pooling fix; slow start as the reason new connections are slow and warm pools fast; SYN cookies under attack</td></tr>
+</tbody>
+</table>
+
+<h2>DNS, HTTP and TLS</h2>
+
+<p><b>DNS</b> turns a name into an address. The OS stub resolver checks its cache, then asks a <b>recursive resolver</b> (the ISP's or a public one). On a cold cache the recursive resolver asks a root server, which refers it to the servers for the top-level domain (<code>.in</code>), which refer it to the domain's <b>authoritative</b> servers, which answer. Every answer carries a TTL and is cached for that long at each step. Records to know: A (IPv4), AAAA (IPv6), CNAME (an alias), MX (mail), NS (delegation), TXT (verification). Queries go over UDP port 53, falling back to TCP for large answers. The trap in design follow-ups: a DNS-based failover cannot be faster than the TTL that resolvers and clients have cached.</p>
+
+<p>HTTP has moved through three versions:</p>
+
+<table>
+<thead><tr><th></th><th>HTTP/1.1</th><th>HTTP/2</th><th>HTTP/3</th></tr></thead>
+<tbody>
+<tr><td>Transport</td><td>TCP</td><td>TCP</td><td>QUIC over UDP</td></tr>
+<tr><td>Format</td><td>Text</td><td>Binary frames</td><td>Binary frames</td></tr>
+<tr><td>Concurrency</td><td>One request at a time per connection; browsers open several connections</td><td>Many streams multiplexed on one connection</td><td>Many independent streams</td></tr>
+<tr><td>Head-of-line blocking</td><td>At HTTP level</td><td>Gone at HTTP level; one lost TCP packet still stalls every stream</td><td>A lost packet stalls only its own stream</td></tr>
+<tr><td>Headers</td><td>Repeated in full</td><td>Compressed (HPACK)</td><td>Compressed (QPACK)</td></tr>
+<tr><td>Setup</td><td>TCP, then TLS</td><td>TCP, then TLS</td><td>Transport and TLS 1.3 in one handshake; survives a network change by connection id</td></tr>
+</tbody>
+</table>
+
+<p>Two HTTP facts come up in API questions. <b>Safe</b> methods (GET, HEAD) change nothing; <b>idempotent</b> methods (GET, PUT, DELETE) have the same effect whether sent once or many times, so a client may retry them; POST is neither, which is why payment APIs take an idempotency key. Status classes: 2xx success, 3xx redirect, 4xx the client's fault (400 bad input, 401 not authenticated, 403 authenticated but not allowed, 404, 409 conflict, 429 rate limited), 5xx the server's fault.</p>
+
+<h3>TLS 1.3</h3>
+
+<p>TLS gives a connection confidentiality, integrity and server authentication. In TLS 1.3 (RFC 8446) the client guesses the key-exchange group and sends its ephemeral key share in its first message, so the handshake finishes in one round trip, as Figure 6.6 shows. Both sides combine their ephemeral Diffie-Hellman shares into a shared secret; the server proves it owns the certificate's private key by signing the handshake transcript; and everything after the ServerHello is already encrypted.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 200" role="img" aria-label="TLS 1.3 full handshake. Client sends ClientHello with its key share. Server replies ServerHello with its key share, then encrypted extensions, certificate, certificate verify and finished. Client sends finished and its first application data. One round trip before data.">
+<defs><marker id="c15al" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="80" y="20" text-anchor="middle" font-weight="700">Client</text>
+<text x="480" y="20" text-anchor="middle" font-weight="700">Server</text>
+<line class="ln" x1="80" y1="28" x2="80" y2="190"/>
+<line class="ln" x1="480" y1="28" x2="480" y2="190"/>
+<line class="ln" x1="80" y1="45" x2="478" y2="65" marker-end="url(#c15al)"/><text x="280" y="48" text-anchor="middle">ClientHello + key share (+ versions, ciphers)</text>
+<line class="ln" x1="480" y1="80" x2="82" y2="100" marker-end="url(#c15al)"/><text x="280" y="83" text-anchor="middle">ServerHello + key share</text>
+<rect class="fl" x="130" y="104" width="300" height="22"/><text x="280" y="119" text-anchor="middle">encrypted: Certificate, CertificateVerify, Finished</text>
+<line class="ac" x1="80" y1="145" x2="478" y2="165" marker-end="url(#c15al)"/><text x="280" y="148" text-anchor="middle">Finished + first application data</text>
+<text x="70" y="104" text-anchor="end">keys ready</text>
+<rect class="fa" x="490" y="150" width="62" height="22"/><text x="521" y="165" text-anchor="middle" style="fill:#fff">1 RTT</text>
+</svg><figcaption>Figure 6.6. The TLS 1.3 full handshake: one round trip before the client sends data, against two in TLS 1.2. Resumption with 0-RTT sends data in the first flight, at the cost of possible replay.</figcaption></figure>
+
+<p>Three follow-ups. <b>Forward secrecy</b>: because key shares are ephemeral and TLS 1.3 removed static RSA key exchange, stealing the server's private key later does not decrypt recorded traffic. <b>0-RTT</b>: a returning client can send data with its first message using a pre-shared key, but an attacker can replay that data, so servers accept only idempotent requests in it. <b>Certificate checks</b>: the client verifies the chain up to a root it trusts, the validity dates and that the name matches the host; skipping the name check in code is a classic security bug.</p>
+
+<h3>How it is examined</h3>
+
+<p>"How does DNS resolution work on a cold cache?" "What changed from HTTP/1.1 to 2 to 3?" "Walk me through a TLS handshake. What is forward secrecy?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>The resolver chain with caching and TTL; the three versions' main change each; the 1-RTT handshake in order; idempotent methods named</td><td>TTL as a bound on failover; when HTTP/2's single connection hurts on lossy mobile links; TLS termination at the load balancer and what travels in clear behind it; 0-RTT replay and idempotency keys on POST</td></tr>
+</tbody>
+</table>
+
+<h2>The URL question, web auth, real-time and API styles</h2>
+
+<p>"What happens when you type a URL and press Enter?" is open-ended on purpose. Give the whole path in order, then go deep on one step. The path: the browser parses the URL and checks its cache (and the HSTS list, which forces HTTPS); DNS resolves the host; TCP connects (or QUIC, for HTTP/3); TLS handshakes; the browser sends the HTTP request with cookies; the request passes a CDN or load balancer to an application server, which may read a cache or database; the response returns; the browser parses HTML, fetches CSS, scripts and images (reusing the connection), builds the DOM, lays out and paints.</p>
+
+<h3>Cookies, sessions, JWT, OAuth and OIDC</h3>
+
+<p>HTTP is stateless, so login state rides in a <b>cookie</b> the browser sends back on every request to that site. With <b>server sessions</b> the cookie holds a random session id and the server keeps the state; logout is deleting a row. With a <b>JWT</b> (RFC 7519) the token itself holds signed claims (user, expiry), so any server can check it without a lookup; the price is that it cannot be revoked before expiry without a deny list. The traps: Mark session cookies <code>HttpOnly</code> (scripts cannot read them, which blunts XSS), <code>Secure</code> (HTTPS only) and <code>SameSite</code> (limits cross-site sending, which blunts CSRF). A JWT is signed, not encrypted: anyone can read its claims. And pin the accepted algorithm, or a token whose header says <code>alg: none</code> passes unsigned.</p>
+
+<p><b>OAuth 2.0</b> (RFC 6749) is delegated authorisation: a user lets an app act on a resource without giving it a password. In the <b>authorization code flow with PKCE</b> (RFC 7636), now recommended for every client by the OAuth security best practice (RFC 9700), the app sends the user to the authorisation server with a hash of a random secret; the user logs in and consents; the app receives a short-lived code at its redirect URL and exchanges code plus the original secret for an access token. PKCE stops a stolen code from being used by anyone without the secret. <b>OpenID Connect</b> adds authentication on top: an ID token, a JWT that says who the user is. "OAuth is for login" is the trap; OAuth says what an app may do, OIDC says who the user is.</p>
+
+<p><b>CORS</b> is a browser rule, not a server security feature. A page may call another origin (scheme, host and port) only if the response says so with <code>Access-Control-Allow-Origin</code>; for non-simple requests (custom headers, PUT, JSON bodies) the browser first sends an <code>OPTIONS</code> preflight. A CORS error means the server did not opt in; curl and server-to-server calls ignore CORS entirely.</p>
+
+<h3>Real-time and API styles</h3>
+
+<p>Four ways to push updates to a client:</p>
+
+<table>
+<thead><tr><th>Push method</th><th>How</th><th>Fits</th></tr></thead>
+<tbody>
+<tr><td>Short polling</td><td>Ask every few seconds</td><td>Rare updates, simplest to build</td></tr>
+<tr><td>Long polling</td><td>Server holds the request open until there is news or a timeout</td><td>Works everywhere; one request per message</td></tr>
+<tr><td>Server-sent events</td><td>One long HTTP response streaming text events, server to client only, with automatic reconnect</td><td>Feeds, progress, notifications</td></tr>
+<tr><td>WebSocket (RFC 6455)</td><td>An HTTP upgrade to a full-duplex message channel</td><td>Chat, collaborative editing, games</td></tr>
+</tbody>
+</table>
+
+<p>Three API styles:</p>
+
+<table>
+<thead><tr><th>API style</th><th>Strength</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>REST over JSON</td><td>Resources and HTTP verbs; cacheable GETs; every tool understands it</td><td>Over- or under-fetching; versioning by convention</td></tr>
+<tr><td>gRPC</td><td>Protocol Buffers over HTTP/2: typed contracts, small payloads, streaming both ways</td><td>Not browser-native; binary is harder to debug</td></tr>
+<tr><td>GraphQL</td><td>The client asks for exactly the fields it needs in one round trip</td><td>Caching is harder; a costly query must be limited on the server</td></tr>
+</tbody>
+</table>
+
+<h3>How it is examined</h3>
+
+<p>"What happens when you type a URL?" "Session cookie or JWT? How do you log a user out with JWTs?" "Explain the OAuth authorization code flow. What does PKCE add?" "Why does my frontend get a CORS error when curl works?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>The URL path in order with no gaps; cookie flags; OAuth against OIDC told apart; CORS as a browser rule; push methods matched to cases</td><td>Goes deep on one step with numbers (handshake round trips, cache hit paths); short-lived access tokens with refresh tokens and rotation; PKCE and redirect-URL checks; WebSocket costs at scale (sticky connections, fan-out, reconnect storms)</td></tr>
+</tbody>
+</table>
+
+<h2>Object-oriented design in Java</h2>
+
+<p>The four pillars are asked as definitions, then "show me". <b>Encapsulation</b>: an object keeps its state private and changes it only through methods that protect its rules. <b>Abstraction</b>: callers depend on what an object does, not how. <b>Inheritance</b>: a class reuses and extends another's state and behaviour. <b>Polymorphism</b>: one call, many behaviours, chosen by the object's runtime type. One small payment model shows all four: a sealed <code>PaymentMethod</code> interface (abstraction) with a <code>Upi</code> record and a <code>Card</code> that extends an abstract <code>Instrument</code> holding the masked number (inheritance). The card's spend can change only through <code>pay</code>, which enforces the limit (encapsulation), and a list of methods is paid through one call (polymorphism). Because the interface is sealed, a <code>switch</code> over it needs no default branch and the compiler flags a missing case. The file ran and printed <code>UPI asha@bank 300</code> and <code>Card XXXX4444 300</code>, and a second payment over the limit threw.</p>
+
+<pre>final class Card extends Instrument implements PaymentMethod {
+  private long spentPaise;                  // no setter: only pay()
+  private final long limitPaise;
+  Card(String number, long limitPaise) {
+    super(number);
+    this.limitPaise = limitPaise;
+  }
+  @Override public String pay(long paise) {
+    if (spentPaise + paise &gt; limitPaise)
+      throw new IllegalStateException("over limit");
+    spentPaise += paise;                    // the invariant holds here
+    return "Card " + masked() + " " + paise;
+  }
+}</pre>
+
+<h3>Composition over inheritance</h3>
+
+<p>Inheritance couples a subclass to its parent's implementation, not just its contract. The classic proof (Bloch, <i>Effective Java</i>, item 18): a <code>HashSet</code> subclass that counts additions by overriding both <code>add</code> and <code>addAll</code>.</p>
+
+<pre>  static class CountingHashSet&lt;E&gt; extends HashSet&lt;E&gt; {
+    int added;
+    @Override public boolean add(E e) { added++; return super.add(e); }
+    @Override public boolean addAll(Collection&lt;? extends E&gt; c) {
+      added += c.size();
+      return super.addAll(c);              // which calls add() again
+    }
+  }</pre>
+
+<p>Adding three items printed a count of 6, because <code>HashSet.addAll</code> calls <code>add</code> for each item, so each is counted twice. A wrapper that holds a <code>Set</code> and forwards to it counted 3. The subclass broke because of a detail the parent never promised. Use inheritance for a true "is-a" relation designed for extension; otherwise hold the other object and delegate.</p>
+
+<p>Interface or abstract class:</p>
+
+<table>
+<thead><tr><th></th><th>Interface</th><th>Abstract class</th></tr></thead>
+<tbody>
+<tr><td>State</td><td>Constants only</td><td>Instance fields and constructors</td></tr>
+<tr><td>Methods</td><td>Abstract, plus <code>default</code>, <code>static</code> and <code>private</code> methods</td><td>Any mix of abstract and concrete</td></tr>
+<tr><td>How many</td><td>A class implements many</td><td>A class extends one</td></tr>
+<tr><td>Use for</td><td>A capability several unrelated types share</td><td>A family that shares state and code</td></tr>
+</tbody>
+</table>
+
+<h3>Overloading, overriding and what the compiler decides</h3>
+
+<p><b>Overriding</b> is a subclass replacing an instance method with the same signature; the JVM picks the version from the object's runtime type. <b>Overloading</b> is several methods with one name and different parameters; the compiler picks from the static types of the arguments. Static methods are not overridden but <b>hidden</b>: the call is fixed by the type you name. One run shows all three, plus the overload trap in the collections API:</p>
+
+<pre>  public static void main(String[] args) {
+    Animal a = new Dog();
+    String s1 = a.sound();         // runtime type decides: "woof"
+    String s2 = describe(a);       // static type decides: "an animal"
+    String s3 = Animal.kind();     // no dispatch on statics
+    ...
+    List&lt;Integer&gt; xs = new ArrayList&lt;&gt;(List.of(10, 20, 1, 30));
+    xs.remove(1);                  // remove(int index): drops 20
+    xs.remove(Integer.valueOf(1)); // remove(Object): drops the 1</pre>
+
+<p>It printed <code>woof / an animal / animal</code> and <code>[10, 30]</code>. <code>remove(1)</code> on a <code>List&lt;Integer&gt;</code> removes the element at index 1, because <code>remove(int)</code> matches without boxing; removing the value 1 needs <code>remove(Integer.valueOf(1))</code>. SOLID and the design patterns are taught in chapter 9 and chapter 10; this chapter does not repeat them.</p>
+
+<h3>How it is examined</h3>
+
+<p>"Explain the four pillars with an example from your code." "Why prefer composition to inheritance?" "Interface or abstract class: when do you use which?" "What does this snippet print?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Definitions with one concrete class each; overload against override with the compile-time rule; the counting-set example</td><td>Sealed types and records to model closed domains; where inheritance hurt in a real codebase and how it was unwound; designing for extension or forbidding it (<code>final</code>), as <i>Effective Java</i> item 19 advises</td></tr>
+</tbody>
+</table>
+
+<h2>Java internals: equality, strings, collections, exceptions, the JVM</h2>
+
+<p>The <b>equals and hashCode contract</b>: if two objects are equal by <code>equals</code>, they must return the same <code>hashCode</code>; <code>equals</code> must be reflexive, symmetric, transitive, consistent, and false for null. Hash collections rely on it: they find the bucket by hash first and only then call <code>equals</code>. A class that overrides <code>equals</code> alone breaks lookup:</p>
+
+<pre>  static final class BadKey {
+    final String pan;
+    BadKey(String pan) { this.pan = pan; }
+    @Override public boolean equals(Object o) {
+      return o instanceof BadKey k &amp;&amp; k.pan.equals(pan);
+    }
+  }</pre>
+
+<p>A set holding <code>new BadKey("ABCDE1234F")</code> answered <code>false</code> for an equal key: different identity hash codes, different buckets. The same class with <code>hashCode</code> from the same field, and a one-line <code>record</code>, both answered <code>true</code>. The second trap is a <b>mutable key</b>: put an object in a <code>HashMap</code>, change the field its hash uses, and the entry is stranded in the old bucket. The run found it under neither the new nor the old name, while the map's size stayed 1. Keys should be immutable.</p>
+
+<p>An <b>immutable</b> class is final, with private final fields, no setters, defensive copies of mutable inputs (<code>List.copyOf</code>) and "change" methods that return a new object. It is thread-safe without locks, safe as a key, and free to cache. <code>String</code> is the standard example, and its <b>string pool</b> gives the classic output question. The file ran and printed <code>[true, false, true, true, false, true]</code>:</p>
+
+<pre>    String a = "loop";                 // literal: from the string pool
+    String b = "loop";                 // same pooled object
+    String c = new String("loop");     // a new object on the heap
+    String d = c.intern();             // the pooled copy again
+    final String part = "lo";
+    String e = part + "op";            // constant expression: pooled
+    String half = "lo";
+    String f = half + "op";            // runtime concat: a new object
+    boolean[] same = { a == b, a == c, a == d, a == e, a == f,
+                       a.equals(f) };</pre>
+
+<p>Literals and compile-time constant expressions share one pooled object; <code>new String</code> and concatenation at run time make new objects; <code>intern</code> returns the pooled one. Compare strings with <code>equals</code>, always.</p>
+
+<h3>HashMap, ConcurrentHashMap, ArrayList</h3>
+
+<p>A <code>HashMap</code> is an array of buckets. To place a key it takes <code>hashCode()</code>, mixes the high bits into the low bits, and masks with the table size minus one, which works because the size is always a power of two. Collisions chain in a list; a long chain turns into a red-black tree, as Figure 6.7 shows.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 220" role="img" aria-label="HashMap put. The key's hashCode is mixed with its own top 16 bits, then masked with table size minus one to pick one of 16 buckets. Bucket 2 holds a chain of three nodes as a linked list. Bucket 9 holds a red-black tree, highlighted, because a bin with more than eight entries in a table of at least 64 is treeified. The table resizes when size exceeds 0.75 times capacity.">
+<defs><marker id="c15ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<rect class="fl" x="40" y="10" width="130" height="26"/><text x="105" y="27" text-anchor="middle">key.hashCode() = h</text>
+<rect class="fl" x="200" y="10" width="120" height="26"/><text x="260" y="27" text-anchor="middle">h ^ (h &gt;&gt;&gt; 16)</text>
+<rect class="fl" x="350" y="10" width="170" height="26"/><text x="435" y="27" text-anchor="middle">hash &amp; (n - 1) = bucket</text>
+<line class="ln" x1="170" y1="23" x2="198" y2="23" marker-end="url(#c15ah)"/>
+<line class="ln" x1="320" y1="23" x2="348" y2="23" marker-end="url(#c15ah)"/>
+<rect class="fl" x="40" y="60" width="480" height="24"/>
+<text x="55" y="76" text-anchor="middle">0</text><text x="85" y="76" text-anchor="middle">1</text><text x="115" y="76" text-anchor="middle">2</text><text x="145" y="76" text-anchor="middle">3</text>
+<text x="175" y="76" text-anchor="middle">4</text><text x="205" y="76" text-anchor="middle">5</text><text x="235" y="76" text-anchor="middle">6</text><text x="265" y="76" text-anchor="middle">7</text>
+<text x="295" y="76" text-anchor="middle">8</text><text x="325" y="76" text-anchor="middle">9</text><text x="355" y="76" text-anchor="middle">10</text><text x="385" y="76" text-anchor="middle">11</text>
+<text x="415" y="76" text-anchor="middle">12</text><text x="445" y="76" text-anchor="middle">13</text><text x="475" y="76" text-anchor="middle">14</text><text x="505" y="76" text-anchor="middle">15</text>
+<rect class="fl" x="95" y="100" width="40" height="18"/><rect class="fl" x="95" y="130" width="40" height="18"/><rect class="fl" x="95" y="160" width="40" height="18"/>
+<line class="ln" x1="115" y1="84" x2="115" y2="100"/><line class="ln" x1="115" y1="118" x2="115" y2="130"/><line class="ln" x1="115" y1="148" x2="115" y2="160"/>
+<text x="145" y="143" text-anchor="start">bin of 3: a linked list</text>
+<rect class="fa" x="305" y="100" width="40" height="18"/><rect class="fa" x="265" y="140" width="40" height="18"/><rect class="fa" x="345" y="140" width="40" height="18"/>
+<line class="ac" x1="325" y1="84" x2="325" y2="100"/><line class="ac" x1="315" y1="118" x2="290" y2="140"/><line class="ac" x1="335" y1="118" x2="360" y2="140"/>
+<text x="395" y="124" text-anchor="start">over 8 in one bin</text>
+<text x="395" y="139" text-anchor="start">and table of 64 or more:</text>
+<text x="395" y="154" text-anchor="start">red-black tree</text>
+<text x="280" y="206" text-anchor="middle">Resize when size exceeds 0.75 × capacity: 16 buckets hold 12 entries, then 32</text>
+</svg><figcaption>Figure 6.7. Inside HashMap. A list bin becomes a tree past 8 entries only if the table has at least 64 buckets (otherwise the table doubles instead), and a tree shrinks back to a list at 6.</figcaption></figure>
+
+<p>The numbers, from the OpenJDK 25 source:</p>
+
+<table>
+<thead><tr><th>Fact (OpenJDK 25 source)</th><th class="num">Value</th></tr></thead>
+<tbody>
+<tr><td>HashMap default capacity, load factor</td><td class="num">16, 0.75</td></tr>
+<tr><td>Treeify threshold, untreeify threshold</td><td class="num">8, 6</td></tr>
+<tr><td>Minimum table size to treeify</td><td class="num">64</td></tr>
+<tr><td>ArrayList default capacity; growth</td><td class="num">10; + old / 2</td></tr>
+</tbody>
+</table>
+
+<p>Lookups are O(1) on average and O(log n), not O(n), in a treeified bin. <code>HashMap</code> allows one null key and is not thread-safe: concurrent puts lose entries. <code>ConcurrentHashMap</code> writes an empty bin with a single CAS and otherwise locks only that bin's first node, so writers to different bins never wait for each other; reads take no lock. It rejects null keys and values, because <code>get</code> returning null must mean "absent". Use <code>merge</code> or <code>compute</code> for atomic read-modify-write per key; <code>get</code> then <code>put</code> is a race. <code>ArrayList</code> appends in amortised O(1) and inserts in the middle in O(n); <code>LinkedList</code> rarely wins in practice because its nodes scatter across memory.</p>
+
+<h3>Exceptions</h3>
+
+<p>Checked exceptions (subclasses of <code>Exception</code> outside <code>RuntimeException</code>) must be declared or caught: recoverable conditions such as I/O failure. Unchecked exceptions (<code>RuntimeException</code>) signal programming errors. <code>Error</code> (<code>OutOfMemoryError</code>, <code>StackOverflowError</code>) is for the JVM; do not catch it to carry on. Try-with-resources closes resources in reverse order, and if <code>close</code> also throws, that exception is attached to the original as <i>suppressed</i> instead of replacing it. The run below printed <code>query failed; suppressed: close failed</code>, and the second method returned 2: a <code>return</code> in <code>finally</code> overrides the <code>try</code>'s return and swallows any exception.</p>
+
+<pre>  static String work() throws Exception {
+    try (Conn c = new Conn()) {
+      throw new Exception("query failed");  // the real problem
+    }
+  }
+
+  @SuppressWarnings("finally")
+  static int finallyWins() {
+    try { return 1; }
+    finally { return 2; }                   // swallows the 1
+  }</pre>
+
+<h3>JVM memory and garbage collection</h3>
+
+<p>The memory areas and how each fails:</p>
+
+<table>
+<thead><tr><th>Area</th><th>Holds</th><th>Fails as</th></tr></thead>
+<tbody>
+<tr><td>Heap: young (eden, survivors) and old</td><td>Objects</td><td><code>OutOfMemoryError: Java heap space</code></td></tr>
+<tr><td>Thread stack, one per thread</td><td>Frames: locals, partial results</td><td><code>StackOverflowError</code> (deep recursion)</td></tr>
+<tr><td>Metaspace (native memory; replaced PermGen in JDK 8)</td><td>Class metadata</td><td><code>OutOfMemoryError: Metaspace</code> (class loader leaks)</td></tr>
+<tr><td>Code cache, direct buffers</td><td>Compiled code; off-heap I/O buffers</td><td>Native memory exhaustion, often a container kill</td></tr>
+</tbody>
+</table>
+
+<p>Most objects die young. New objects go to eden; a minor collection copies the few survivors out and frees eden in one sweep; long-lived objects are promoted to the old generation. G1 has been the default collector since JDK 9: it splits the heap into regions and collects the most garbage-filled first to meet a pause-time goal. ZGC does almost all its work concurrently for very short pauses; it became generational in JDK 21 and that mode became its default in JDK 23. A Java "memory leak" is objects still reachable but never used again: an ever-growing static map used as a cache, listeners never removed, <code>ThreadLocal</code> values left on pooled threads.</p>
+
+<h3>How it is examined</h3>
+
+<p>"What happens if you override equals but not hashCode?" "How does HashMap work internally? What changed in Java 8?" "How many objects does this code create, and what does <code>==</code> print?" "Explain the JVM memory areas. What causes each OutOfMemoryError?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>The contract and the lookup failure; buckets, load factor, treeify; string pool output; checked against unchecked; heap against stack</td><td>Per-bin locking in ConcurrentHashMap and atomic <code>merge</code>; a heap dump read to find a leak; collector choice by pause target; heap sizing inside a container limit; GC logs as the first evidence when latency spikes</td></tr>
+</tbody>
+</table>
+
+<h2>Spring Boot fundamentals</h2>
+
+<p class="for">For: SDE-1, SDE-2, SDE-3.</p>
+
+<p>The Spring questions worth preparing are few. <b>Dependency injection</b>: the container builds objects (beans) and passes in what each needs, so tests can pass fakes. Prefer <b>constructor injection</b>: fields can be <code>final</code>, missing dependencies fail at startup, and a constructor with eight parameters shows a class doing too much. Field injection with <code>@Autowired</code> hides all three. <b>Scopes</b>: a bean is a <b>singleton</b> per container by default, so it is shared by every request thread and must hold no per-request state in fields; <b>prototype</b> gives a new instance per lookup; <b>request</b> and <b>session</b> scopes exist in web applications.</p>
+
+<p>The trap to know cold is <code>@Transactional</code>. Spring wraps the bean in a proxy that begins and commits the transaction around each call. The Spring reference states the consequence: "In proxy mode (which is the default), only external method calls coming in through the proxy are intercepted. This means that self-invocation (in effect, a method within the target object calling another method of the target object) does not lead to an actual transaction at runtime even if the invoked method is marked with <code>@Transactional</code>." A plain JDK proxy shows the mechanism with no framework:</p>
+
+<pre>  static class OrderService implements Orders {
+    public void placeAll(List&lt;String&gt; ids) {
+      for (String id : ids) place(id);      // this.place(): no proxy
+    }
+    public void place(String id) { }
+  }</pre>
+
+<p>Calling <code>placeAll</code> and then <code>place</code> through the proxy printed <code>intercepted: [placeAll, place]</code>: the two <code>place</code> calls made inside <code>placeAll</code> went through <code>this</code> and never reached the proxy. The fixes: move the method to another bean, or put the transaction on the outer method. Two more defaults from the same reference. "Any <code>RuntimeException</code> or <code>Error</code> triggers rollback, and any checked <code>Exception</code> does not", so a checked exception commits unless you set <code>rollbackFor</code>. And the default propagation is <code>REQUIRED</code>: join the caller's transaction if one exists, otherwise start one; <code>REQUIRES_NEW</code> suspends the outer one, for an audit row that must survive a rollback.</p>
+
+<p>The <b>N+1 query problem</b>: loading 100 orders and then touching each order's lazy <code>customer</code> runs 1 query plus 100 more. Turn on SQL logging to see it, then fix it with a fetch join (<code>join fetch</code> in JPQL), an entity graph, or batch fetching. Switching the relation to eager loading moves the problem rather than fixing it.</p>
+
+<h3>ORM, migrations, background jobs and file uploads</h3>
+
+<table>
+<thead><tr><th>Topic</th><th>What an engineer must say</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>ORM (JPA, Hibernate)</td><td>Maps rows to objects. Inside a transaction, entities are tracked: a changed field is written at commit with no <code>save</code> call (dirty checking)</td><td>Touching a lazy field after the transaction ended throws <code>LazyInitializationException</code>; returning entities from an API invites it. Map to DTOs</td></tr>
+<tr><td>Migrations (Flyway, Liquibase)</td><td>Numbered schema scripts applied once at deploy and recorded in a history table; the same scripts run in every environment</td><td>Editing an applied script fails its checksum: add a new one. Rename a column in steps (add, copy, switch reads, drop) so old and new code both run</td></tr>
+<tr><td>Background jobs</td><td><code>@Async</code> or a queue worker for work off the request path; <code>@Scheduled</code> for timers</td><td>Three replicas run a <code>@Scheduled</code> job three times: take a lock or run it on one node. Retries mean at-least-once, so make the job idempotent. <code>@Async</code> is a proxy too: self-calls skip it</td></tr>
+<tr><td>File uploads to object storage</td><td>The server checks the user may upload, then returns a presigned URL: a time-limited link signed with the server's credentials. The client sends the bytes straight to the store (for example S3) and they never pass your servers</td><td>The URL is a bearer token: short expiry, a key your server chooses (never the user's file name), a size and type limit, a check after upload. A second upload to the same key replaces the object</td></tr>
+</tbody></table>
+
+<h3>How it is examined</h3>
+
+<p>"Why constructor injection?" "Is a Spring bean thread-safe?" "My <code>@Transactional</code> method did not roll back; why?" "Your endpoint got slow as data grew and the logs show hundreds of identical selects. What is happening?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Constructor injection and why; singleton scope with no request state; the proxy and self-invocation; checked exceptions do not roll back; N+1 with one fix</td><td>Transaction boundaries kept short with no remote calls inside; <code>REQUIRES_NEW</code> and its extra connection from the pool; isolation level set per transaction; open-session-in-view turned off to surface lazy loading early</td></tr>
+</tbody>
+</table>
+
+<h2>Web security an engineer is asked about</h2>
+
+<p class="for">For: SDE-1, SDE-2, SDE-3.</p>
+
+<p>Security questions arrive as a short viva or inside another round: "this endpoint takes a URL from the user; what could go wrong?" Chapter 11 lists the threat and control at each hop of a design; this section teaches the mechanism under each row. Sessions against tokens, OAuth and CORS are in "The URL question, web auth, real-time and API styles" above. The shared vocabulary is the OWASP Top 10, 2025 edition: broken access control is A01 (it covers CSRF and, since 2025, SSRF), software supply chain failures A03, cryptographic failures A04, injection A05 (XSS included).</p>
+
+<h3>SQL injection</h3>
+
+<p>The app pastes user input into the query text, so input containing SQL changes the query. A lookup built as <code>"... WHERE name = '" + name + "'"</code> receives <code>' OR '1'='1</code>: the first quote closes the string and the rest adds a condition that is always true. The sqlite3 run below, on an INVENTED three-row table, sends the text the app built, then the same input bound as a parameter (the shell's <code>.parameter set</code> binds a value as JDBC's <code>setString</code> does):</p>
+
+<pre>-- the query the app built from the input  ' OR '1'='1
+SELECT id, email FROM users WHERE name = '' OR '1'='1';
+-- 1|asha@example.com
+-- 2|ravi@example.com
+-- 3|meera@example.com
+
+-- the same input, bound as a value
+.parameter set :name "' OR '1'='1"
+SELECT id, email FROM users WHERE name = :name;
+-- (prints nothing)
+SELECT count(*) FROM users WHERE name = :name;
+-- 0</pre>
+
+<p>In Java: <code>conn.prepareStatement("... WHERE name = ?")</code>, then <code>ps.setString(1, name)</code>. The driver sends the SQL and the value separately, so the database has parsed the query before it sees the value, and no value can change its structure. JPA parameters do the same; JPQL built with <code>+</code> does not. The traps: escaping quotes by hand fails on numeric fields (<code>WHERE id = 5 OR 1=1</code>) and on a value stored safely and concatenated later (second-order injection); placeholders bind values, never identifiers, so a user-chosen sort column goes through an allow-list such as <code>Map.of("newest", "created_at")</code>; and a database user with only the grants it needs cannot be made to drop tables.</p>
+
+<h3>Cross-site scripting (XSS)</h3>
+
+<p>XSS runs the attacker's script inside your page, in your origin, so it can read the page, call your APIs as the user and send away any token a script can reach. The kinds differ in where the payload lives:</p>
+
+<table>
+<thead><tr><th>Kind</th><th>Where the payload lives</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Stored</td><td>Saved on the server, served to every viewer</td><td>A review containing a <code>&lt;script&gt;</code> tag</td></tr>
+<tr><td>Reflected</td><td>In the request, echoed into the response</td><td>A search page printing the query from a crafted link</td></tr>
+<tr><td>DOM-based</td><td>Never reaches the server; page script writes it in</td><td><code>location.hash</code> copied into <code>innerHTML</code></td></tr>
+</tbody>
+</table>
+
+<p>The fix is output encoding for the context where data lands: HTML text (<code>&lt;</code> becomes <code>&amp;lt;</code>), a quoted attribute, a JavaScript string, a URL (and only <code>http</code> or <code>https</code>, so no <code>javascript:</code> links) or CSS. Templates encode by default (Thymeleaf's <code>th:text</code>, JSX); the holes are their escape hatches (<code>th:utext</code>, <code>dangerouslySetInnerHTML</code>) and <code>innerHTML</code> where <code>textContent</code> would do. Rich text goes through a vetted sanitiser (the OWASP Java HTML Sanitizer, DOMPurify), never a home-made regex. The trap is "we sanitise all input": a value safe in one context is dangerous in another, so encode at output.</p>
+
+<p>A <b>Content-Security-Policy</b> header is the second layer: it tells the browser which scripts may run. The strict form in the OWASP cheat sheet allows only scripts carrying a random nonce, new on each response (one header line, wrapped here):</p>
+
+<pre>Content-Security-Policy: script-src 'nonce-R4nd0m' 'strict-dynamic';
+  object-src 'none'; base-uri 'none'</pre>
+
+<p>An injected <code>&lt;script&gt;</code> has no nonce, so it does not run; inline <code>onclick</code> handlers are blocked too. The cheat sheet warns CSP "should not be relied upon as the only defensive mechanism against XSS". An <code>HttpOnly</code> cookie is the third layer: script cannot read it, though it can still act as the user while the page is open.</p>
+
+<h3>Cross-site request forgery (CSRF)</h3>
+
+<p>The browser attaches a site's cookies to every request to that site, whoever started it. Another site's page can auto-submit a hidden form that posts a transfer to your bank; the browser adds the bank's session cookie, and the bank sees a logged-in request. The attacker never reads the reply; the side effect is enough. Figure 6.8 shows the attack and two defences.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 236" role="img" aria-label="CSRF. Three lifelines: another site's page, the user's browser, and the bank. Step 1: an earlier login at the bank set cookie sid in the browser. Step 2: the other site's hidden form submits in the browser. Step 3: the browser posts to the bank's transfer endpoint and attaches cookie sid; the transfer runs. Below, two defences: SameSite Lax makes the browser drop sid from step 3, so the bank sees no login; a CSRF token cannot be read by the other page, so step 3 lacks it and is refused with 403.">
+<defs><marker id="c15cs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="70" y="22" text-anchor="middle" font-weight="700">Another site's page</text>
+<text x="280" y="22" text-anchor="middle" font-weight="700">The user's browser</text>
+<text x="490" y="22" text-anchor="middle" font-weight="700">bank.example</text>
+<line class="ln" x1="70" y1="32" x2="70" y2="150"/>
+<line class="ln" x1="280" y1="32" x2="280" y2="150"/>
+<line class="ln" x1="490" y1="32" x2="490" y2="128"/>
+<line class="ln" x1="490" y1="50" x2="283" y2="50" marker-end="url(#c15cs)"/><text x="385" y="44" text-anchor="middle">1. login sets cookie sid</text>
+<line class="ln" x1="70" y1="86" x2="277" y2="86" marker-end="url(#c15cs)"/><text x="175" y="80" text-anchor="middle">2. hidden form submits</text>
+<line class="ac" x1="280" y1="120" x2="487" y2="120" marker-end="url(#c15cs)"/><text x="385" y="114" text-anchor="middle">3. POST /transfer, cookie sid</text>
+<rect class="fa" x="440" y="130" width="100" height="22"/><text x="490" y="145" text-anchor="middle" style="fill:#fff">transfer runs</text>
+<rect class="fl" x="20" y="172" width="255" height="54"/>
+<text x="30" y="194">SameSite=Lax: the browser drops sid</text>
+<text x="30" y="212">from step 3, so the bank sees no login</text>
+<rect class="fl" x="285" y="172" width="255" height="54"/>
+<text x="295" y="194">CSRF token: the other page cannot</text>
+<text x="295" y="212">read it, so step 3 lacks it: 403</text>
+</svg><figcaption>Figure 6.8. CSRF and its two defences. The forged request carries the user's cookie because the browser adds it; SameSite stops the cookie going, and a token the other site cannot read stops the request passing.</figcaption></figure>
+
+<p>With <code>SameSite=Lax</code> the browser withholds the cookie on a cross-site POST, so the forged request arrives logged out. Lax still sends it on a top-level GET (a clicked link), so a GET must never change state; <code>Strict</code> withholds even that, and a user arriving from an email link looks logged out. Browsers differ on a cookie with no SameSite attribute, so set it. A <b>CSRF token</b> is a random value tied to the session, put in the form or a header; the server refuses a state change without it, and the other site cannot read your page to learn it. Spring Security checks one by default. OWASP calls SameSite "useful as a defense-in-depth control" that "does not replace a proper CSRF defense in most deployments", and adds refusing requests whose <code>Sec-Fetch-Site</code> header says <code>cross-site</code>. Two traps: CORS does not stop CSRF (a form POST needs no preflight; CORS only hides the reply), and XSS defeats every CSRF defence, since your own origin's script can read the token. A bearer token in the <code>Authorization</code> header is immune to CSRF, as browsers never add it themselves; the price is that script can read it.</p>
+
+<h3>Server-side request forgery (SSRF)</h3>
+
+<p>A feature fetches a URL the user supplies (a link preview, a webhook, an import), and the attacker supplies an internal address. The request now starts inside your network, past the firewall: an admin port on localhost, an internal service, or the cloud metadata endpoint at <code>169.254.169.254</code>, which on an instance with a cloud role hands out that role's temporary credentials.</p>
+
+<p>The fix, from the OWASP SSRF cheat sheet: an allow-list of destinations wherever the feature permits one (webhooks only to registered domains). Where it must reach the open internet, resolve the name, refuse loopback, private, link-local and metadata ranges in IPv4 and IPv6 (normalising IPv4-mapped forms first), then connect to the address you checked, not a second lookup, because DNS rebinding answers the check with a public address and the fetch with an internal one. Turn off redirects or check every hop. On AWS, use IMDSv2, whose session token needs a PUT with a special header that a GET-only SSRF cannot send. The trap: a string deny-list ("block localhost") falls to <code>127.0.0.1</code>, <code>[::1]</code>, <code>0x7f000001</code> or a domain pointed at <code>127.0.0.1</code>.</p>
+
+<h3>Storing passwords</h3>
+
+<p>Store a slow, salted hash: never the password, never an encryption of it (the key holder can reverse it), never a fast hash. A <b>salt</b> is a random value per user stored beside the hash, so equal passwords hash differently and precomputed tables are useless. "Why not SHA-256 with a salt?" The OWASP Password Storage Cheat Sheet: fast hashes "allow attackers to perform large numbers of guesses quickly". The file below ran on a laptop: one core did 22 to 23 million SHA-256 hashes a second, while one PBKDF2 derivation at OWASP's 600,000 iterations took 146 and 182 ms in two runs, five or six guesses a second. <code>MessageDigest.isEqual</code> takes the same time wherever the bytes differ, so timing reveals nothing:</p>
+
+<pre>  static final int ITER = 600_000;      // OWASP figure for PBKDF2-SHA256
+
+  static byte[] pbkdf2(char[] pw, byte[] salt) throws Exception {
+    var spec = new PBEKeySpec(pw, salt, ITER, 256);
+    return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        .generateSecret(spec).getEncoded();
+  }
+
+  static boolean verify(char[] pw, byte[] salt, byte[] stored)
+      throws Exception {
+    return MessageDigest.isEqual(pbkdf2(pw, salt), stored); // no early exit
+  }
+// SHA-256: 23,110,000 guesses a second
+// PBKDF2 x 600,000: 146 ms, about 6 guesses a second</pre>
+
+<p>The cheat sheet's minimum settings, in its order of preference:</p>
+
+<table>
+<thead><tr><th>Algorithm</th><th>Minimum setting (OWASP)</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>Argon2id</td><td>m = 19 MiB, t = 2, p = 1 (or 46 MiB, t = 1)</td><td>First choice; memory-hard, so graphics cards gain little</td></tr>
+<tr><td>scrypt</td><td>N = 2<sup>17</sup> (128 MiB), r = 8, p = 1</td><td>When Argon2id is not available</td></tr>
+<tr><td>bcrypt</td><td>Work factor 10 or more</td><td>Legacy; each step doubles the work; reads only 72 bytes</td></tr>
+<tr><td>PBKDF2-HMAC-SHA256</td><td>600,000 iterations</td><td>In the JDK; not memory-hard</td></tr>
+</tbody>
+</table>
+
+<p>Tune the cost so one check takes a fraction of a second on your servers, and store the parameters with the hash (the string <code>$argon2id$v=19$m=19456,t=2,p=1$...</code> does) so you can raise them and rehash at each user's next login. A <b>pepper</b>, a secret kept outside the database, protects the hashes if only the database leaks.</p>
+
+<h3>Session cookie flags</h3>
+
+<p>A full header, and what each part stops:</p>
+
+<pre>Set-Cookie: __Host-sid=k3J9wQ; Path=/; Secure; HttpOnly; SameSite=Lax</pre>
+
+<table>
+<thead><tr><th>Attribute</th><th>Effect</th><th>Stops</th></tr></thead>
+<tbody>
+<tr><td><code>HttpOnly</code></td><td>Scripts cannot read it</td><td>Session theft through XSS (not XSS itself)</td></tr>
+<tr><td><code>Secure</code></td><td>Sent only over HTTPS</td><td>Theft on a plain-HTTP hop</td></tr>
+<tr><td><code>SameSite=Lax</code></td><td>Withheld on cross-site POSTs and sub-requests</td><td>Most CSRF</td></tr>
+<tr><td><code>__Host-</code> prefix</td><td>Accepted only with <code>Secure</code>, <code>Path=/</code>, no <code>Domain</code></td><td>A sibling subdomain overwriting it</td></tr>
+</tbody>
+</table>
+
+<p><b>Session fixation:</b> an attacker plants a known session id in the victim's browser before login; if the server keeps that id after login, the attacker is logged in too. Issue a new id at login and at any privilege change, and invalidate the old one at logout and on an idle and an absolute timeout.</p>
+
+<h3>Secrets, least privilege and dependencies</h3>
+
+<p>Secrets live in a secrets manager, never in the repository: Git keeps every version, so a key committed once must be revoked and rotated, not just deleted. The OWASP cheat sheet's rules, one row each:</p>
+
+<table>
+<thead><tr><th>Rule</th><th>In practice</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>Centralise</td><td>One manager (AWS Secrets Manager, HashiCorp Vault) read at start-up or per call; not source, config files or the image</td><td>A Kubernetes Secret is base64, not encryption: restrict who can read it</td></tr>
+<tr><td>Short-lived</td><td>Dynamic secrets with a lease, revoked when unused; rotate the rest on a schedule</td><td>Rotating the database password but leaving the app holding the old one</td></tr>
+<tr><td>Least privilege</td><td>Each service its own database user and cloud role, with only the grants it uses</td><td>One shared admin key "for now"</td></tr>
+<tr><td>Audit</td><td>Log who read which secret and when; protect the log</td><td>A restart does not revoke a stolen secret</td></tr>
+<tr><td>Leak response</td><td>Revoke, rotate by script, remove from every copy, read the access log</td><td>Deleting the commit and calling it fixed</td></tr>
+</tbody></table>
+
+<p>Most of a Java service is libraries, hence supply chain failures at A03. <b>Dependency scanning</b> compares your pinned versions (from a software bill of materials, SBOM) with a database of known vulnerabilities (CVEs) and fails the CI build above a chosen severity; tools include OWASP Dependency-Check and GitHub's Dependabot. The trap is a scanner nobody owns: findings pile up until all are ignored, so each gets an owner and a date. Log4Shell (CVE-2021-44228), remote code execution through a logging library in December 2021, is the standard example.</p>
+
+<h3>Rate limiting, DDoS, validation and penetration tests</h3>
+
+<table>
+<thead><tr><th>Topic</th><th>What it is</th><th>How it is asked</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>Rate limiting</td><td>A counter per key (account, API key, IP) that refuses calls over a rate; slows password and OTP guessing and stops one caller starving the rest</td><td>"Protect the login endpoint from guessing"</td><td>IP-only keys punish shared offices and miss a botnet; key per account too. Chapter 11, "A senior-bar model answer: a rate-limiting service, start to finish", designs the limiter; chapter 9 codes a token bucket</td></tr>
+<tr><td>DDoS</td><td>A distributed denial of service floods a site from many machines. It is absorbed at the edge (a CDN, the provider's scrubbing, WAF rules, SYN cookies); the app only sheds load</td><td>"What if a million bots hit us?"</td><td>An app-level limiter runs after the traffic has reached you; once the network link is full it cannot help</td></tr>
+<tr><td>Input validation</td><td>Accept only what the field allows (type, length, range, format) and reject the rest, on the server; a second check that the value fits the operation (end date after start date)</td><td>"Where do you validate: browser or server?"</td><td>Client checks are only for the user's comfort. Validation does not replace parameterised queries or output encoding: blocking apostrophes rejects real names and leaves the query unsafe</td></tr>
+<tr><td>Penetration testing</td><td>Authorised people attack a system within a written scope and rules, then report findings by severity; a retest follows the fixes</td><td>"Scanner or pen test?"</td><td>An automated scan lists known issues; a tester chains them and checks business logic. Never test without written permission</td></tr>
+</tbody></table>
+
+<h3>The attacks on one table</h3>
+
+<table>
+<thead><tr><th>Attack</th><th>What it exploits</th><th>The fix</th><th>How an interviewer probes it</th></tr></thead>
+<tbody>
+<tr><td>SQL injection</td><td>Input pasted into query text</td><td>Parameterised queries; allow-listed identifiers; least privilege</td><td>"Users pick the sort column. Build that query."</td></tr>
+<tr><td>XSS</td><td>Data rendered as markup or code</td><td>Encoding per output context; a sanitiser; CSP</td><td>"Comments may contain bold text. How do you render them?"</td></tr>
+<tr><td>CSRF</td><td>The browser adding cookies to cross-site requests</td><td>SameSite; a token; a <code>Sec-Fetch-Site</code> check</td><td>"We set SameSite=Lax. Are we done?"</td></tr>
+<tr><td>SSRF</td><td>The server fetching a user's URL from inside the network</td><td>Allow-list; check the resolved address and connect to it; IMDSv2</td><td>"Build link previews. What can go wrong?"</td></tr>
+<tr><td>Stolen password table</td><td>Fast or unsalted hashes</td><td>Argon2id or bcrypt, a salt per user</td><td>"Why not SHA-256?"</td></tr>
+<tr><td>Session theft</td><td>A readable cookie; an id that survives login</td><td><code>HttpOnly</code>, <code>Secure</code>, a new id at login</td><td>"How does a session cookie get stolen?"</td></tr>
+<tr><td>Leaked secret or library</td><td>Keys in Git; a known hole in a dependency</td><td>Secrets manager and rotation; a scanner in CI</td><td>"A key was pushed an hour ago. What now?"</td></tr>
+</tbody>
+</table>
+
+<h3>How it is examined</h3>
+
+<p>"Explain SQL injection and how you prevent it in Java." "XSS or CSRF: what is the difference?" "How do you store passwords? Why not SHA-256?" "This feature fetches a URL a user pastes. What could go wrong?" "Which flags go on a session cookie?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Each attack in one line with its fix; <code>PreparedStatement</code>; encoding at output; SameSite plus a token; slow salted hashes; the three cookie flags</td><td>The layers in order and the gap each covers (encoding, CSP, <code>HttpOnly</code>); allow-listed identifiers; DNS rebinding and metadata credentials; hash cost tuned to a latency budget, rehash at login; a rotation runbook; a CI scanner gate with an owner per finding</td></tr>
+</tbody>
+</table>
+
+<h2>Shipping code: Git, tests, containers and CI</h2>
+
+<p class="for">For: Intern, SDE-1, SDE-2.</p>
+
+<p>How code reaches production comes up in internship and SDE-1 interviews, in questions about your project, and whenever a resume lists Docker or Kubernetes: author's estimate (not measured). Cloud and operations tools (Compose, Helm, Terraform and the rest) get one table near the end of this section: what each is, how it is asked, the trap. Service meshes stay role-specific (DevOps, SRE, platform) and out of scope.</p>
+
+<h3>Git: commits, conflicts, revert and reset</h3>
+
+<p>A <b>commit</b> is a snapshot of the whole tree, not a diff, plus its parent's id (two for a merge), author and message; its id hashes all of that, so changing a parent changes the id. A <b>branch</b> is a movable pointer to a commit. The run below, in a temporary INVENTED repository with Git 2.50, makes two branches that change one line, merges and resolves:</p>
+
+<pre>$ git init -q -b main shop
+$ cd shop
+$ echo 'price = 100' &gt; cart.txt
+$ git add cart.txt &amp;&amp; git commit -qm "Add cart"
+$ git switch -qc discount
+$ echo 'price = 90' &gt; cart.txt &amp;&amp; git commit -qam 'Ten off'
+$ git switch -q main
+$ echo 'price = 120' &gt; cart.txt &amp;&amp; git commit -qam 'Raise price'
+$ git merge discount
+Auto-merging cart.txt
+CONFLICT (content): Merge conflict in cart.txt
+Automatic merge failed; fix conflicts and then commit the result.
+$ cat cart.txt
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+price = 120
+=======
+price = 90
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; discount
+$ echo 'price = 108' &gt; cart.txt
+$ git add cart.txt &amp;&amp; git commit -qm "Merge discount"
+</pre>
+
+<p>Above <code>=======</code> is your branch's side, below it the incoming one. Resolving means writing the right content (here a third value, a judgement no tool makes), deleting the markers, running the tests, then <code>git add</code> and commit; <code>git merge --abort</code> backs out. The merge commit has two parents. Then two ways to undo:</p>
+
+<pre>$ echo 'tax = 18' &gt; tax.txt &amp;&amp; git add tax.txt &amp;&amp; git commit -qm 'Add tax'
+$ git revert --no-edit HEAD
+[main 931b1e1] Revert "Add tax"
+ Date: Thu Nov 26 10:00:00 2026 +0530
+ 1 file changed, 1 deletion(-)
+ delete mode 100644 tax.txt
+$ git log --oneline -3
+931b1e1 Revert "Add tax"
+7d5fca8 Add tax
+264c374 Merge discount
+$ git reset --hard -q HEAD~2
+$ git log --oneline -1
+264c374 Merge discount</pre>
+
+<p><b>Revert</b> adds a commit that undoes an old one; history only grows, so it is safe on a shared branch. <b>Reset</b> moves the branch pointer back (<code>--soft</code> keeps the changes staged, <code>--mixed</code>, the default, keeps them unstaged, <code>--hard</code> discards them), which rewrites history: anyone who pulled must repair theirs. Revert what is pushed; reset only what is local. <code>git reflog</code> finds reset commits for a while.</p>
+
+<p>A <b>merge</b> joins two histories with a commit that has two parents; nothing existing changes. A <b>rebase</b> replays your commits one by one on the new base as new commits with new ids, for a straight history. Pro Git's rule: do not rebase commits that exist outside your repository and that others may have built on. A common practice is to rebase your own branch on main before review, then merge or squash-merge the pull request. A rebase conflict stops at that commit: fix, <code>git add</code>, <code>git rebase --continue</code>. Figure 6.9 sets the two side by side.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="Merge against rebase. Left, merge: main has commits A, B, C; a feature branch from B has D and E; a merge commit M has two parents, C and E. Right, rebase: one straight line A, B, C, D prime, E prime, where D prime and E prime are copies of D and E with new ids.">
+<text x="140" y="22" text-anchor="middle" font-weight="700">Merge</text>
+<text x="420" y="22" text-anchor="middle" font-weight="700">Rebase</text>
+<line class="ln" x1="40" y1="70" x2="206" y2="70"/>
+<line class="ln" x1="90" y1="70" x2="115" y2="130"/>
+<line class="ln" x1="115" y1="130" x2="165" y2="130"/>
+<line class="ln" x1="165" y1="130" x2="220" y2="70"/>
+<circle class="fl" cx="40" cy="70" r="14"/><text x="40" y="74" text-anchor="middle">A</text>
+<circle class="fl" cx="90" cy="70" r="14"/><text x="90" y="74" text-anchor="middle">B</text>
+<circle class="fl" cx="140" cy="70" r="14"/><text x="140" y="74" text-anchor="middle">C</text>
+<circle class="fa" cx="220" cy="70" r="14"/><text x="220" y="74" text-anchor="middle" style="fill:#fff">M</text>
+<circle class="fl" cx="115" cy="130" r="14"/><text x="115" y="134" text-anchor="middle">D</text>
+<circle class="fl" cx="165" cy="130" r="14"/><text x="165" y="134" text-anchor="middle">E</text>
+<text x="244" y="74">main</text>
+<text x="185" y="152">feature</text>
+<text x="140" y="182" text-anchor="middle">M has two parents; nothing else changes</text>
+<line class="ln" x1="300" y1="100" x2="520" y2="100"/>
+<circle class="fl" cx="300" cy="100" r="14"/><text x="300" y="104" text-anchor="middle">A</text>
+<circle class="fl" cx="345" cy="100" r="14"/><text x="345" y="104" text-anchor="middle">B</text>
+<circle class="fl" cx="390" cy="100" r="14"/><text x="390" y="104" text-anchor="middle">C</text>
+<circle class="fa" cx="455" cy="100" r="14"/><text x="455" y="104" text-anchor="middle" style="fill:#fff">D'</text>
+<circle class="fa" cx="520" cy="100" r="14"/><text x="520" y="104" text-anchor="middle" style="fill:#fff">E'</text>
+<text x="420" y="182" text-anchor="middle">D and E copied as D' and E', new ids</text>
+</svg><figcaption>Figure 6.9. Merge keeps both lines and adds a commit with two parents; rebase rewrites the branch as new commits on the latest main. Rebase only commits nobody else has pulled.</figcaption></figure>
+
+<h3>Tests: levels, doubles and the machine-coding round</h3>
+
+<table>
+<thead><tr><th>Level</th><th>Scope</th><th>Speed</th><th>Catches</th></tr></thead>
+<tbody>
+<tr><td>Unit</td><td>One class, collaborators replaced</td><td>Milliseconds</td><td>Logic errors, edge cases</td></tr>
+<tr><td>Integration</td><td>Your code with a real database, queue or HTTP layer</td><td>Seconds</td><td>Wrong SQL, mapping, configuration</td></tr>
+<tr><td>End-to-end</td><td>The deployed system through its UI or API</td><td>Minutes, flaky</td><td>Broken journeys, wiring between services</td></tr>
+</tbody>
+</table>
+
+<p>Hence the test pyramid: many unit tests, fewer integration tests, a handful of end-to-end ones. <b>Test doubles</b>, in Meszaros's names: a <b>dummy</b> fills a parameter; a <b>stub</b> returns canned answers; a <b>fake</b> is a working light version (an in-memory repository); a <b>spy</b> records calls; a <b>mock</b> carries expectations and fails the test when calls differ. The trap is mocking everything, so tests restate the implementation and break on every refactor: replace what you do not control (a payment gateway, the clock via an injected <code>java.time.Clock</code>) and use real objects inside. In a machine-coding round (chapter 9's parking lot shows the checks), cover each command's happy path, the edge cases the prompt names (full, unknown id, duplicate), one check per costly rule (a price boundary) and bad input refused clearly; out of time, say which checks come next.</p>
+
+<h3>API versioning and additive change</h3>
+
+<p>Once clients call an API, add rather than change. A new endpoint, optional request field or response field is safe, if clients ignore fields they do not know. Removing or renaming a field, changing its type or meaning, or making a field required breaks clients, so it gets a new version, and the old one runs until they move. The version goes in the URL path (<code>/v2/orders</code>: visible, easy to route and cache, the style chapter 11 uses) or a header (<code>Accept: application/vnd.shop.v2+json</code>: clean URLs, harder to try in a browser or spot in logs). The trap is a new version for every change; most should be additive and need none.</p>
+
+<h3>Docker: images, containers and layers</h3>
+
+<p>An <b>image</b> is a read-only stack of filesystem layers plus settings (command, environment, ports). A <b>container</b> is a process started from it, with a thin writable layer and its own view of files, processes and network, sharing the host's kernel; a virtual machine boots its own kernel, which is why a container starts in moments. Image to container is class to object.</p>
+
+<p>Each instruction makes a layer. A rebuild reuses cached layers until an instruction, or a file it copies, changed, then rebuilds every step after. So order steps from least to most often changed: base image, dependencies, source; a code change then skips the dependency download. A <b>multi-stage build</b> compiles with the JDK and Maven, then copies only the jar into a JRE-only image, so build tools and sources never ship. The file below is illustrative and was not built for this book:</p>
+
+<pre># Stage 1: build with the full JDK and Maven
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+# dependencies first: this layer stays cached until pom.xml changes
+COPY pom.xml .
+RUN mvn -q dependency:go-offline
+COPY src ./src
+# compiles and runs the unit tests
+RUN mvn -q package
+
+# Stage 2: ship a JRE and the jar, nothing else
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /src/target/orders.jar app.jar
+# run as a non-root user
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]</pre>
+
+<p>Two lines are interview points. <code>USER</code> means an exploit does not run as root. The JVM reads the container's memory limit (since JDK 10), so size the heap as a share of it rather than a fixed <code>-Xmx</code> that can exceed the limit and get the container killed.</p>
+
+<h3>Kubernetes, at interview depth</h3>
+
+<p>Kubernetes runs containers across a cluster and keeps the state you declared: say "three copies of version 7" and it starts, replaces and moves containers until that is true. A <b>pod</b> is one or more containers sharing an IP and volumes, the unit it schedules; pods are disposable and their IPs change. A <b>Deployment</b> declares the image and replica count, keeps that many pods running and rolls out new versions. A <b>Service</b> is a stable name and virtual IP that spreads traffic over the ready pods matching a label; clients call it, never a pod.</p>
+
+<p>Probes are the favourite follow-up. Failing a <b>readiness</b> probe ("can this pod take traffic?") takes the pod out of the Service, and nothing restarts. Failing a <b>liveness</b> probe ("is this process stuck?") makes Kubernetes restart the container. A <b>startup</b> probe holds both off while a slow app boots. The trap is a liveness probe that checks the database: when the database blips, every pod restarts at once and a short outage becomes a long one. A <b>rolling update</b> replaces pods a few at a time, bounded by <code>maxSurge</code> and <code>maxUnavailable</code>, each 25% by default; a new pod gets traffic only once ready, so a version that never becomes ready stalls the rollout instead of taking the service down, and <code>kubectl rollout undo</code> goes back. Both versions serve meanwhile, so APIs and schema changes must work with both. Figure 6.10 freezes a rollout halfway.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 214" role="img" aria-label="A rolling update. A Service named orders sends traffic to three ready pods: two running version 1 and one running version 2. A fourth pod, version 2, is still starting and not ready, so it gets no traffic until its readiness probe passes.">
+<defs><marker id="c15k8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="435" y="20" text-anchor="middle" font-weight="700">Deployment: 3 replicas, v1 to v2</text>
+<rect class="fl" x="20" y="92" width="130" height="44"/>
+<text x="85" y="110" text-anchor="middle">Service: orders</text>
+<text x="85" y="126" text-anchor="middle">stable name and IP</text>
+<line class="ln" x1="150" y1="114" x2="327" y2="48" marker-end="url(#c15k8)"/>
+<line class="ln" x1="150" y1="114" x2="327" y2="92" marker-end="url(#c15k8)"/>
+<line class="ln" x1="150" y1="114" x2="327" y2="136" marker-end="url(#c15k8)"/>
+<rect class="fl" x="330" y="32" width="210" height="32"/><text x="345" y="52">pod v1, ready</text>
+<rect class="fl" x="330" y="76" width="210" height="32"/><text x="345" y="96">pod v1, ready</text>
+<rect class="fa" x="330" y="120" width="210" height="32"/><text x="345" y="140" style="fill:#fff">pod v2, ready</text>
+<rect class="fl" x="330" y="164" width="210" height="32" style="stroke-dasharray:4 3"/><text x="345" y="184">pod v2, starting, not ready</text>
+<text x="315" y="184" text-anchor="end">no traffic yet</text>
+</svg><figcaption>Figure 6.10. A rolling update of three replicas with the defaults: 25% surge rounds up to one extra pod, 25% unavailable rounds down to none. The Service sends traffic only to ready pods; when the second new pod passes its readiness probe, one old pod is removed.</figcaption></figure>
+
+<h3>CI/CD: build, test, deploy</h3>
+
+<p><b>Continuous integration</b> builds and tests every push, so a broken change is caught in minutes; <b>continuous delivery</b> keeps every passing build releasable; <b>continuous deployment</b> releases it with no human step. Build: compile, unit tests, static checks, the dependency scan, and one artefact (an image tagged with the commit id). Test: integration tests against real dependencies, end-to-end tests on staging. Deploy: that same image to staging, then production through a gradual rollout that rolls back on bad metrics. Build once and promote; rebuilding per environment ships something you never tested.</p>
+
+<table>
+<thead><tr><th>Strategy</th><th>How</th><th>Rollback</th><th>Cost and risk</th></tr></thead>
+<tbody>
+<tr><td>Rolling</td><td>Replace instances a few at a time</td><td>Undo, in minutes</td><td>Two versions live together</td></tr>
+<tr><td>Blue-green</td><td>Run the new version (green) at full size beside the old (blue), then switch the router</td><td>Switch back, in seconds</td><td>Double capacity; every user moves at once</td></tr>
+<tr><td>Canary</td><td>Send 1 to 5% to the new version, compare errors and latency, widen in steps</td><td>Route the share back</td><td>Needs good metrics; a bug reaches a few users first</td></tr>
+</tbody>
+</table>
+
+<p>Chapter 11's Operate-it block shows how a canary is judged in a design answer. Feature flags separate deploying from releasing: code ships switched off and is turned on per user.</p>
+
+<h3>Compose, Helm, Actions, AWS, Terraform, Ansible, monitoring and scaling</h3>
+
+<p>Each row is what a resume line invites a question about.</p>
+
+<table>
+<thead><tr><th>Tool</th><th>What it is</th><th>How it is asked</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>Docker Compose</td><td>One YAML file (<code>compose.yaml</code>) naming the services, networks and volumes of a local stack; <code>docker compose up</code> starts all, <code>down</code> removes them</td><td>"How do you run the app with its database locally?"</td><td>It runs on one host; it is not a production orchestrator. Data kept in a container's own layer dies with it: use a volume</td></tr>
+<tr><td>Helm</td><td>A package manager for Kubernetes: a chart of templates plus a values file; installing makes a release, and each upgrade or rollback adds a revision</td><td>"How do you deploy one app to dev and prod?"</td><td>Same chart, different values files; secrets in a values file land in Git</td></tr>
+<tr><td>GitHub Actions</td><td>A workflow file in <code>.github/workflows</code>: an event starts jobs, a job is ordered steps on a runner</td><td>"Describe your pipeline"</td><td>Jobs run in parallel unless one <code>needs</code> another; credentials go in the repository's secrets, never the file</td></tr>
+<tr><td>AWS, the handful an SDE names</td><td>EC2 (virtual servers), S3 (object storage), RDS (managed database), IAM (who may do what), VPC (your private network), a load balancer, CloudWatch (metrics and logs)</td><td>"Where does your service run and how does it reach the database?"</td><td>A role with a narrow policy, not an access key in the code; the database in a private subnet</td></tr>
+<tr><td>Terraform</td><td>Infrastructure described in files; <code>plan</code> shows the diff against recorded state and <code>apply</code> makes it</td><td>"Why not click in the console?"</td><td>State maps files to real objects and can hold secrets: keep it in a remote backend with locking and access control, not in Git</td></tr>
+<tr><td>Ansible</td><td>Agentless configuration over SSH: a playbook of YAML tasks declares the state of a host</td><td>"Terraform or Ansible?"</td><td>Terraform creates the servers, Ansible configures them (the line blurs); a playbook must be idempotent: a second run changes nothing</td></tr>
+<tr><td>Auto scaling</td><td>A group with a minimum, desired and maximum size adds or removes instances by a metric or a schedule, across zones, and replaces unhealthy ones</td><td>"Traffic triples at 8 pm. What happens?"</td><td>New instances need warm-up time; scaling on CPU misses a queue backlog; the database does not scale with the group</td></tr>
+<tr><td>Prometheus</td><td>A metrics store that pulls numbers from each service on a timer. Counter (only rises), gauge (rises and falls), histogram (buckets, for latency)</td><td>"Which metrics for an API?"</td><td>Averages hide the tail: alert on a high percentile from a histogram. A label with unbounded values (user id) blows up memory</td></tr>
+<tr><td>Grafana</td><td>Dashboards and alerts over data sources such as Prometheus; it draws, it does not store the metrics</td><td>"What is on your dashboard?"</td><td>Dashboards answer known questions; alerts must wake someone for user harm, not every blip</td></tr>
+<tr><td>ELK</td><td>Elasticsearch stores and searches logs, Logstash (or Beats) ships and parses them, Kibana views them</td><td>"How do you find one failed request across ten services?"</td><td>Unstructured text logs: write JSON with a request id on every line; never log passwords or tokens</td></tr>
+</tbody></table>
+
+<h3>How it is examined</h3>
+
+<p>"Merge or rebase? When would you not rebase?" "You pushed a bad commit to main. How do you undo it?" "Image or container? Why does line order in a Dockerfile matter?" "Readiness or liveness?" "Blue-green or canary for a payments service?"</p>
+
+<table>
+<thead><tr><th>Intern or SDE-1 answer</th><th>What an SDE-2 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Commit as snapshot plus parent; merge against rebase and the shared-branch rule; revert for pushed work; the three test levels; image against container; layer order; pod, Deployment, Service; the pipeline's stages</td><td>Doubles only at boundaries; additive API changes; a multi-stage, non-root image with the heap sized to the container; probes that cannot cascade; one image promoted; a canary judged on user-harm metrics; schema changes both versions tolerate</td></tr>
+</tbody>
+</table>
+
+<h2>Rapid-fire drill: 46 questions</h2>
+
+<p>Cover the answers and say yours aloud, thirty seconds each; reread the section behind any you miss.</p>
+
+<h3>Operating systems</h3>
+<ol>
+<li><b>Process or thread?</b> A process has its own address space; threads of one process share memory and files but have their own stack and registers. Threads are cheaper; one bad thread can crash all.</li>
+<li><b>What happens on a context switch?</b> The kernel saves one thread's registers and loads another's; between processes it also switches page tables, so caches and the TLB start cold.</li>
+<li><b>Why virtual memory?</b> Isolation per process, memory larger than RAM, and pages shared or loaded on demand.</li>
+<li><b>What is a page fault?</b> An access to a page not mapped in RAM traps to the kernel, which loads or maps it and restarts the instruction.</li>
+<li><b>What is thrashing?</b> Working sets exceed RAM, so the machine pages instead of working. Run fewer processes or add memory.</li>
+<li><b>The four deadlock conditions?</b> Mutual exclusion, hold and wait, no preemption, circular wait. In code, break circular wait with a global lock order.</li>
+<li><b>Why does epoll scale better than select?</b> select scans every descriptor on every call; epoll keeps the set in the kernel and returns only the ready ones.</li>
+</ol>
+
+<h3>Concurrency</h3>
+<ol start="8">
+<li><b>Mutex or semaphore?</b> A mutex has one owner. A semaphore holds N permits any thread may release, bounding access to N resources.</li>
+<li><b>Does volatile make count++ safe?</b> No: volatile gives visibility, but count++ is read, add, write. Use <code>AtomicInteger</code> or <code>LongAdder</code>.</li>
+<li><b>What is happens-before?</b> The JMM rule that B sees A's effects if A happens before B: unlock before a later lock, a volatile write before its read, start and join.</li>
+<li><b>What is the ABA problem?</b> CAS succeeds on A although the value went A, B, A meanwhile. Add a stamp (<code>AtomicStampedReference</code>).</li>
+<li><b>In what order does ThreadPoolExecutor use threads and queue?</b> Core threads, then the queue, then threads up to the maximum, then rejection; an unbounded queue never reaches the maximum.</li>
+<li><b>When do virtual threads help?</b> Many tasks blocking on I/O, not CPU-bound work. One per task, never pooled; a semaphore guards a scarce resource.</li>
+</ol>
+
+<h3>Databases</h3>
+<ol start="14">
+<li><b>What does each letter of ACID promise?</b> All or nothing; constraints hold; no transaction sees another's partial work, to the level chosen; committed data survives a crash.</li>
+<li><b>Name the read anomalies and the level that stops each.</b> Dirty read stopped by read committed; non-repeatable read by repeatable read; phantom by serializable (PostgreSQL's repeatable read also prevents phantoms).</li>
+<li><b>What is write skew?</b> Two transactions read the same rows and each writes a different row, breaking a rule together. Snapshot isolation allows it; serializable or <code>FOR UPDATE</code> stops it.</li>
+<li><b>Optimistic or pessimistic locking?</b> Optimistic (a version column, retry on conflict) when conflicts are rare; pessimistic (lock the row first) when they are common.</li>
+<li><b>Why a B+ tree for indexes?</b> High fanout keeps it three or four levels deep, so a lookup is a few page reads; linked leaves make ranges sequential.</li>
+<li><b>Composite index (a, b): which queries use it?</b> Filters on a, or a and b, or equality on a with a range on b. Not b alone: the leftmost-prefix rule.</li>
+<li><b>Why is my index not used?</b> A function on the column, a leading LIKE wildcard, an OR, a type mismatch, or low selectivity. Check with EXPLAIN.</li>
+</ol>
+
+<h3>SQL</h3>
+<ol start="21">
+<li><b>WHERE or HAVING?</b> WHERE filters rows before grouping; HAVING filters groups, so it can use aggregates.</li>
+<li><b>Why does NOT IN return no rows here?</b> The subquery returned a NULL, and <code>x NOT IN (..., NULL)</code> is never true. Use <code>NOT EXISTS</code>.</li>
+<li><b>RANK, DENSE_RANK, ROW_NUMBER on ties of 180, 180?</b> ROW_NUMBER 3, 4; RANK 3, 3 then 5; DENSE_RANK 3, 3 then 4.</li>
+<li><b>Second-highest salary?</b> <code>DISTINCT ... ORDER BY salary DESC LIMIT 1 OFFSET 1</code>, or DENSE_RANK = 2; wrap it to return NULL when empty.</li>
+<li><b>Running total that splits ties?</b> Order by a unique key with a ROWS frame; the default RANGE frame adds tied rows together.</li>
+<li><b>Delete duplicate emails, keeping the lowest id?</b> Delete rows whose id is not the <code>MIN(id)</code> of their email group.</li>
+</ol>
+
+<h3>Networks</h3>
+<ol start="27">
+<li><b>Why a three-way handshake?</b> Each side must learn the other got its initial sequence number; two messages confirm one direction.</li>
+<li><b>What is TIME_WAIT for?</b> Old segments expire and the last ACK can be resent. Reuse connections rather than shorten it.</li>
+<li><b>Flow control against congestion control?</b> Flow control protects the receiver (its window); congestion control protects the network (the sender's window).</li>
+<li><b>What did HTTP/2 and HTTP/3 each fix?</b> HTTP/2 multiplexed streams on one connection; HTTP/3's QUIC stops one lost packet stalling every stream.</li>
+<li><b>Why is TLS 1.3 faster than 1.2?</b> The key share goes in the first message: one round trip, not two.</li>
+<li><b>401 or 403?</b> 401: not authenticated. 403: authenticated, not allowed.</li>
+<li><b>What does PKCE protect against?</b> A stolen authorization code, useless without the secret whose hash went in the first request.</li>
+</ol>
+
+<h3>Java</h3>
+<ol start="34">
+<li><b>Override equals but not hashCode: what breaks?</b> Equal objects land in different buckets, so lookups miss.</li>
+<li><b>HashMap capacity, load factor, treeify?</b> 16, 0.75, a tree past 8 entries once the table has 64 buckets, a list again at 6.</li>
+<li><b>Why no nulls in ConcurrentHashMap?</b> A null from <code>get</code> must mean absent; a second check would race.</li>
+<li><b>Overloading or overriding?</b> Overloading: compile time, static argument types. Overriding: run time, the object's type.</li>
+<li><b>What does a return in finally do?</b> It replaces the try's return and discards any exception in flight.</li>
+<li><b>Which GC is the default, and what is ZGC for?</b> G1 since JDK 9. ZGC: very short pauses on large heaps, generational since JDK 21.</li>
+<li><b>Why did my @Transactional method not roll back?</b> A self-call through <code>this</code> skipped the proxy, or the exception was checked, which commits by default.</li>
+</ol>
+
+<h3>Security and shipping</h3>
+<ol start="41">
+<li><b>Why is a parameterised query safe?</b> The value travels apart from the SQL text, so it cannot change the query's structure. Identifiers such as a sort column cannot be bound; allow-list them.</li>
+<li><b>Stored, reflected or DOM XSS?</b> Where the payload lives: saved on the server, echoed from the request, or written into the page by client script without reaching the server.</li>
+<li><b>Does SameSite=Lax make a CSRF token unnecessary?</b> No. Lax still sends the cookie on top-level GETs and browsers differ; keep a token or a <code>Sec-Fetch-Site</code> check, and never change state on GET.</li>
+<li><b>Why not salted SHA-256 for passwords?</b> It is fast: one laptop core did about 23 million a second. Use Argon2id (19 MiB, t = 2, p = 1) or bcrypt at work factor 10 or more.</li>
+<li><b>Merge or rebase?</b> A merge adds a commit with two parents and changes nothing else; a rebase replays commits with new ids for a straight line. Never rebase commits others have pulled.</li>
+<li><b>Readiness or liveness?</b> Failing readiness takes the pod out of the Service; failing liveness restarts it. A liveness check on the database restarts every pod at once.</li>
+</ol>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Silberschatz, Galvin and Gagne, <i>Operating System Concepts</i>, 10th ed., Wiley, 2018.</li>
+<li>Arpaci-Dusseau and Arpaci-Dusseau, <i>Operating Systems: Three Easy Pieces</i>, 2018.</li>
+<li>Silberschatz, Korth and Sudarshan, <i>Database System Concepts</i>, 7th ed., McGraw-Hill, 2019.</li>
+<li>Kleppmann, <i>Designing Data-Intensive Applications</i>, O'Reilly, 2017.</li>
+<li>Goetz et al., <i>Java Concurrency in Practice</i>, Addison-Wesley, 2006.</li>
+<li>Bloch, <i>Effective Java</i>, 3rd ed., Addison-Wesley, 2018 (items 18 and 19).</li>
+<li>Coffman, Elphick and Shoshani, "System Deadlocks", <i>ACM Computing Surveys</i>, 1971.</li>
+<li>Berenson et al., "A Critique of ANSI SQL Isolation Levels", SIGMOD, 1995.</li>
+<li>Belady, Nelson and Shedler, on the FIFO paging anomaly, <i>Communications of the ACM</i>, 1969.</li>
+<li>Denning, "The Working Set Model for Program Behavior", <i>Communications of the ACM</i>, 1968.</li>
+<li>Comer, "The Ubiquitous B-Tree", <i>ACM Computing Surveys</i>, 1979.</li>
+<li>Cardwell et al., "BBR: Congestion-Based Congestion Control", <i>ACM Queue</i>, 2016.</li>
+<li><i>The Java Language Specification</i>, Java SE 21, chapter 17; Java SE 21 API documentation; JEPs 248, 439, 444, 474 and 491.</li>
+<li>OpenJDK 25 source of HashMap, ArrayList and ConcurrentHashMap (checked 26 Nov 2026).</li>
+<li>IETF RFCs 9293 (TCP); 5681, 6928 and 9438 (congestion control); 4987 (SYN cookies); 1034 and 1035 (DNS); 9110, 9113, 9114, 7541 and 9204 (HTTP); 9000 (QUIC); 8446 (TLS 1.3); 6265 (cookies); 6797 (HSTS); 6749, 7636 and 9700 (OAuth 2.0); 7519 (JWT); 6455 (WebSocket).</li>
+<li>OpenID Connect Core 1.0; WHATWG Fetch Standard (CORS); WHATWG HTML Standard (server-sent events).</li>
+<li>PostgreSQL documentation, "Transaction Isolation" (read 26 Nov 2026) and "Using EXPLAIN"; MySQL InnoDB reference manual; SQLite documentation on EXPLAIN QUERY PLAN and window functions.</li>
+<li>Spring Framework reference, "Using @Transactional" (read 26 Nov 2026) and bean scopes; Hibernate ORM user guide, fetching.</li>
+<li>Linux man pages epoll(7), select(2), fork(2) and io_uring(7); Linux kernel documentation on the EEVDF scheduler.</li>
+<li>OWASP Top 10:2025, introduction and A01 Broken Access Control (read 26 Nov 2026).</li>
+<li>OWASP Cheat Sheet Series: Password Storage, Cross-Site Request Forgery Prevention, Server-Side Request Forgery Prevention, Cross Site Scripting Prevention and Content Security Policy (read 26 Nov 2026).</li>
+<li>IETF draft-ietf-httpbis-rfc6265bis-22, the cookies revision still in draft (SameSite, the __Host- prefix), read 26 Nov 2026; MDN Web Docs on Set-Cookie, Content-Security-Policy and Sec-Fetch-Site.</li>
+<li>AWS, EC2 User Guide, instance metadata service version 2; Spring Security reference, CSRF and password storage; CVE-2021-44228 (Log4Shell).</li>
+<li>Chacon and Straub, <i>Pro Git</i>, 2nd ed., Apress, 2014 (Git 2.50 used for the run); Meszaros, <i>xUnit Test Patterns</i>, Addison-Wesley, 2007; Fowler, "Mocks Aren't Stubs", 2007; Cohn, <i>Succeeding with Agile</i>, Addison-Wesley, 2009.</li>
+<li>Humble and Farley, <i>Continuous Delivery</i>, Addison-Wesley, 2010; Fowler, "BlueGreenDeployment", 2010; Google, <i>The Site Reliability Workbook</i>, O'Reilly, 2018, "Canarying Releases".</li>
+<li>OWASP Cheat Sheet Series: Secrets Management and Input Validation (read 30 Nov 2026). AWS, Amazon S3 User Guide, "Download and upload objects with presigned URLs"; AWS, Amazon EC2 Auto Scaling User Guide, "Auto Scaling benefits" (read 30 Nov 2026).</li>
+<li>Docker, "Compose application model"; Helm, "Using Helm"; HashiCorp, Terraform, "State"; Ansible, "Introduction to Ansible"; GitHub Docs, "Understanding GitHub Actions"; Prometheus, "Metric types"; Grafana, "Fundamentals" (read 30 Nov 2026). Elasticsearch, Logstash and Kibana roles: Elastic documentation, not re-read for this edition.</li>
+<li>Docker documentation: Dockerfile reference, build cache and multi-stage builds; Kubernetes documentation: Pods, Deployments, Services, and liveness, readiness and startup probes.</li>
+</ol></div>

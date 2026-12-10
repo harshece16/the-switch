@@ -1,0 +1,32 @@
+<figure class="scene" data-after="how-the-round-is-judged">
+<svg viewBox="0 0 360 372" role="img" aria-label="Four boxes an interviewer marks: problem solving, coding, verification and communication, each with an example line the interviewer writes. Below them, what is marked down first: code before a plan, silence, no trace, a cost with no derivation and a bluff.">
+<g data-s="1" class="c-code"><rect x="10" y="10" width="250" height="40" rx="14"/><text x="24" y="36">Problem solving</text><text class="sm c-mute" x="24" y="68">asked about duplicates first</text></g>
+<g data-s="2" class="c-code"><rect x="10" y="80" width="250" height="40" rx="14"/><text x="24" y="106">Coding</text><text class="sm c-mute" x="24" y="138">right first time, helper extracted</text></g>
+<g data-s="3" class="c-code"><rect x="10" y="150" width="250" height="40" rx="14"/><text x="24" y="176">Verification</text><text class="sm c-mute" x="24" y="208">traced the sample, caught the bug</text></g>
+<g data-s="4" class="c-code"><rect x="10" y="220" width="250" height="40" rx="14"/><text x="24" y="246">Communication</text><text class="sm c-mute" x="24" y="278">narrated the trade-off</text></g>
+<g data-s="5" class="c-miss"><text x="10" y="318">Marked down first:</text><text class="sm" x="10" y="340">code before a plan, silence, no trace,</text><text class="sm" x="10" y="360">a cost with no derivation, a bluff</text></g>
+</svg>
+<ol><li>Problem solving: questions that change the code, a correct baseline with its cost, and a pattern chosen for a stated reason.</li><li>Coding: correct, readable code in one pass, with sensible names and no pseudo-code.</li><li>Verification: a hand trace on a small input and one edge case before you say done, with bugs found by you.</li><li>Communication: you say decisions as you make them, take a hint fast, and state time and space at the end.</li><li>A senior interviewer marks down first: code before a stated plan, silence, no trace, a cost with no derivation, and a bluff.</li></ol>
+<figcaption>The four boxes of a coding round and the example line for each. The check is the author's, not any company's form.</figcaption>
+</figure>
+<figure class="scene" data-after="the-moves-minute-by-minute">
+<svg viewBox="0 0 360 300" role="img" aria-label="Read the size limit first. About 20 allows an exponential cost, a few hundred allows n cubed, a few thousand allows n squared, up to 100,000 asks for n log n, and ten million and more asks for n or log n.">
+<g data-s="1" class="c-code"><text x="10" y="30">n up to 20</text><path d="M160 24h22m-7-6 7 6-7 6"/><text x="196" y="30">O(2^n)</text><text class="sm c-mute" x="10" y="52">backtracking, bitmask search</text></g>
+<g data-s="2" class="c-code"><text x="10" y="86">a few hundred</text><path d="M160 80h22m-7-6 7 6-7 6"/><text x="196" y="86">O(n^3)</text><text class="sm c-mute" x="10" y="108">triple loop, small DP</text><text x="10" y="142">a few thousand</text><path d="M160 136h22m-7-6 7 6-7 6"/><text x="196" y="142">O(n squared)</text><text class="sm c-mute" x="10" y="164">2-D DP, all pairs</text></g>
+<g data-s="3" class="c-go"><text x="10" y="198">up to 100,000</text><path d="M160 192h22m-7-6 7 6-7 6"/><text x="196" y="198">O(n log n)</text><text class="sm c-mute" x="10" y="220">sort, heap, window, hashing</text></g>
+<g data-s="4" class="c-go"><text x="10" y="254">10 million and up</text><path d="M170 248h20m-7-6 7 6-7 6"/><text x="206" y="254">O(n)</text><text class="sm c-mute" x="10" y="276">single pass, formula, search on the answer</text></g>
+</svg>
+<ol><li>The printed size of n hints at the intended cost. Around 20 allows O(2^n), which means backtracking or a bitmask search.</li><li>A few hundred fits O(n^3), and a few thousand fits O(n squared), such as a 2-D DP or all pairs.</li><li>Up to 100,000 asks for about O(n log n): sort, heap, binary search, a window or hashing.</li><li>At ten million and more, aim for O(n) or O(log n): a single pass, a formula or search on the answer.</li></ol>
+<figcaption>Input size to target cost, a rule of thumb for Java at about one second. A convention, not a quotation.</figcaption>
+</figure>
+<figure class="scene" data-after="when-you-are-stuck">
+<svg viewBox="0 0 360 348" role="img" aria-label="When you are stuck, try four moves aloud in order: state the brute force and what it wastes, shrink the input, break your own idea, and write the invariant you believe. Only then ask for a hint, with the brute force in hand.">
+<g data-s="1" class="c-code"><rect x="10" y="10" width="260" height="40" rx="14"/><text x="24" y="36">1. State the brute force</text><text class="sm c-mute" x="24" y="68">every start and end: O(n squared)</text></g>
+<g data-s="2" class="c-code"><rect x="10" y="80" width="260" height="40" rx="14"/><text x="24" y="106">2. Shrink the input</text><text class="sm c-mute" x="24" y="138">try a tiny case on paper</text></g>
+<g data-s="3" class="c-code"><rect x="10" y="150" width="260" height="40" rx="14"/><text x="24" y="176">3. Break your own idea</text><text class="sm c-mute" x="24" y="208">[5, -3, 1] with k = 3 breaks a window</text></g>
+<g data-s="4" class="c-code"><rect x="10" y="220" width="260" height="40" rx="14"/><text x="24" y="246">4. Write the invariant</text><text class="sm c-mute" x="24" y="278">test that sentence on four elements</text></g>
+<g data-s="5" class="c-sd"><rect x="10" y="290" width="260" height="40" rx="14"/><text x="24" y="316">5. Then ask for a hint</text></g>
+</svg>
+<ol><li>Say the brute force aloud and what it wastes. A stated brute force earns partial credit, and the repeated work points at the fix.</li><li>Shrink the input and draw a tiny case. A small picture shows what your code must carry.</li><li>Break your own idea on a small input. If a window fails on [5, -3, 1], the method cannot rely on sums rising.</li><li>Write the sentence that should hold after every step, then test it on four elements.</li><li>Only then ask for a hint, with the brute force in hand. One light hint is usually fine if you recover fast.</li></ol>
+<figcaption>When you are stuck: four moves in order, then a hint.</figcaption>
+</figure>

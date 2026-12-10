@@ -1,0 +1,29 @@
+name: A mistake or an out-of-date fact
+description: Something in a lesson is wrong, stale, unclear or has no source.
+labels: ["mistake"]
+body:
+  - type: input
+    id: lesson
+    attributes:
+      label: Lesson
+      description: The lesson's name or file, for example money or lessons/ch02-money.html
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+      description: Quote the sentence, table row or figure. Do not paste a question from a real interview.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: What it should say, and your source
+      description: A link we can open, and the date you read it. "I am not sure, please check" is a fine answer too.
+  - type: checkboxes
+    id: fix
+    attributes:
+      label: Would you like to fix it yourself?
+      options:
+        - label: Yes, I will open a pull request

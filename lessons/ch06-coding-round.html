@@ -1,0 +1,1111 @@
+<!-- title: The coding round | blurb: Recognise the pattern, type it, say the cost: the minute-by-minute moves, what to ask and say when stuck, a 19-row pattern selector with Java 21 template lines, a Big-O table, two first problems, eight verified solutions, one senior transcript, coding at Staff and Principal with a timed medium and a code-reading screen, the LRU cache, a bounded blocking queue written from blank with a stress test, a timed drill set and online-assessment pacing. -->
+
+<p class="lede">A coding problem is almost never new. Under the story sits one of a few shapes: two pointers, a window, a running total, ranges, a graph, a number you can search for, a table of smaller answers, a linked list. A stranger watches you recognise the shape, type it without fuss and say what it costs.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> read &middot; <b>SDE-1:</b> read &middot; <b>SDE-2:</b> read &middot; <b>SDE-3:</b> read &middot; <b>Staff:</b> read (Staff depth: "Coding at Staff and Principal") &middot; <b>Principal:</b> skim (the Principal bar, the Principal screen, the worked code-reading screen and its Principal move); if your loop has a coding round, read as Staff</p>
+<p>Skim means: the lede, the figures, the tables and the sections marked For: Staff or Principal.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>General information, not career advice, and no guarantee of any result. Companies do not publish their scoring forms, so what is marked here is the author's reading of employers' own pages. Every example is invented; no problem statement is copied. All code is Java 21, run with <code>java --source 21</code> and explicit checks (several against a brute force on random inputs): right on the cases tried, not proof you are ready.</p></div>
+
+<h2>How the round is judged</h2>
+
+<p>Meta's careers page says its interviewers look at how you approach the problem, whether you write the solution correctly and in time, and whether you find and fix your own bugs; Amazon's page stresses well-tested, robust code; Google's re:Work guide describes a method of vetted questions, notes and standard rubrics, not a coding form. From those, the author's four-box check, not any company's form:</p>
+
+<table>
+<thead><tr><th>Box</th><th>What a solid round shows</th><th>The line an interviewer writes</th></tr></thead>
+<tbody>
+<tr><td>Problem solving</td><td>Questions that change the code; a correct baseline with its cost; a pattern chosen for a stated reason</td><td>"Asked about duplicates first; said brute force is quadratic."</td></tr>
+<tr><td>Coding</td><td>Correct, readable code in one pass; sensible names; no pseudo-code</td><td>"Right first time; extracted a helper unprompted."</td></tr>
+<tr><td>Verification</td><td>A hand trace on a small input and one edge case before "done"; bugs found by you</td><td>"Traced the sample, caught an off-by-one himself."</td></tr>
+<tr><td>Communication</td><td>Decisions said as you make them; a hint taken fast; time and space stated at the end</td><td>"Narrated the trade-off; took the hint and moved on."</td></tr>
+</tbody></table>
+
+<p>A senior interviewer marks down, in this order: code before a stated plan, silence, no trace, a cost claimed without derivation, and a bluff when the algorithm runs out.</p>
+
+<h3>The bar by level: hire and strong hire</h3>
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>A working solution to a medium; brute force first; one hand trace</td><td>Cost derived loop by loop; own edge case found before running</td><td>One hint, used within two minutes</td></tr>
+<tr><td>SDE-2</td><td>The right pattern from the limits; correct on the first run</td><td>A second approach compared; a follow-up solved unprompted</td><td>Turned into a tested data structure</td></tr>
+<tr><td>SDE-3</td><td>Two problems in the slot, or one with its hard follow-up</td><td>Streaming or concurrent version stated with its cost</td><td>Asked for late, after the baseline</td></tr>
+<tr><td>Staff, Principal</td><td>Assumptions, baseline, mergeable code, where you stop</td><td>Names the class of fault and the rule that prevents it</td><td>Rarely needed; a bluff costs more</td></tr>
+</tbody></table>
+
+<h2>Costs to know by heart</h2>
+<p class="for">For: Intern; SDE-1 if Big-O is new.</p>
+
+<p>Big-O says how work grows with the input size n: O(n) doubles when n doubles; O(log n) adds one step. The costs are those the OpenJDK class comments state.</p>
+
+<table>
+<thead><tr><th>Operation in Java</th><th>Cost</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td><code>a[i]</code>; <code>ArrayList.get(i)</code></td><td>O(1)</td><td><code>LinkedList.get(i)</code> walks: O(n)</td></tr>
+<tr><td><code>ArrayList.add(x)</code> at the end</td><td>amortised O(1)</td><td>Insert or remove mid-list, <code>contains</code>: O(n)</td></tr>
+<tr><td><code>HashMap</code>, <code>HashSet</code>: get, put, contains</td><td>O(1) average</td><td>If the hash spreads keys well; unordered</td></tr>
+<tr><td><code>TreeMap</code>, <code>TreeSet</code>: get, put, floor, ceiling</td><td>O(log n)</td><td>Sorted keys; drills 10 and 12</td></tr>
+<tr><td><code>PriorityQueue</code>: add, poll</td><td>O(log n)</td><td><code>peek</code> O(1); <code>remove(x)</code> and <code>contains</code> O(n)</td></tr>
+<tr><td><code>ArrayDeque</code> at either end</td><td>amortised O(1)</td><td>Stack: <code>push</code>, <code>pop</code>, <code>peek</code>; queue: <code>add</code>, <code>poll</code></td></tr>
+<tr><td><code>Arrays.sort</code>, <code>Collections.sort</code></td><td>O(n log n)</td><td>Then binary search: O(log n)</td></tr>
+<tr><td><code>s = s + t</code> inside a loop of n steps</td><td>O(n squared) in total</td><td>Each step copies; use a <code>StringBuilder</code></td></tr>
+</tbody></table>
+
+<p>Count the loops: nested loops are O(n squared) unless the inner pointer never moves back (a window takes 2n steps in all: O(n)). Amortised means averaged: an <code>ArrayList</code> sometimes copies its array to grow, yet n adds cost O(n). Recursion costs calls times work per call: two branches n deep is O(2^n) (subsets); halving gives log n levels, and a full pass per level O(n log n) (merge sort). Stack depth counts as space.</p>
+
+<h2>The moves, minute by minute</h2>
+
+<p>The marks below are the author's estimate (not measured); move them after your first two mocks. Meta's page gives coding 35 of its 45 minutes (two problems in a screen): rehearse the 35 column unless your invitation promises 45 minutes of problem time.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 130" role="img" aria-label="A 45 minute bar split into clarify 0 to 4, plan 4 to 9, code 9 to 29, trace 29 to 36, cost and follow-up 36 to 45"><rect class="fl" x="30.0" y="40" width="44.4" height="34"/><text x="52.2" y="61" text-anchor="middle">ask</text><rect class="fl" x="74.4" y="40" width="55.6" height="34"/><text x="102.2" y="61" text-anchor="middle">plan</text><rect class="fa" x="130.0" y="40" width="222.2" height="34"/><text x="241.1" y="61" text-anchor="middle" style="fill:#fff">code, talking</text><rect class="fl" x="352.2" y="40" width="77.8" height="34"/><text x="391.1" y="61" text-anchor="middle">trace</text><rect class="fl" x="430.0" y="40" width="100.0" height="34"/><text x="480.0" y="61" text-anchor="middle">cost, follow-up</text><line class="ln" x1="30.0" y1="74" x2="30.0" y2="84"/><text x="30.0" y="98" text-anchor="middle">0</text><line class="ln" x1="74.4" y1="74" x2="74.4" y2="84"/><text x="74.4" y="98" text-anchor="middle">4</text><line class="ln" x1="130.0" y1="74" x2="130.0" y2="84"/><text x="130.0" y="98" text-anchor="middle">9</text><line class="ln" x1="352.2" y1="74" x2="352.2" y2="84"/><text x="352.2" y="98" text-anchor="middle">29</text><line class="ln" x1="430.0" y1="74" x2="430.0" y2="84"/><text x="430.0" y="98" text-anchor="middle">36</text><line class="ln" x1="530.0" y1="74" x2="530.0" y2="84"/><text x="530.0" y="98" text-anchor="middle">45</text><text x="30" y="22">One problem, 45 minutes. Half gone and nothing typed: type the brute force.</text><text x="30" y="122">Minutes from the moment the problem is read out. Author's estimate, not measured.</text></svg><figcaption>Figure 7.1. The 45-minute clock for one problem. Protect the trace at minute 29 and the cost statement at 36.</figcaption></figure>
+
+<table>
+<thead><tr><th>45 min</th><th>35 min</th><th>What you do</th><th>What to say</th></tr></thead>
+<tbody>
+<tr><td class="num">0 to 4</td><td class="num">0 to 3</td><td>Restate; ask for the limits; two or three clarifying questions; one small example with its answer</td><td>"So given X, return Y. How large can n be? Can values be negative?"</td></tr>
+<tr><td class="num">4 to 9</td><td class="num">3 to 7</td><td>Brute force and its cost; the target cost from the limits; the pattern; the go-ahead</td><td>"Brute force is O(n squared) and n is 100,000, so I want O(n log n). A window avoids the rescan. Fine to start?"</td></tr>
+<tr><td class="num">9 to 29</td><td class="num">7 to 24</td><td>Code, narrating decisions not keystrokes; stub helpers first</td><td>"The left edge must never move back, so I take the max."</td></tr>
+<tr><td class="num">29 to 36</td><td class="num">24 to 30</td><td>Trace the sample and two edge cases by hand; fix what you find</td><td>"At right = 2 the window is... off by one, fixing it."</td></tr>
+<tr><td class="num">36 to 45</td><td class="num">30 to 35</td><td>Time and space, derived loop by loop; one follow-up of your own, then theirs</td><td>"O(n) time, O(alphabet) space. If this were a stream, I would..."</td></tr>
+</tbody></table>
+
+<p><b>Two problems.</b> Stop the first at minute 16 of 45 (18 at the latest), or 17 of 35, whatever its state: "I will park this with the brute force and move on." Rehearse with solutions 3 then 1 (author's marks, not measured). In 45: clarify to 2, plan to 4, code to 11, trace to 14, cost to 16; then clarify to 19, plan to 21, code to 33, trace to 38, cost and follow-up to 45. In 35: the same to 4, code to 12, trace to 15, cost to 17; then the same to 21, code to 29, trace to 33, cost to 35. <b>One hard problem.</b> By minute 12 (10 of 35) have a faster idea or be typing the brute force. Start the clock when the problem is read.</p>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; the first nine minutes</span>
+<p>Interviewer (I) and candidate (C), on the window problem in solution 1. Not a real interview.</p>
+<p><b>I:</b> Given a string, return the length of the longest stretch with no repeated character.</p>
+<p><b>C:</b> So "pwwkew" gives 3, from "wke". Is the stretch contiguous, as in a substring and not a subsequence? Is the case significant, and what is the alphabet? Can the string be empty? How long can it be?</p>
+<p><b>I:</b> Contiguous. Case matters. Any characters. Empty returns 0. Up to a hundred thousand characters.</p>
+<p><b>C:</b> Then quadratic is out. The brute force checks every start and end, which is O(n squared) even if I extend and stop at the first repeat. The waste is that a stretch with no repeats stays valid when I shrink it, so I should not restart from scratch. A sliding window: grow the right edge, and when a character repeats, move the left edge past its earlier position. I keep the last index of each character so the jump is one step. O(n) time. Shall I start?</p>
+<p><b>I:</b> Go ahead.</p></div>
+
+<h3>Read the limits first</h3>
+
+<p>The printed size is a hint to the intended solution. This is the competitive-programming rule of thumb for about one second in a compiled language such as Java (a convention, not a quotation); an interpreted language should aim one row tighter.</p>
+
+<table>
+<thead><tr><th>n</th><th>Target</th><th>Shapes that fit</th></tr></thead>
+<tbody>
+<tr><td>up to about 20</td><td>O(2^n), O(n!)</td><td>Backtracking, bitmask search</td></tr>
+<tr><td>up to a few hundred</td><td>O(n^3)</td><td>Triple loop, small DP (n = 500 is 125 million steps: borderline)</td></tr>
+<tr><td>up to a few thousand</td><td>O(n squared)</td><td>2-D DP, all pairs</td></tr>
+<tr><td>up to 100,000</td><td>O(n log n)</td><td>Sort, heap, binary search, window, hashing</td></tr>
+<tr><td>1,000,000</td><td>O(n log n) with a fast sort; O(n) is safest</td><td>One pass or one sort</td></tr>
+<tr><td>10,000,000 and more</td><td>O(n) or O(log n)</td><td>Single pass, formula, search on the answer</td></tr>
+</tbody></table>
+
+<h3>Clarifying questions that reveal the pattern</h3>
+
+<p>The mapping is the author's reading.</p>
+
+<table>
+<thead><tr><th>Ask</th><th>What the answer tells you</th></tr></thead>
+<tbody>
+<tr><td>Sorted?</td><td>Two pointers or binary search</td></tr>
+<tr><td>Contiguous (subarray, substring) or any subset?</td><td>Contiguous: window or prefix sums. Any subset: DP or backtracking</td></tr>
+<tr><td>Can values be negative?</td><td>Yes: a "shrink while too big" window fails; use prefix sums</td></tr>
+<tr><td>One answer, a count, or all answers?</td><td>One: DP or greedy. Count: counting DP. All: backtracking</td></tr>
+<tr><td>If X works, does X + 1 work?</td><td>Binary search on the answer</td></tr>
+<tr><td>Do tasks depend on each other? Are there cycles?</td><td>Topological sort; a graph search with a seen set</td></tr>
+<tr><td>Do edges have costs? Edges arriving one by one?</td><td>Dijkstra (or BFS if all costs are equal); union-find</td></tr>
+<tr><td>A list: can I change the links? Is the length known?</td><td>Relink in place; one pass with two pointers</td></tr>
+<tr><td>Does it fit in memory, or stream?</td><td>The "too big" follow-up: keep a window, a heap or a sketch</td></tr>
+<tr><td>Duplicates, empty input, in place?</td><td>Corner cases you will trace</td></tr>
+</tbody></table>
+
+<h2>When you are stuck</h2>
+
+<p class="for">For: all levels, Staff and Principal included.</p>
+<p>Climb these rungs in order, aloud, before you ask for anything. Each rung finds a different kind of fault, and Figure 7.2 shows where asking comes.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 250" role="img" aria-label="A hint ladder with six rungs, climbed in order. 1 say the brute force and what it wastes; 2 shrink the input; 3 break your own idea with a small case; 4 write the invariant and test it on four elements; 5 ask for a hint after about minute 12 of 45; 6 take the hint, restate it, test it, then code."><rect class="fl" x="30" y="8" width="350" height="30"/><text x="42" y="27">1  Say the brute force and what it wastes</text><text x="395" y="27">partial credit starts here</text><line class="ac" x1="205" y1="38" x2="205" y2="48"/><rect class="fl" x="30" y="48" width="350" height="30"/><text x="42" y="67">2  Shrink the input: draw 3 to 6 elements</text><text x="395" y="67">finds the missing fact</text><line class="ac" x1="205" y1="78" x2="205" y2="88"/><rect class="fl" x="30" y="88" width="350" height="30"/><text x="42" y="107">3  Break your own idea with a small case</text><text x="395" y="107">finds the wrong assumption</text><line class="ac" x1="205" y1="118" x2="205" y2="128"/><rect class="fl" x="30" y="128" width="350" height="30"/><text x="42" y="147">4  Write the invariant; test it on 4 elements</text><text x="395" y="147">finds the off-by-one</text><line class="ac" x1="205" y1="158" x2="205" y2="168"/><rect class="fa" x="30" y="168" width="350" height="30"/><text x="42" y="187" style="fill:#fff">5  Ask: is there a structure I should keep?</text><text x="395" y="187">after about minute 12 of 45</text><line class="ac" x1="205" y1="198" x2="205" y2="208"/><rect class="fa" x="30" y="208" width="350" height="30"/><text x="42" y="227" style="fill:#fff">6  Take the hint: restate it, test it, then code</text><text x="395" y="227">one light hint is usually fine</text></svg><figcaption>Figure 7.2. The hint ladder. Four rungs you climb alone, then one question, then the hint used. Times are the author's estimate (not measured).</figcaption></figure>
+
+<ol>
+<li><b>Brute force.</b> On "count subarrays that sum to k": "Every start and end, O(n squared); the waste is re-adding the same prefix." A stated brute force earns partial credit and points at the fix.</li>
+<li><b>Shrink the input.</b> On "is this a binary search tree": a 10 with children 5 and 15, then a 6 as the left child of the 15. Each parent check passes, yet 6 sits in the right subtree of 10. Carry a pair of bounds down, not the parent.</li>
+<li><b>Break your own idea.</b> "Slide a window, shrink when the sum is above k" on [5, -3, 1] with k = 3: the whole array sums to 3, but the window drops the 5 at once. The method must not rely on sums rising.</li>
+<li><b>Write the invariant you believe.</b> When code is nearly right and answers are wrong, stop editing and write the sentence that should hold after every step ("the window has no repeats and left never decreases"). Test it on four elements.</li>
+</ol>
+
+<div class="example"><span class="tag">INVENTED example: weak vs strong answer</span>
+<p><b>Weak:</b> Ten silent minutes, then "I'm stuck, what is the trick?" The interviewer says "think about what you recompute." The candidate says "okay" and rewrites the same double loop.</p>
+<p><b>Strong:</b> "I have the O(n squared) version; its cost is re-adding the same prefixes. Is there a structure I should keep between steps?" Interviewer: "What if you remembered the totals you have seen?" "A map from running total to count; at each j I look up total minus k. On [1, -1, 1] with k = 1 the totals are 0, 1, 0, 1 and the lookups give 1, 0, 2: three, which matches the three subarrays I can list. Coding it."</p>
+<p><i>Annotation: the strong candidate shows the work done first, names the cost, turns the hint into a data structure and tests it on a small case before typing. The weak one asked early and learned nothing from the answer. Some interviewers count any hint (author's estimate, not measured); the strong version still scores well because the recovery is fast.</i></p></div>
+
+<p><b>Tests, in this order.</b> The sample; empty and one element; all equal; sorted and reverse sorted; a zero or negative; the maximum size (reason about its time, do not run it); the case that breaks the trap in your pattern's row below.</p>
+
+<h2>The pattern selector</h2>
+<p class="for">For: all levels, Staff and Principal included.</p>
+<p>Chapter 8 is the reference behind this table: every pattern taught from zero with a tested template, trees, graphs, strings, math and the full dynamic-programming families, and a 180-problem practice list in six weeks. This chapter keeps the round and the moves.</p>
+
+<p>The rows are the author's split: type every row from memory except 18, which is recognise-only. Row 1 is solved in "Two first problems", starred rows in "Eight problems solved to the end"; chapter 8 types the rest as templates.</p>
+
+<table>
+<thead><tr><th>#</th><th>Pattern</th><th>Trigger in the problem</th><th>Java template line</th><th>Trap</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>Two pointers</td><td>Sorted array; a pair or triple with a target sum; in-place removal; palindrome check</td><td><code>while (lo &lt; hi) { s = a[lo] + a[hi]; if (s == t) ...; else if (s &lt; t) lo++; else hi--; }</code></td><td>Unsorted input: sort first and say O(n log n), or use a hash set. 3Sum: skip equal neighbours</td></tr>
+<tr><td class="num">2</td><td>Fast and slow pointers *</td><td>Middle of a list; has a cycle; where the cycle starts; nth node from the end</td><td><code>while (fast != null &amp;&amp; fast.next != null) { slow = slow.next; fast = fast.next.next; }</code></td><td>Test both <code>fast</code> and <code>fast.next</code>. Nth from end: move a lead pointer n steps first and check for null if the list is shorter</td></tr>
+<tr><td class="num">3</td><td>List relinking *</td><td>Reverse a list or a part; merge two sorted lists; remove a node</td><td><code>Node nx = cur.next; cur.next = prev; prev = cur; cur = nx;</code></td><td>Save <code>next</code> before you overwrite it; a dummy head removes the first-node case; return <code>prev</code>, not <code>cur</code></td></tr>
+<tr><td class="num">4</td><td>Sliding window *</td><td>Longest or shortest contiguous run under a rule that only gets worse as the run grows</td><td><code>for (r...) { add a[r]; while (broken) drop a[l++]; best = Math.max(best, r - l + 1); }</code></td><td>Negatives break it. A "last seen" jump must not move <code>l</code> back: <code>p &gt;= l</code></td></tr>
+<tr><td class="num">5</td><td>Prefix sums and a map *</td><td>Subarray with sum k, negatives allowed; equal counts of two things</td><td><code>cnt += seen.getOrDefault(total - k, 0); seen.merge(total, 1, Integer::sum);</code></td><td>Seed <code>{0: 1}</code>; read before you insert; use <code>long</code> if sums can pass 2 billion</td></tr>
+<tr><td class="num">6</td><td>Intervals and sweep line *</td><td>Ranges, meetings, "how many at once", merge, insert</td><td><code>if (iv[0] &lt;= last[1]) last[1] = Math.max(last[1], iv[1]); else out.add(iv);</code></td><td>Sort by start first; <code>Integer.compare</code>, never <code>a - b</code>. Do touching ranges merge? Ask. Sweep: at equal times process ends before starts</td></tr>
+<tr><td class="num">7</td><td>Monotonic stack</td><td>Next greater, next warmer, previous smaller, largest rectangle</td><td><code>while (!st.isEmpty() &amp;&amp; a[st.peek()] &lt; a[i]) ans[st.pop()] = i; st.push(i);</code></td><td>Store indexes, not values; strict or non-strict comparison decides ties</td></tr>
+<tr><td class="num">8</td><td>BFS and DFS *</td><td>Grid or graph; components; fewest steps with equal costs; flood fill</td><td><code>seen[ny][nx] = true; q.add(new int[] {ny, nx});</code></td><td>Mark when pushed, not popped. Deep recursion overflows the stack: use a queue or explicit stack</td></tr>
+<tr><td class="num">9</td><td>Tree recursion</td><td>Validate a BST, lowest common ancestor, height, path sums, build from traversals</td><td><code>return ok(n.left, lo, n.val) &amp;&amp; ok(n.right, n.val, hi);</code></td><td>Comparing a node only with its parent is wrong: pass bounds (as <code>long</code>). LCA: return yourself if you are p or q</td></tr>
+<tr><td class="num">10</td><td>Topological sort *</td><td>Prerequisites, build order, "is there a cycle", earliest finish</td><td><code>for (int w : adj.get(v)) if (--indeg[w] == 0) q.add(w);</code></td><td>Edge direction; fewer nodes popped than exist means a cycle</td></tr>
+<tr><td class="num">11</td><td>Union-find</td><td>"Connected?" with edges arriving one by one; groups; accounts that merge</td><td><code>parent[find(a)] = find(b);</code> with path halving in <code>find</code></td><td>Compare roots from <code>find</code>, never raw parents. Count components down by one per successful union only</td></tr>
+<tr><td class="num">12</td><td>Binary search on the answer *</td><td>"Least speed, capacity or days such that..."; if X works then X + 1 works</td><td><code>while (lo &lt; hi) { mid = lo + (hi - lo) / 2; if (ok(mid)) hi = mid; else lo = mid + 1; }</code></td><td>The check must be monotone; get the bounds right; ceiling division; <code>long</code> totals</td></tr>
+<tr><td class="num">13</td><td>Heap, top k, k-way merge</td><td>k largest or closest; a moving median; merging k sorted inputs; a stream</td><td><code>pq.add(x); if (pq.size() &gt; k) pq.poll();</code> (min-heap holds the k largest)</td><td><code>PriorityQueue</code> is a min-heap; avoid <code>a - b</code> comparators</td></tr>
+<tr><td class="num">14</td><td>Backtracking</td><td>All subsets, permutations, combinations, placements; n up to about 20</td><td><code>path.add(x); go(i + 1); path.remove(path.size() - 1);</code></td><td>Copy the path when you record it; duplicates need sort and skip; say 2^n out loud</td></tr>
+<tr><td class="num">15</td><td>Dynamic programming *</td><td>Fewest, most, count of ways; choices over a prefix; overlapping subproblems</td><td><code>dp[a] = Math.min(dp[a], dp[a - c] + 1);</code></td><td>Say the state in one sentence first; use <code>amount + 1</code> as infinity, not <code>MAX_VALUE</code>; check loop order</td></tr>
+<tr><td class="num">16</td><td>Dijkstra</td><td>Weighted shortest path, cheapest route</td><td><code>if (d &gt; dist[v]) continue;</code> after <code>pq.poll()</code></td><td>Negative edges break it; skip stale heap entries; <code>long</code> distances; equal costs mean plain BFS. Within k stops: the state is (node, stops), or k + 1 rounds of Bellman-Ford</td></tr>
+<tr><td class="num">17</td><td>Trie</td><td>Many words, prefix lookups, autocomplete, word search on a grid</td><td><code>node = node.next[c - 'a'] == null ? (node.next[c - 'a'] = new Trie()) : node.next[c - 'a'];</code></td><td>An end-of-word flag separates a word from a prefix; memory is 26 slots a node</td></tr>
+<tr><td class="num">18</td><td>Recognise only: bits, Fenwick, quickselect</td><td>Single number among pairs; point update with range sum; kth largest without sorting</td><td>Single number: <code>for (int x : a) r ^= x;</code> (pairs cancel); <code>for (i++; i &lt;= n; i += i &amp; -i) t[i] += d;</code></td><td>Fenwick is 1-indexed; quickselect is O(n) on average and O(n squared) worst case: pick a random pivot, kth largest is index n - k</td></tr>
+<tr><td class="num">19</td><td>Greedy</td><td>"Sort, then take"; the most meetings one room holds; the fewest ranges to remove; can you reach the end</td><td><code>if (r[0] &gt;= end) { kept++; end = r[1]; }</code> after sorting by end</td><td>Prove it by exchange or break it on a small case: coins {1, 3, 4} at 6. Sorting by start fails</td></tr>
+</tbody></table>
+
+<p>When two rows fit, take the cheaper one that meets the limit: subarray sum with negatives is row 5, not 4; "connected?" with edges arriving over time is row 11, not a fresh BFS each time.</p>
+
+
+
+<h2>Two first problems: a hash map and two pointers</h2>
+<p class="for">For: Intern, SDE-1.</p>
+
+<p><b>Two-sum, unsorted.</b> Trigger: two values adding to a target, unsorted. Brute force tries every pair, O(n squared). <b>Invariant:</b> at <code>j</code>, the map holds every value to its left, so one lookup finds an earlier partner. Cost: O(n) time and space. Trap: inserting before the lookup pairs <code>[3]</code> with itself for target 6.</p>
+
+<p><b>3Sum, row 1.</b> Trigger: a sorted or sortable input, a pair or triple with a target sum. Sort, fix the first value, then run sorted two-sum on the rest. <b>Invariant:</b> no pair outside <code>[lo, hi]</code> can reach zero: a low sum means <code>a[lo]</code> fails even with the largest partner left. Cost: O(n log n) plus O(n squared); O(n) for the copy. Trap: without the outer skip, <code>[-1, -1, 0, 1]</code> gives <code>[-1, 0, 1]</code> twice; without the inner skip, <code>[-2, 0, 0, 2, 2]</code> gives <code>[-2, 0, 2]</code> twice.</p>
+<pre>import java.util.HashMap;
+import java.util.Map;
+
+class Pairs {
+  static int[] twoSum(int[] a, int target) {    // unsorted: a hash map
+    Map&lt;Integer, Integer&gt; at = new HashMap&lt;&gt;();  // value -&gt; index
+    for (int j = 0; j &lt; a.length; j++) {
+      Integer i = at.get(target - a[j]);        // partner seen earlier?
+      if (i != null) return new int[] {i, j};
+      at.put(a[j], j);                          // only after the lookup
+    }
+    return null;
+  }
+}</pre>
+<p>Checked against brute force on 5,000 random arrays. The 3Sum code and its window-and-prefix-sum siblings are in chapter 8, "Two pointers, sliding windows and prefix sums"; here you only need to say the invariant aloud.</p>
+
+<h2>Eight problems solved to the end</h2>
+<p class="for">For: all levels; Staff and Principal type five of these cold for chapter 5's gate B.</p>
+
+<h3>1. Sliding window: the longest stretch with no repeated character (row 4)</h3>
+<p>The transcript above found the idea; here it is typed. <b>Invariant:</b> the window <code>[left, right]</code> has no repeats after each step, and <code>left</code> never decreases. Figure 7.3 follows "pwwkew".</p>
+<pre>import java.util.HashMap;
+import java.util.Map;
+
+class Window {
+  static int longest(String s) {
+    Map&lt;Character, Integer&gt; last = new HashMap&lt;&gt;(); // char -&gt; last index
+    int left = 0, best = 0;
+    for (int right = 0; right &lt; s.length(); right++) {
+      char ch = s.charAt(right);
+      Integer p = last.get(ch);
+      if (p != null &amp;&amp; p &gt;= left) left = p + 1;
+      last.put(ch, right);
+      best = Math.max(best, right - left + 1);
+    }
+    return best;
+  }
+}</pre>
+<p><b>Cost:</b> O(n) time (each index enters and leaves once), O(min(n, alphabet)) space. <b>Trap:</b> on "abba" the map says index 0 for the last 'a', but <code>left</code> is already 2, so the guard <code>p &gt;= left</code> keeps it; without it the code returns 3 instead of 2.</p>
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="String pwwkew with a bracketed window that grows on the right and jumps its left edge forward when a letter repeats"><rect class="fl" x="30" y="14" width="30" height="20"/><text x="45.0" y="27.0" text-anchor="middle">p</text><rect class="fl" x="60" y="14" width="30" height="20"/><text x="75.0" y="27.0" text-anchor="middle">w</text><rect class="fl" x="90" y="14" width="30" height="20"/><text x="105.0" y="27.0" text-anchor="middle">w</text><rect class="fl" x="120" y="14" width="30" height="20"/><text x="135.0" y="27.0" text-anchor="middle">k</text><rect class="fl" x="150" y="14" width="30" height="20"/><text x="165.0" y="27.0" text-anchor="middle">e</text><rect class="fl" x="180" y="14" width="30" height="20"/><text x="195.0" y="27.0" text-anchor="middle">w</text><rect class="ac" x="30" y="11" width="60" height="26"/><text x="230" y="28" text-anchor="start">right = 1: window pw, best 2</text><rect class="fl" x="30" y="58" width="30" height="20"/><text x="45.0" y="71.0" text-anchor="middle">p</text><rect class="fl" x="60" y="58" width="30" height="20"/><text x="75.0" y="71.0" text-anchor="middle">w</text><rect class="fl" x="90" y="58" width="30" height="20"/><text x="105.0" y="71.0" text-anchor="middle">w</text><rect class="fl" x="120" y="58" width="30" height="20"/><text x="135.0" y="71.0" text-anchor="middle">k</text><rect class="fl" x="150" y="58" width="30" height="20"/><text x="165.0" y="71.0" text-anchor="middle">e</text><rect class="fl" x="180" y="58" width="30" height="20"/><text x="195.0" y="71.0" text-anchor="middle">w</text><rect class="ac" x="90" y="55" width="30" height="26"/><text x="230" y="72" text-anchor="start">right = 2: w repeats, left jumps to 2, window w</text><rect class="fl" x="30" y="102" width="30" height="20"/><text x="45.0" y="115.0" text-anchor="middle">p</text><rect class="fl" x="60" y="102" width="30" height="20"/><text x="75.0" y="115.0" text-anchor="middle">w</text><rect class="fl" x="90" y="102" width="30" height="20"/><text x="105.0" y="115.0" text-anchor="middle">w</text><rect class="fl" x="120" y="102" width="30" height="20"/><text x="135.0" y="115.0" text-anchor="middle">k</text><rect class="fl" x="150" y="102" width="30" height="20"/><text x="165.0" y="115.0" text-anchor="middle">e</text><rect class="fl" x="180" y="102" width="30" height="20"/><text x="195.0" y="115.0" text-anchor="middle">w</text><rect class="ac" x="90" y="99" width="90" height="26"/><text x="230" y="116" text-anchor="start">right = 4: window wke, best 3</text><rect class="fl" x="30" y="146" width="30" height="20"/><text x="45.0" y="159.0" text-anchor="middle">p</text><rect class="fl" x="60" y="146" width="30" height="20"/><text x="75.0" y="159.0" text-anchor="middle">w</text><rect class="fl" x="90" y="146" width="30" height="20"/><text x="105.0" y="159.0" text-anchor="middle">w</text><rect class="fl" x="120" y="146" width="30" height="20"/><text x="135.0" y="159.0" text-anchor="middle">k</text><rect class="fl" x="150" y="146" width="30" height="20"/><text x="165.0" y="159.0" text-anchor="middle">e</text><rect class="fl" x="180" y="146" width="30" height="20"/><text x="195.0" y="159.0" text-anchor="middle">w</text><rect class="ac" x="120" y="143" width="90" height="26"/><text x="230" y="160" text-anchor="start">right = 5: w repeats at 2, left jumps to 3, window kew</text></svg><figcaption>Figure 7.3. A sliding window on "pwwkew". The blue frame is the current window; the left edge only ever moves right.</figcaption></figure>
+<h3>2. Prefix sums: count subarrays that sum to k, negatives allowed (row 5)</h3>
+<p>A subarray sum is the difference of two prefix sums, so at each position ask how many earlier prefixes equal <code>total - k</code>. A window fails here because with negatives the sum does not rise as the window grows. <b>Invariant:</b> the map holds every earlier prefix with its count.</p>
+<pre>import java.util.HashMap;
+import java.util.Map;
+
+class Prefix {
+  static int countEqualK(int[] nums, int k) {
+    Map&lt;Integer, Integer&gt; seen = new HashMap&lt;&gt;(); // prefix sum -&gt; times
+    seen.put(0, 1);
+    int total = 0, count = 0;
+    for (int x : nums) {
+      total += x;
+      count += seen.getOrDefault(total - k, 0);
+      seen.merge(total, 1, Integer::sum);
+    }
+    return count;
+  }
+}</pre>
+<p><b>Example:</b> [1, -1, 1] with k = 1 gives 3: each 1 alone, and the whole array. <b>Cost:</b> O(n) time, O(n) space. <b>Trap:</b> forget the seed <code>{0: 1}</code> and every subarray that starts at index 0 is missed.</p>
+<h3>3. Intervals: merge overlapping ranges (row 6)</h3>
+<p>Sorted by start, a range either touches the last output range or starts a new one. <b>Invariant:</b> the output is sorted, disjoint and covers every input range seen so far.</p>
+<pre>import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+class Merge {
+  static int[][] merge(int[][] intervals) {
+    int[][] a = intervals.clone(); // sort a copy of the row references
+    Arrays.sort(a, (x, y) -&gt; Integer.compare(x[0], y[0]));
+    List&lt;int[]&gt; out = new ArrayList&lt;&gt;();
+    for (int[] iv : a) {
+      int[] last = out.isEmpty() ? null : out.get(out.size() - 1);
+      if (last != null &amp;&amp; iv[0] &lt;= last[1]) {
+        last[1] = Math.max(last[1], iv[1]);
+      } else {
+        out.add(new int[] {iv[0], iv[1]});
+      }
+    }
+    return out.toArray(new int[0][]);
+  }
+}</pre>
+<p><b>Cost:</b> O(n log n) for the sort, O(n) after it. <b>Trap:</b> extend with <code>Math.max</code>, because [1,4] followed by [2,3] must stay [1,4]. For "how many meetings overlap", turn each range into +1 at the start and -1 at the end, sort the events and keep a running count.</p>
+<h3>4. Linked lists: reverse, middle, nth from the end, cycle start, merge (rows 2 and 3)</h3>
+<p>Fast and slow pointers find the middle (slow is there when fast runs out) and the cycle; a lead pointer n steps ahead finds the nth from the end; a dummy head makes merge uniform. In Floyd's cycle start, if the tail before the cycle is t nodes long, t steps from the meeting point also land on the cycle start, perhaps after whole laps (the distances agree modulo the cycle length). So restart one pointer at the head and step both once at a time: they meet at the start.</p>
+<pre>class Lists {
+  static class Node { int val; Node next; Node(int v) { val = v; } }
+
+  static Node reverse(Node head) {
+    Node prev = null;
+    while (head != null) {
+      Node next = head.next;            // save before overwriting
+      head.next = prev; prev = head; head = next;
+    }
+    return prev;
+  }
+
+  static Node middle(Node head) {   // second middle if the length is even
+    Node slow = head, fast = head;
+    while (fast != null &amp;&amp; fast.next != null) {
+      slow = slow.next; fast = fast.next.next;
+    }
+    return slow;
+  }
+
+  static Node nthFromEnd(Node head, int n) {   // n = 1 is the last node
+    Node lead = head;
+    for (int i = 0; i &lt; n; i++) {
+      if (lead == null) return null;           // list shorter than n
+      lead = lead.next;
+    }
+    Node trail = head;
+    while (lead != null) { lead = lead.next; trail = trail.next; }
+    return trail;
+  }
+
+  static Node cycleStart(Node head) {   // Floyd
+    Node slow = head, fast = head;
+    while (fast != null &amp;&amp; fast.next != null) {
+      slow = slow.next; fast = fast.next.next;
+      if (slow == fast) {
+        slow = head;
+        while (slow != fast) { slow = slow.next; fast = fast.next; }
+        return slow;
+      }
+    }
+    return null;
+  }
+
+  static Node merge(Node a, Node b) {   // dummy head: no first-node case
+    Node dummy = new Node(0), tail = dummy;
+    for (; a != null &amp;&amp; b != null; tail = tail.next)
+      if (b.val &lt; a.val) { tail.next = b; b = b.next; }
+      else { tail.next = a; a = a.next; }
+    tail.next = a != null ? a : b;
+    return dummy.next;
+  }
+}</pre>
+<p><b>Example:</b> on 1 to 5, reverse gives 5 to 1, the middle is 3, <code>nthFromEnd(head, 2)</code> is 4, and with 5 linked back to 3 <code>cycleStart</code> is 3; merging 1, 4 with 2, 3 gives 1, 2, 3, 4. <b>Cost:</b> each method is one pass, O(n) time and O(1) space; no hash set needed. <b>Trap:</b> with an even length <code>middle</code> returns the second of the two middle nodes, so say which you want.</p>
+<h3>5. Grid BFS: count the islands (row 8)</h3>
+<p>The baseline is a flood fill from every land cell, which is fine if each cell is visited once. <b>Invariant:</b> every cell that is queued is already marked seen, so nothing enters the queue twice.</p>
+<pre>import java.util.ArrayDeque;
+import java.util.Deque;
+
+class Islands {
+  static int count(char[][] grid) {
+    if (grid.length == 0) return 0;
+    int rows = grid.length, cols = grid[0].length, count = 0;
+    boolean[][] seen = new boolean[rows][cols];
+    int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int r = 0; r &lt; rows; r++) {
+      for (int c = 0; c &lt; cols; c++) {
+        if (grid[r][c] != '1' || seen[r][c]) continue;
+        count++;
+        seen[r][c] = true;
+        Deque&lt;int[]&gt; q = new ArrayDeque&lt;&gt;();
+        q.add(new int[] {r, c});
+        while (!q.isEmpty()) {
+          int[] cur = q.poll();
+          for (int[] d : dirs) {
+            int ny = cur[0] + d[0], nx = cur[1] + d[1];
+            if (ny &gt;= 0 &amp;&amp; ny &lt; rows &amp;&amp; nx &gt;= 0 &amp;&amp; nx &lt; cols
+                &amp;&amp; grid[ny][nx] == '1' &amp;&amp; !seen[ny][nx]) {
+              seen[ny][nx] = true;
+              q.add(new int[] {ny, nx});
+            }
+          }
+        }
+      }
+    }
+    return count;
+  }
+}</pre>
+<p><b>Example:</b> rows 110, 001 and 011 give 2; the diagonal from row 0 to row 1 does not join. <b>Cost:</b> O(rows x cols) time and space. <b>Trap:</b> marking on pop rather than push lets one cell be queued many times.</p>
+<h3>6. Binary search on the answer: the slowest eating speed that finishes in h hours (row 12)</h3>
+<p>If a speed works, a faster one works too, so the answer sits at the boundary of a monotone yes/no check. The reusable part is <code>minFeasible</code>; only the check changes between problems. <b>Invariant:</b> the answer stays inside <code>[lo, hi]</code>.</p>
+<pre>import java.util.function.IntPredicate;
+
+class Speed {
+  /** Smallest value in [lo, hi] with ok(value) true; ok is monotone. */
+  static int minFeasible(int lo, int hi, IntPredicate ok) {
+    while (lo &lt; hi) {
+      int mid = lo + (hi - lo) / 2;
+      if (ok.test(mid)) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  static int minSpeed(int[] piles, int h) {
+    int max = 0;
+    for (int p : piles) max = Math.max(max, p);
+    return minFeasible(1, max, s -&gt; {
+      long hours = 0;
+      for (int p : piles) hours += ((long) p + s - 1) / s; // ceiling
+      return hours &lt;= h;
+    });
+  }
+}</pre>
+<p><b>Example:</b> piles 4, 9, 6 with h = 6 give 4 (speed 3 needs 7 hours). <b>Cost:</b> O(n log max) time, O(1) space. <b>Trap:</b> ask whether h is at least the number of piles: below that no speed works, and this code returns <code>max</code> without saying so.</p>
+<h3>7. Dynamic programming: the fewest coins for an amount (row 15)</h3>
+<p>Say the state first: <code>dp[a]</code> is the fewest coins that make amount <code>a</code>. Each amount tries the last coin, which gives <code>dp[a - c] + 1</code>. Greedy (largest coin first) is wrong for coins {1, 3, 4} and amount 6: it gives 4+1+1, three coins, while 3+3 uses two.</p>
+<pre>import java.util.Arrays;
+
+class Coins {
+  static int change(int[] coins, int amount) {
+    int inf = amount + 1;               // larger than any real answer
+    int[] dp = new int[amount + 1];
+    Arrays.fill(dp, inf);
+    dp[0] = 0;
+    for (int a = 1; a &lt;= amount; a++)
+      for (int c : coins)
+        if (c &lt;= a &amp;&amp; dp[a - c] + 1 &lt; dp[a]) dp[a] = dp[a - c] + 1;
+    return dp[amount] == inf ? -1 : dp[amount];
+  }
+}</pre>
+<p><b>Cost:</b> O(amount x coins) time, O(amount) space.</p>
+<h3>8. Topological order: the critical path, in the transcript below (row 10)</h3>
+
+<h2>A hard problem, worked end to end</h2>
+<p class="for">For: SDE-3, Staff.</p>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; brute force to bitmask DP</span>
+<p><b>I:</b> An engineer starts at site 0 and visits every site once; <code>t[i][j]</code> is the minutes from i to j. Least total? Up to 16 sites; the sample is in <code>main</code> below.</p>
+<p><b>C:</b> Back to 0 at the end? Can <code>t[i][j]</code> differ from <code>t[j][i]</code>? <b>I:</b> No. Yes.</p>
+<p><b>C:</b> Every order of the other 15 is 15! = 1,307,674,368,000: out. Nearest-first fails on the sample: 0, 3, 2, 1 costs 5 + 1 + 9 = 15, but 0, 1, 3, 2 costs 6 + 4 + 1 = 11. Brute force repeats itself: after 0, 1, 3 and after 0, 3, 1 the rest is one problem, since only the set seen and the last site matter. State: (seen as a bitmask, last), 2^16 &times; 16 = 1,048,576 of them. Trace: {0, 1, 3} ending at 3 is 6 + 4 = 10, at 1 is 5 + 4 = 9; all four ending at 2 is min(10 + 1, 9 + 9) = 11, against 14 at 1 and 16 at 3. [Finds the state in the brute force's waste; checks it on paper before typing.]</p></div>
+<pre>import java.util.*;
+
+/** Least minutes from site 0 through every site once, no return. */
+class Route {
+  static int shortest(int[][] t) {
+    int n = t.length, all = (1 &lt;&lt; n) - 1, inf = Integer.MAX_VALUE / 2;
+    int[][] dp = new int[1 &lt;&lt; n][n];             // dp[seen][last]
+    for (int[] row : dp) Arrays.fill(row, inf);
+    dp[1][0] = 0;
+    for (int seen = 1; seen &lt;= all; seen += 2)   // odd: holds site 0
+      for (int last = 0; last &lt; n; last++)
+        for (int nx = 0; nx &lt; n; nx++)
+          if ((seen &gt;&gt; nx &amp; 1) == 0 &amp;&amp; dp[seen][last] &lt; inf) {
+            int to = seen | 1 &lt;&lt; nx, d = dp[seen][last] + t[last][nx];
+            dp[to][nx] = Math.min(dp[to][nx], d);  // to &gt; seen: later
+          }
+    return Arrays.stream(dp[all]).min().getAsInt();
+  }
+
+  static int brute(int[][] t, int at, int seen) {  // every order
+    if (seen == (1 &lt;&lt; t.length) - 1) return 0;
+    int best = Integer.MAX_VALUE;
+    for (int nx = 0; nx &lt; t.length; nx++)
+      if ((seen &gt;&gt; nx &amp; 1) == 0)
+        best = Math.min(best, t[at][nx] + brute(t, nx, seen | 1 &lt;&lt; nx));
+    return best;
+  }
+
+  public static void main(String[] args) {
+    int[][] t = {{0, 6, 9, 5}, {6, 0, 9, 4}, {9, 9, 0, 1}, {5, 4, 1, 0}};
+    System.out.println(shortest(t) + " = " + brute(t, 0, 1));
+    Random rnd = new Random(7);
+    for (int run = 0; run &lt;= 2_000; run++) {     // 2,000 checks, then 20
+      int n = run &lt; 2_000 ? 1 + rnd.nextInt(9) : 20;
+      int[][] r = new int[n][n];
+      for (int[] row : r) Arrays.setAll(row, j -&gt; rnd.nextInt(100));
+      long t0 = System.nanoTime();
+      int best = shortest(r);
+      if (n &lt; 10 &amp;&amp; best != brute(r, 0, 1)) throw new AssertionError(run);
+      if (n == 20) System.out.println("20 sites: " + best + ", "
+          + (System.nanoTime() - t0) / 1_000_000 + " ms");
+    }
+  }
+}</pre>
+<p>Run on OpenJDK 25 with <code>java --source 21 Route.java</code>: <code>11 = 11</code>, then <code>20 sites: 115, 692 ms</code>; no random check threw. That was the quickest of eight runs, one session, on a laptop shared with other jobs; the slowest took 10 s.</p>
+<p><b>Cost.</b> O(2^n n&sup2;) time, O(2^n n) space: 2^20 &times; 400 = 419,430,400 steps at 20 sites. At 25 the table alone is 2^25 &times; 25 ints, 3.4 GB: say where exact stops. <b>Order:</b> adding a site sets a bit, so <code>to</code> &gt; <code>seen</code>; rising numbers fill each set before any that extends it. <b>Follow-ups:</b> back to 0, take the min of <code>dp[all][last] + t[last][0]</code>; print the route, keep a parent table and walk it back; 40 sites, nearest-first then 2-opt swaps, a heuristic with no guarantee.</p>
+
+<h2>A senior answer, as a transcript</h2>
+<p class="for">For: SDE-2, SDE-3, Staff, Principal.</p>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; senior-grade answer</span>
+<p>Not a real interview or any company's question. "I" is the interviewer, "C" the candidate; brackets mark the senior signal.</p>
+<p><b>I:</b> A build has tasks. Each takes some whole number of days. Some pairs say "A must finish before B starts". Independent tasks can run at the same time. How soon can the whole build finish?</p>
+<p><b>C:</b> Three questions. Unlimited parallel workers, or a cap? Can the input contain a cycle, and if so, what do you want back? Can a duration be zero? [Three things that change the algorithm: capacity, validity, edge values.]</p>
+<p><b>I:</b> Unlimited workers. Report a cycle. Durations are at least 1.</p>
+<p><b>C:</b> Then a task's finish day is its own duration plus the latest finish among its prerequisites, and the answer is the largest finish day. The chain that sets it is the critical path: delay any task on it and the build slips. That is a longest path in a DAG. On a general graph that is hard, but with no cycle one pass in topological order is enough, O(V + E). On your sample, A 3 days, B 2, C 4, D 1: D waits for the later of B at day 5 and C at day 7, so 8 days via A, C, D. [Names the problem class and why it is easy here, before coding.]</p>
+<p><b>I:</b> Why not recursion with a memo?</p>
+<p><b>C:</b> It works and is shorter, but a chain of a hundred thousand tasks overflows Java's stack, and I need the cycle check anyway. Kahn's algorithm gives both: fewer tasks popped than exist means a cycle. [Chooses on a failure mode, not taste.]</p>
+<p><b>C:</b> (types the listing below, saying what <code>finish</code>, <code>from</code> and <code>indeg</code> mean.) Tests by hand: one task; the sample, 8 and A, C, D; a tie, where either path is valid and I should say so; a two-task cycle, which returns null; and an empty plan, where my code would fail on <code>from[0]</code>, so I want to know whether that input exists. [Finds the crash in her own code and asks, rather than guessing.]</p>
+<p><b>I:</b> Now only two workers.</p>
+<p><b>C:</b> That changes the problem: with a worker cap, the minimum build time is NP-hard in general, so there is no clean exact algorithm at scale. I can give a bound and a heuristic. The answer is at least the critical path and at least the total work divided by two, rounded up. A practical heuristic is list scheduling: when a worker is free, give it the ready task with the longest remaining path to the end. It is not optimal: independent tasks of 3, 3, 2, 2 and 2 days, handed out longest first, finish at day 7, while {3, 3} and {2, 2, 2} finish at 6. [Knows where the clean answer ends, gives a bound and a named heuristic, does not bluff.]</p>
+<p><b>I:</b> C changes from 4 days to 6. What do you recompute?</p>
+<p><b>C:</b> Two things, separately. Earliest finishes: a task depends only on its ancestors, so only C and its descendants move. C becomes 9, D becomes 10. The path stays A, C, D, because C was on it and got longer; every chain through C grew by 2 and no other did. If C had shrunk to 1 day, A, C, D would be 5 and A, B, D would be 6, so the path becomes A, B, D: B joins it, and C leaves it with 1 day of slack. Slack is different: latest times are measured back from the end, and the end moved, so the backward pass reruns over every task; B is not downstream of C, yet its slack goes from 2 to 4. [Separates what a change touches from what it can reorder, and states the limit.]</p>
+<p><b>I:</b> Which tasks have slack?</p>
+<p><b>C:</b> Run the same pass backwards for the latest allowed finish; slack is latest minus earliest. Critical tasks have zero. In the original sample B has slack 2: it may finish as late as day 7. One more pass, same cost.</p></div>
+
+<p>None of the signals needed a cleverer algorithm. The code:</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+class Crit {
+  record Plan(int days, List&lt;Integer&gt; path) {}
+
+  /** Each edge is {before, after}. Returns null when there is a cycle. */
+  static Plan criticalPath(int[] dur, int[][] edges) {
+    int n = dur.length;
+    int[] indeg = new int[n];
+    List&lt;List&lt;Integer&gt;&gt; adj = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; n; i++) adj.add(new ArrayList&lt;&gt;());
+    for (int[] e : edges) {
+      adj.get(e[0]).add(e[1]);
+      indeg[e[1]]++;
+    }
+    int[] finish = new int[n];   // earliest finish of each task
+    int[] from = new int[n];     // predecessor that set that finish
+    Deque&lt;Integer&gt; q = new ArrayDeque&lt;&gt;();
+    for (int i = 0; i &lt; n; i++) {
+      finish[i] = dur[i];
+      from[i] = -1;
+      if (indeg[i] == 0) q.add(i);
+    }
+    int done = 0;
+    while (!q.isEmpty()) {
+      int v = q.poll();
+      done++;
+      for (int w : adj.get(v)) {
+        if (finish[v] + dur[w] &gt; finish[w]) {
+          finish[w] = finish[v] + dur[w];
+          from[w] = v;
+        }
+        if (--indeg[w] == 0) q.add(w);
+      }
+    }
+    if (done &lt; n) return null;
+    int last = 0;
+    for (int i = 1; i &lt; n; i++) if (finish[i] &gt; finish[last]) last = i;
+    List&lt;Integer&gt; path = new ArrayList&lt;&gt;();
+    for (int v = last; v != -1; v = from[v]) path.add(0, v);
+    return new Plan(finish[last], path);
+  }
+}</pre>
+
+<p><b>Example:</b> the sample gives 8 days, path 0, 2, 3; a two-task cycle gives null. <b>Hack sheet.</b> Template: <code>finish[w] = max(finish[w], finish[v] + dur[w])</code> when relaxing v to w, remembering the predecessor. Trap: duration on the node versus on the arrow; reading the answer from the last popped node instead of the maximum.</p>
+
+<h2>Follow-ups after each solved problem</h2>
+<p class="for">For: SDE-2, SDE-3, Staff, Principal.</p>
+
+<p>The author's reading of the next question after each solution.</p>
+
+<table>
+<thead><tr><th>Problem</th><th>Likely next question</th><th>A sound short answer</th><th>Too big, streaming or online</th></tr></thead>
+<tbody>
+<tr><td>Window</td><td>At most k distinct characters instead?</td><td>Keep a count map; shrink while the map has more than k keys.</td><td>Keep only the window and its counts; memory is the window size.</td></tr>
+<tr><td>Prefix sums</td><td>The longest such subarray?</td><td>Store the first index of each prefix, not a count, and take the largest gap.</td><td>The map grows with distinct prefixes; for a stream, say so and bound the range or sample.</td></tr>
+<tr><td>Intervals</td><td>Insert one range into an already merged list?</td><td>Binary search the position, merge the neighbours it touches: O(log n) to find, O(n) to rebuild.</td><td>A sorted map keyed by start gives online inserts in O(log n).</td></tr>
+<tr><td>Lists</td><td>Reverse in groups of k? A doubly linked list?</td><td>Reverse k nodes, reconnect the tail to the next group; a doubly linked list also repairs <code>prev</code>.</td><td>Lists are already streaming-friendly; ask whether you may hold the nodes.</td></tr>
+<tr><td>Grid BFS</td><td>Shortest path from a source to a target?</td><td>The same queue, carrying a distance; the first time you pop the target is the answer.</td><td>A grid larger than memory: process in tiles and merge components with union-find.</td></tr>
+<tr><td>Search on answer</td><td>Why is the check monotone?</td><td>A faster speed never needs more hours; if you cannot say why, the pattern does not apply.</td><td>The check can stream over the data, so memory stays O(1).</td></tr>
+<tr><td>Coins</td><td>Count the ways instead? Reconstruct the coins?</td><td>Swap min for a sum with the coin loop outermost; store the last coin per amount to rebuild.</td><td>The table is O(amount); a huge amount needs a different idea, so ask for its range.</td></tr>
+<tr><td>Critical path</td><td>Only two workers? A cycle?</td><td>NP-hard; give the two lower bounds and list scheduling. A cycle is detected by a short pop count.</td><td>New arrows into old nodes can lift descendants; incremental update is the hard part.</td></tr>
+</tbody></table>
+
+<h3>Two follow-ups worked to the end</h3>
+<p class="for">For: SDE-3, Staff.</p>
+
+<p>At SDE-3 the follow-up often decides the round (author's reading). Two are worked in the web edition, with code: "now the log never ends, report the k largest" (a min-heap of size k, O(log k) an update; ten machines merge exactly for the top k but not for "the k most frequent users", which one machine can hide) and "entries expire" (an LRU with expiry: purge the dead before evicting a live key, with the clock injected so a test needs no sleep).</p>
+
+<h2>Coding at Staff and Principal</h2>
+<p class="for">For: Staff, Principal.</p>
+
+<p>Usually one unseen medium on a clock, or a screen; some Principal loops have none (chapter 17, "How the loop differs"). The bar changes, not the problem (author's estimate, not measured): assumptions before code, a baseline before the clever version, code a colleague could merge (honest names, tests named as sentences, errors handled), what breaks at a hundred times the size, and where you stop optimising. A bluff costs more than a hint. Some Indian employers use Principal for Staff scope (chapter 17, "What the published ladders say"): if your loop codes, run the timed medium too.</p>
+
+<p><b>The Principal bar</b> (author's estimate, not measured). The problem is a pretext; the interviewer watches whether you treat code as a decision with a blast radius. Say what you would not build and why; name the class of fault, not the instance; give the rule, its owner and the check inside two minutes; keep the code plain, since a clever line here reads as a habit you would spread. Out-coding the room without naming the rule scores as a strong Senior.</p>
+
+<h3>A timed medium, worked</h3>
+<p><b>The drill.</b> Before the Solutions appendix's follow-up to drill 3 (a list version), set 35 minutes, turn autocomplete off and record yourself solving aloud: k services each write a log of timestamps that never go down; return one iterator over all of them in order, without loading the logs into memory. Then uncover the answer and score its five bold lines: five inside 35 minutes passes at Staff, four is SDE-3 pace, and a miss on line 3 fails at any level (author's bar, not measured). Retake on drill 9 or 10 two days later.</p>
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; five of five at minute 31</span>
+<p><b>1. Two questions that change the code.</b> "How many logs, how long? Equal timestamps: any order? A log going back: skip or fail?" Told: up to a thousand logs of millions of lines; ties in log order; fail loudly.</p>
+<p><b>2. The baseline and its cost, first.</b> "Sorting everything is O(N log N) time and O(N) memory, which you ruled out. A min-heap holds one head per log, by timestamp then log: O(log k) a value, O(N log k) in all, O(k) memory."</p>
+<p><b>3. Your own tests, named as sentences, pass on the first run; bad input is refused with a message.</b> The class below, typed from minute 7 to 25, and its tests: "merges three sorted logs into one sorted stream"; "no logs, or only empty logs, give an empty stream"; "a log that goes back in time fails, naming the log and both values".</p>
+<p><b>4. What breaks first at a hundred times.</b> "A hundred thousand open files hit the open-file limit before the heap costs anything: merge a thousand at a time into sorted files, then merge those."</p>
+<p><b>5. Where you stop.</b> "Here; no parallel merge until a profile blames the heap."</p></div>
+<pre>import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.PriorityQueue;
+
+/** Merges logs whose values never go down; ties leave in log order. */
+class MergeK implements Iterator&lt;Long&gt; {
+  private record Head(long value, int log) {}
+
+  private final List&lt;Iterator&lt;Long&gt;&gt; logs;
+  private final PriorityQueue&lt;Head&gt; heap = new PriorityQueue&lt;&gt;(
+      Comparator.comparingLong(Head::value).thenComparingInt(Head::log));
+  private IllegalStateException failed;    // thrown by the next call
+
+  MergeK(List&lt;Iterator&lt;Long&gt;&gt; logs) {
+    this.logs = List.copyOf(logs);           // a null log fails here
+    for (int i = 0; i &lt; this.logs.size(); i++) pull(i, Long.MIN_VALUE);
+  }
+
+  @Override public boolean hasNext() {
+    return failed != null || !heap.isEmpty();
+  }
+
+  @Override public Long next() {
+    if (failed != null) throw failed;
+    Head h = heap.poll();
+    if (h == null) throw new NoSuchElementException();
+    try { pull(h.log(), h.value()); }        // refill after taking
+    catch (IllegalStateException e) { failed = e; }
+    return h.value();                        // this value is still good
+  }
+
+  private void pull(int i, long previous) {
+    Iterator&lt;Long&gt; it = logs.get(i);
+    if (!it.hasNext()) return;
+    long v = it.next();
+    if (v &lt; previous) throw new IllegalStateException(
+        "log " + i + " went back: " + v + " after " + previous);
+    heap.add(new Head(v, i));
+  }
+}</pre>
+<p>Line 3's tests, as plain checks with no framework. One file named <code>MergeKTest.java</code>: both blocks' imports, this class first, then <code>MergeK</code>.</p>
+<pre>import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.List;
+
+/** MergeK's three tests, named as sentences. */
+class MergeKTest {
+  public static void main(String[] args) {
+    test("merges three sorted logs into one sorted stream",
+        drain(List.of(log(1, 4, 9), log(2, 3), log(1, 8)))
+            .equals(List.of(1L, 1L, 2L, 3L, 4L, 8L, 9L)));
+    test("no logs, or only empty logs, give an empty stream",
+        drain(List.of()).isEmpty()
+            &amp;&amp; drain(List.of(log(), log())).isEmpty());
+    test("a log that goes back in time fails, naming the log and both"
+        + " values", "log 1 went back: 3 after 5".equals(
+            errorOf(List.of(log(1), log(5, 3)))));
+    MergeK m = new MergeK(List.of(log(1, 5, 3)));  // the trap below
+    try { while (m.hasNext()) System.out.println(m.next()); }
+    catch (IllegalStateException e) { System.out.println(e); }
+  }
+
+  static Iterator&lt;Long&gt; log(long... values) {
+    return Arrays.stream(values).boxed().iterator();
+  }
+
+  static List&lt;Long&gt; drain(List&lt;Iterator&lt;Long&gt;&gt; logs) {
+    List&lt;Long&gt; out = new ArrayList&lt;&gt;();
+    new MergeK(logs).forEachRemaining(out::add);
+    return out;
+  }
+
+  static String errorOf(List&lt;Iterator&lt;Long&gt;&gt; logs) {
+    try { drain(logs); return null; }
+    catch (IllegalStateException e) { return e.getMessage(); }
+  }
+
+  static void test(String sentence, boolean passed) {
+    if (!passed) throw new AssertionError("FAILED: " + sentence);
+    System.out.println("ok  " + sentence);
+  }
+}</pre>
+<p><b>Trap.</b> Refilling inside <code>next</code> means a bad read can throw after a good value has left the heap: the first version of this class, on one log [1, 5, 3], gave 1, then the exception, and 5 was lost. Now <code>next</code> keeps the exception for the call after and <code>hasNext</code> stays true until then, so <code>forEachRemaining</code> meets the failure, not a short stream. Run on OpenJDK 25 with <code>java --source 21 MergeKTest.java</code>: three lines, each "ok" and its sentence, then</p>
+<pre>1
+5
+java.lang.IllegalStateException: log 0 went back: 3 after 5</pre>
+<p>and 3,000 random sets of up to five logs matched a plain sort.</p>
+
+<h3>A worked code-reading screen</h3>
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; a code-reading screen, ranked</span>
+<p>Not a real interview. "This shipped last week. Review it like a colleague's pull request, and rank what you find."</p>
+<pre>import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+
+/** At most limit calls per user in any windowMs. */
+class Limiter {
+  private final int limit;
+  private final long windowMs;
+  private final Map&lt;String, Deque&lt;Long&gt;&gt; hits = new HashMap&lt;&gt;();
+
+  Limiter(int limit, long windowMs) {
+    this.limit = limit;
+    this.windowMs = windowMs;
+  }
+
+  /** Called from every request thread. */
+  boolean allow(String user, long now) {
+    Deque&lt;Long&gt; q = hits.get(user);
+    if (q == null) {
+      q = new ArrayDeque&lt;&gt;();
+      hits.put(user, q);
+    }
+    while (!q.isEmpty() &amp;&amp; q.peekFirst() &lt;= now - windowMs) q.pollFirst();
+    if (q.size() &gt; limit) return false;
+    q.addLast(now);
+    return true;
+  }
+}
+// The only test: limit 3, window 1000 ms; calls at 0, 1, 2 all allowed.</pre>
+<p><b>1. The race.</b> Every request thread calls <code>allow</code>, and <code>HashMap</code> and <code>ArrayDeque</code> are not thread-safe: two first calls for one user each put a deque and one is lost; concurrent adds corrupt the count or throw. It shows only under load, where no unit test looks. Fix: <code>ConcurrentHashMap.computeIfAbsent</code>, then <code>synchronized (q)</code> around the trim, check and add.</p>
+<p><b>2. The bug.</b> <code>q.size() &gt; limit</code> lets limit + 1 calls through; use <code>&gt;=</code>. Every user gets one extra call a window.</p>
+<p><b>3. The missing test.</b> The only test stays under the limit, which is why 2 shipped. Write it first: a call at 3 is refused, one at 1000 allowed. Bonus: idle users are never removed.</p>
+<p>[Ranks by harm in production and how late each would be found, then fixes in another order: the failing test, the bug, the lock.]</p>
+<p><b>The Principal move.</b> Rate limiting leaves every service: one shared limiter, in the gateway or a client library the platform team owns; a lint rule flags a <code>HashMap</code> or <code>ArrayDeque</code> field in any class served per request; the library's build runs the parallel stress below on every change.</p>
+</div>
+<p>The stress: paste this <code>main</code> into <code>Limiter</code>, with <code>import java.util.stream.IntStream;</code>. The parallel stream ran on 8 threads (common pool plus caller, 8 cores).</p>
+<pre>/** One thread, then 120 parallel runs: 16,000 calls, 4 users, time 0. */
+public static void main(String[] a) {
+  Limiter one = new Limiter(1000, 1000);       // 4 users x 1,000 = 4,000
+  int alone = 0, exact = 0, wrong = 0, threw = 0;
+  for (int i = 0; i &lt; 16_000; i++) if (one.allow("u" + i % 4, 0)) alone++;
+  for (int run = 0; run &lt; 120; run++) {
+    Limiter lim = new Limiter(1000, 1000);
+    try {
+      long yes = IntStream.range(0, 16_000).parallel()
+          .filter(i -&gt; lim.allow("u" + i % 4, 0)).count();
+      if (yes == 4_000) exact++; else wrong++;
+    } catch (RuntimeException e) { threw++; }
+  }
+  System.out.println("one thread: " + alone + "; 120 parallel runs: "
+      + exact + " exact, " + wrong + " wrong, " + threw + " threw");
+}</pre>
+<p>Run three times, one session. Shipped: <code>one thread: 4004; 120 parallel runs: 0 exact, 36 wrong, 84 threw</code>, then 0, 53, 67 and 0, 14, 106; 4,004 is fault 2's extra call for each of 4 users. Only <code>&gt;=</code> fixed: 4000, and 17, 6 and 30 exact. Both fixed: 4000, and 120 exact each time. If yours are all exact, raise the call count. More: chapter 14's "A worked 60-minute round, with a planted bug" and its practice loop.</p>
+
+<h3>The Principal screen, 20 to 30 minutes</h3>
+<p class="for">For: Principal.</p>
+
+<p>A Principal loop codes in one screen or none (chapter 17, "How the loop differs"). For 25 minutes (author's estimate, not measured): 2 context, 8 reading and ranking aloud, 5 the top fix's failing test, 5 rule, owner and check, 5 their questions. On the <code>Limiter</code> of "A worked code-reading screen":</p>
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; rule, owner and check</span>
+<p><b>I:</b> You fixed the race. Done?</p>
+<p><b>C:</b> For this file. I count the services that hand-roll a limiter: say eleven, two in payments. Rule: every per-request limit goes through the gateway's limiter. Owner: the platform team. Check: a lint failing any build with a <code>HashMap</code> field in a request handler.</p>
+<p><b>I:</b> Eleven teams will push back.</p>
+<p><b>C:</b> A week each, payments first, the rest at their next change; the lint stops a twelfth today.</p></div>
+<p>Chapter 17's "What the bar looks like": counting first is the Problem finding row; a rule binding services not yet written, Reach; retiring the eleven, Saying no. The fix without the rule reads as Staff.</p>
+
+<h2>A design-a-class problem: the LRU cache</h2>
+<p class="for">For: all levels, Staff and Principal included.</p>
+
+<p>Some prompts are not a pattern but a small class: "a cache of capacity n whose get and put each run in O(1), evicting the least recently used key". It tests whether you choose an invariant before typing and keep it true in every method (author's reading).</p>
+
+<p><b>Idea.</b> A hash map gives O(1) lookup but no order; a doubly linked list gives O(1) move-to-front and drop-from-the-back but no lookup. Keep both on the same nodes, the list running from most to least recent between two sentinels, so no method special-cases an empty list or an end node. Say first that Java's library already joins the two: a <code>LinkedHashMap</code> built with <code>super(16, 0.75f, true)</code> (access order) and <code>removeEldestEntry</code> returning <code>size() &gt; cap</code> is an LRU cache in two lines; Oracle's API calls access order "well-suited to building LRU caches". Then offer the hand-rolled version (Figure 7.4), which interviewers usually want (author's reading).</p>
+
+<figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="A map with keys 3 and 1, each pointing at its node in a list. The list runs head, 3 then 1, tail, most recent first. Node 2 with value 20 is crossed out as evicted."><text x="20" y="41">map</text><rect class="fl" x="170" y="22" width="60" height="28"/><text x="200" y="41" text-anchor="middle">key 3</text><rect class="fl" x="300" y="22" width="60" height="28"/><text x="330" y="41" text-anchor="middle">key 1</text><line class="ac" x1="200" y1="50" x2="200" y2="100"/><line class="ac" x1="330" y1="50" x2="330" y2="100"/><rect class="fl" x="430" y="22" width="80" height="28"/><text x="470" y="41" text-anchor="middle">2 : 20</text><line class="ac" x1="430" y1="50" x2="510" y2="22"/><text x="470" y="68" text-anchor="middle">evicted by put(3, 30)</text><text x="20" y="121">list</text><rect class="fl" x="60" y="100" width="70" height="34"/><text x="95" y="121" text-anchor="middle">head</text><line class="ln" x1="130" y1="111" x2="160" y2="111"/><line class="ln" x1="130" y1="123" x2="160" y2="123"/><rect class="fa" x="160" y="100" width="80" height="34"/><text x="200" y="121" text-anchor="middle" style="fill:#fff">3 : 30</text><line class="ln" x1="240" y1="111" x2="290" y2="111"/><line class="ln" x1="240" y1="123" x2="290" y2="123"/><rect class="fa" x="290" y="100" width="80" height="34"/><text x="330" y="121" text-anchor="middle" style="fill:#fff">1 : 10</text><line class="ln" x1="370" y1="111" x2="400" y2="111"/><line class="ln" x1="370" y1="123" x2="400" y2="123"/><rect class="fl" x="400" y="100" width="70" height="34"/><text x="435" y="121" text-anchor="middle">tail</text><text x="200" y="152" text-anchor="middle">most recent</text><text x="330" y="152" text-anchor="middle">least recent</text><text x="60" y="184">get(1) moved 1 forward; put(3, 30) found the map full and dropped tail.prev.</text></svg><figcaption>Figure 7.4. The cache of capacity 2 after put(1, 10), put(2, 20), get(1) and put(3, 30): key 2 was the least recent and was evicted.</figcaption></figure>
+
+<pre>import java.util.HashMap;
+import java.util.Map;
+
+/** Hand-rolled: a map to nodes plus a doubly linked list. */
+class Lru {
+  private static final class Node {
+    final int key;
+    int val;
+    Node prev, next;
+    Node(int key, int val) { this.key = key; this.val = val; }
+  }
+
+  private final int cap;
+  private final Map&lt;Integer, Node&gt; map = new HashMap&lt;&gt;();
+  private final Node head = new Node(0, 0);  // sentinel: most recent
+  private final Node tail = new Node(0, 0);  // sentinel: least recent
+
+  Lru(int cap) {
+    if (cap &lt; 1) throw new IllegalArgumentException("cap &lt; 1");
+    this.cap = cap;
+    head.next = tail;
+    tail.prev = head;
+  }
+
+  /** Returns -1 when absent; a hit becomes the most recent. */
+  int get(int key) {
+    Node n = map.get(key);
+    if (n == null) return -1;
+    unlink(n);
+    addFront(n);
+    return n.val;
+  }
+
+  void put(int key, int val) {
+    Node n = map.get(key);
+    if (n != null) {            // update counts as a use
+      n.val = val;
+      unlink(n);
+      addFront(n);
+      return;
+    }
+    if (map.size() == cap) {    // evict before inserting
+      Node old = tail.prev;
+      unlink(old);
+      map.remove(old.key);      // why the node stores its key
+    }
+    n = new Node(key, val);
+    map.put(key, n);
+    addFront(n);
+  }
+
+  private void unlink(Node n) {
+    n.prev.next = n.next;
+    n.next.prev = n.prev;
+  }
+
+  private void addFront(Node n) {
+    n.next = head.next;
+    n.prev = head;
+    head.next.prev = n;
+    head.next = n;
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; the trace to say aloud</span>
+<p>Capacity 2. put(1, 10) and put(2, 20): the list is head, 2, 1, tail. get(1) returns 10 and moves 1 to the front: head, 1, 2, tail. put(3, 30): the map is full, so <code>tail.prev</code>, key 2, is unlinked and removed from the map, and 3 goes to the front: head, 3, 1, tail. Then get(2) returns -1, get(1) returns 10 and get(3) returns 30. Run, with both versions checked against a list model on 3,000 random runs.</p></div>
+
+<p><b>Cost.</b> O(1) average per get and put, from the hash map; O(capacity) space. <b>Trap.</b> In the library version, the two-argument constructor keeps insertion order, so a get is not a use and the wrong key is evicted.</p>
+
+<p><b>The follow-up: make it thread-safe.</b> One lock around get and put is correct. A read-write lock does not help, and saying why is the senior signal: every get moves a node, so a get is a write. Oracle's API says the same of access-ordered maps: "merely querying the map with get is a structural modification". To scale, stripe the keys by hash, each stripe a smaller cache with its own lock, and measure first. <b>Next questions.</b> "Least frequently used": the next section. "Count hits in the last five minutes": the section after it. "Entries expire": worked in "Two follow-ups worked to the end".</p>
+<p>Measured on OpenJDK 25 (8 threads, shared laptop): striping did not beat one lock, so measure first. <b>Striping's price:</b> eviction is per stripe; with capacity 4 in 2 stripes, keys 0, 2 and 4 share stripe 0, so put(4) evicts 0 while stripe 1 is empty. The code is in the web edition.</p>
+
+<h2>Two design-flavoured problems: a hit counter and least frequently used</h2>
+<p class="for">For: SDE-1 to Principal.</p>
+
+<p><b>Hit counter.</b> "Count the hits in the last five minutes; calls arrive in time order." Brute force keeps every timestamp and counts: memory grows without bound. <b>Invariant:</b> keep 300 slots, one per second, each remembering which second it holds; a slot whose stored second is not <code>t</code> is stale and is reset before use. Cost: O(1) per hit, O(300) per query, O(300) space whatever the traffic. Trap: summing slots without checking their stored second counts hits from a previous lap.</p>
+<pre>class HitCounter {
+  private final int[] time = new int[300];    // second stored in each slot
+  private final int[] count = new int[300];
+
+  void hit(int t) {                            // t never goes down
+    int i = t % 300;
+    if (time[i] != t) { time[i] = t; count[i] = 0; }  // slot is stale
+    count[i]++;
+  }
+
+  int hits(int t) {                            // hits in (t - 300, t]
+    int sum = 0;
+    for (int i = 0; i &lt; 300; i++) if (t - time[i] &lt; 300) sum += count[i];
+    return sum;
+  }
+}</pre>
+<p>Checked against a list of every timestamp on 300 random runs, with gaps of up to 400 seconds. Follow-ups: "many threads" (an atomic per slot, or the reset under a lock).</p>
+
+<p><b>Least frequently used (LFU).</b> Same API as the LRU cache, but evict the key with the fewest uses, the oldest among ties. <b>Invariant:</b> <code>byUses</code> maps a use count to its keys in order of last touch, and <code>min</code> is the smallest count present. A get moves a key from count c to c + 1; if its old bucket empties and was the minimum, <code>min</code> rises by one. A new key resets <code>min</code> to 1. Cost: O(1) average per call; O(capacity) space. Trap: capacity 0, and a put that updates an existing key still counts as a use.</p>
+<pre>import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+
+class Lfu {
+  private final int cap;
+  private final Map&lt;Integer, int[]&gt; kv = new HashMap&lt;&gt;();   // {value, uses}
+  private final Map&lt;Integer, LinkedHashSet&lt;Integer&gt;&gt; byUses = new HashMap&lt;&gt;();
+  private int min;                                // smallest uses present
+
+  Lfu(int cap) { this.cap = cap; }
+
+  int get(int k) {
+    int[] e = kv.get(k);
+    if (e == null) return -1;
+    touch(k, e);
+    return e[0];
+  }
+
+  void put(int k, int v) {
+    if (cap == 0) return;
+    int[] e = kv.get(k);
+    if (e != null) { e[0] = v; touch(k, e); return; }
+    if (kv.size() == cap) {                       // evict: least used,
+      var s = byUses.get(min);                    // oldest among ties
+      int old = s.iterator().next();
+      s.remove(old);
+      if (s.isEmpty()) byUses.remove(min);
+      kv.remove(old);
+    }
+    kv.put(k, new int[] {v, 1});
+    byUses.computeIfAbsent(1, u -&gt; new LinkedHashSet&lt;&gt;()).add(k);
+    min = 1;
+  }
+
+  private void touch(int k, int[] e) {
+    var s = byUses.get(e[1]);
+    s.remove(k);
+    if (s.isEmpty()) {
+      byUses.remove(e[1]);
+      if (min == e[1]) min++;
+    }
+    e[1]++;
+    byUses.computeIfAbsent(e[1], u -&gt; new LinkedHashSet&lt;&gt;()).add(k);
+  }
+}</pre>
+<p>Checked against a scan-everything version on 2,000 random runs. LFU keeps a once-hot key after it goes cold; real caches age the counts.</p>
+
+<h2>Debugging an existing codebase</h2>
+<p class="for">For: all levels.</p>
+
+<p>An online assessment or a screen may give you a small repository with a failing test and say "make it pass", or ask you to read code aloud and say what it does. This is tested because daily work is mostly reading. The marks go to method, not insight (author's judgement, not measured).</p>
+<table>
+<thead><tr><th>Step</th><th>What you do</th><th>What it protects you from</th></tr></thead>
+<tbody>
+<tr><td>1. Reproduce</td><td>Run the failing test; read the message, not just the red; note the input</td><td>Fixing a bug you imagined</td></tr>
+<tr><td>2. Shrink</td><td>Cut the input until two lines still fail; say what is wrong with it</td><td>Hunting in the wrong function</td></tr>
+<tr><td>3. Read the path</td><td>Follow the data from the test to the failing line; say what each function promises</td><td>Reading the whole repository</td></tr>
+<tr><td>4. State a hypothesis</td><td>One sentence, aloud: "I think the id is compared by reference"</td><td>Random edits</td></tr>
+<tr><td>5. Smallest fix</td><td>Change the one thing; do not tidy nearby code</td><td>New failures, a long diff to review</td></tr>
+<tr><td>6. Re-run all tests</td><td>Not only the failing one; add a test for the case you found</td><td>A fix that moves the bug</td></tr>
+</tbody></table>
+<p>The classic Java traps to test first: <code>==</code> on boxed numbers (true up to 127, false for 1000), a hash-map key whose class has <code>equals</code> but no <code>hashCode</code>, a mutated key, integer overflow in a midpoint or a sum, an off-by-one at a boundary, integer division, and shared mutable state between threads. The first one, run:</p>
+<pre>static boolean sameId(Integer a, Integer b) {
+  return a == b;            // bug: true for 127, false for 1000
+}                          // fix: a.equals(b)</pre>
+<p>Run: 127 and 127 compare equal, 1000 and 1000 do not; <code>equals</code> fixes both. When you read someone else's code aloud, give its contract first ("this returns the hits in the last five minutes"), then its invariant, then where it could be wrong.</p>
+
+<h2>A concurrency problem from blank: the bounded blocking queue</h2>
+<p class="for">For: SDE-3, Staff, Principal.</p>
+<p>The theory behind these two builds (monitors, semaphores, happens-before) is in chapter 6.</p>
+
+<p>The usual form (author's reading): "Several producer and consumer threads share a queue of capacity n; <code>put</code> waits while it is full, <code>take</code> waits while it is empty." Say first that <code>java.util.concurrent.ArrayBlockingQueue</code> is this class (Oracle's <code>Condition</code> page says so of its own bounded-buffer example), then ask: interrupted while waiting, return or throw? Null items? Told: throw; no nulls.</p>
+
+<p><b>Invariant.</b> One lock guards the deque; two conditions, one per sentence a waiter needs true: <code>notFull</code>, "size is below cap"; <code>notEmpty</code>, "size is above 0". Every wait is a <code>while</code>: <code>await</code> returns when signalled, when interrupted and sometimes for no reason, and another thread may have taken the slot first (Oracle: a condition "should always be waited upon in a loop"). Release the lock in <code>finally</code>, or an interrupt holds it for ever.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+
+/** At most cap items; put waits while full, take waits while empty. */
+class BoundedQueue&lt;T&gt; {
+  private final Deque&lt;T&gt; items = new ArrayDeque&lt;&gt;();
+  private final int cap;
+  private final ReentrantLock lock = new ReentrantLock();
+  private final Condition notFull = lock.newCondition();
+  private final Condition notEmpty = lock.newCondition();
+  int maxSeen;                               // for the stress test only
+
+  BoundedQueue(int cap) {
+    if (cap &lt; 1) throw new IllegalArgumentException("cap &lt; 1");
+    this.cap = cap;
+  }
+
+  void put(T item) throws InterruptedException {
+    lock.lock();
+    try {
+      while (items.size() == cap) notFull.await();  // while, never if
+      items.addLast(item);
+      maxSeen = Math.max(maxSeen, items.size());
+      notEmpty.signal();                     // one taker may go
+    } finally {
+      lock.unlock();                         // also when await throws
+    }
+  }
+
+  T take() throws InterruptedException {
+    lock.lock();
+    try {
+      while (items.isEmpty()) notEmpty.await();
+      T item = items.pollFirst();
+      notFull.signal();                      // one putter may go
+      return item;
+    } finally {
+      lock.unlock();
+    }
+  }
+}</pre>
+
+<p><b>The stress test</b>, in the same file: four producers each put 1 to 25,000; three consumers take until a shared slot counter passes the total (exactly 100,000 takes); both sums must equal 4 &times; 25,000 &times; 25,001 / 2 and the deque must never hold more than 8.</p>
+
+<pre>  /** Stress: 4 producers put 1..25000 each; 3 consumers take them all. */
+  public static void main(String[] args) throws InterruptedException {
+    int each = 25_000, total = 4 * each;
+    BoundedQueue&lt;Integer&gt; q = new BoundedQueue&lt;&gt;(8);
+    AtomicLong put = new AtomicLong(), taken = new AtomicLong();
+    AtomicInteger slots = new AtomicInteger();   // one per item to take
+    Runnable producer = () -&gt; {
+      try { for (int i = 1; i &lt;= each; i++) { q.put(i); put.addAndGet(i); } }
+      catch (InterruptedException e) { throw new RuntimeException(e); }
+    };
+    Runnable consumer = () -&gt; {
+      try {
+        while (slots.incrementAndGet() &lt;= total) taken.addAndGet(q.take());
+      } catch (InterruptedException e) { throw new RuntimeException(e); }
+    };
+    List&lt;Thread&gt; threads = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; 7; i++)
+      threads.add(Thread.ofPlatform().start(i &lt; 4 ? producer : consumer));
+    for (Thread t : threads) t.join(10_000);
+    long want = 4L * each * (each + 1) / 2;
+    System.out.println(total + " items through a queue of 8\nsum put " + put
+        + ", sum taken " + taken + ", expected " + want
+        + "\nlargest size seen " + q.maxSeen);
+    if (put.get() != want || taken.get() != want || q.maxSeen &gt; 8)
+      throw new AssertionError("the counts do not balance");
+  }</pre>
+
+<p>Run on OpenJDK 25 with <code>java --source 21 BoundedQueue.java</code> (macOS laptop), 20 runs, all balanced; one printed:</p>
+<pre>100000 items through a queue of 8
+sum put 1250050000, sum taken 1250050000, expected 1250050000
+largest size seen 8</pre>
+
+<p><b>The trap, measured.</b> With <code>if</code> for <code>while</code>, in one session the same test failed in 20 of 20 runs: the deque grew past 8 every time (79,943 items at worst) and in 16 runs a consumer woke on an empty deque and took null. <code>signal</code> is enough because every waiter on a condition wants the same event; with one monitor for both sides (<code>wait</code>/<code>notify</code>) a put can wake a put, so use <code>notifyAll</code>.</p>
+
+<p><b>Follow-ups.</b> A timeout: <code>offer(item, timeout)</code> loops on <code>awaitNanos</code> and returns false at 0. Shutdown: a <code>closed</code> flag set under the lock, <code>signalAll</code> on both conditions; <code>take</code> returns null once closed and empty, <code>put</code> throws. Fair: <code>new ReentrantLock(true)</code> serves waiters in order, at a throughput cost. A hundred times the load: one lock serialises both sides; next, a linked queue with a put lock and a take lock; a lock-free ring only after a profile.</p>
+
+<h2>Java details that cost marks</h2>
+
+<p class="for">For: all levels, Staff and Principal included.</p>
+<ul>
+<li><b>Comparators.</b> <code>(x, y) -&gt; x[0] - y[0]</code> overflows for large values; write <code>Integer.compare(x[0], y[0])</code>. <code>PriorityQueue</code> is a min-heap; for a max-heap pass <code>Comparator.reverseOrder()</code>.</li>
+<li><b>Overflow and division.</b> <code>int</code> sums pass 2.1 billion quickly; use <code>long</code> when n times the value could. <code>mid = (lo + hi) / 2</code> can overflow; write <code>lo + (hi - lo) / 2</code>. Integer division truncates toward zero, so <code>-7 / 2</code> is -3.</li>
+<li><b>Equality.</b> Compare boxed <code>Integer</code> values with <code>equals</code>, not <code>==</code>; <code>==</code> is only reliable for small cached values. Compare strings with <code>equals</code>.</li>
+<li><b>Mutating while iterating.</b> Removing from a list inside a for-each usually throws <code>ConcurrentModificationException</code>; removing the second-to-last element instead skips the last one silently. Use <code>removeIf</code> or iterate backwards by index.</li>
+<li><b>Recursion depth.</b> Measured (OpenJDK 25, macOS, the <code>height</code> recursion above on a skewed tree, first call in a cold JVM): the default 2 MB thread stack held 10,000 levels and overflowed at 20,000; at <code>-Xss1m</code>, the Linux x64 default, 5,000 held and 8,000 overflowed. Warm, the figure moves with JIT order: at <code>-Xss1m</code> one session held 8,000 and overflowed at 10,000, another held 20,000; plan on the cold figures. If the input can be deeper than 5,000, use a loop and say why.</li>
+</ul>
+
+<h2>The drill set</h2>
+
+<p>Do each problem on a clock in an editor with no autocomplete, without looking at a listing. Six are sprints: under 25 minutes, no running until your hand trace is done, then one run that must pass. Targets are the author's estimate (not measured). Problems 1, 2, 3 and 8 are solved in this chapter, so they do not count as unseen; the rest are in the Solutions appendix. Cover the hint table: read hint 1 after five stuck minutes, hint 2 after five more, hint 3 last.</p>
+
+<table>
+<thead><tr><th>#</th><th>Problem</th><th>Target</th><th>Sprint</th><th>Follow-up to ask yourself</th><th>Cost sentence</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>Reverse a singly linked list; then find the nth node from the end</td><td class="num">10 min</td><td>no</td><td>Reverse only positions m to n.</td><td>One pass each, O(n) time, O(1) space.</td></tr>
+<tr><td class="num">2</td><td>Where does the cycle in a list start? Where is the middle?</td><td class="num">12 min</td><td>sprint</td><td>Why does restarting one pointer work?</td><td>O(n) time, O(1) space; no set.</td></tr>
+<tr><td class="num">3</td><td>Merge two sorted lists</td><td class="num">8 min</td><td>no</td><td>Merge k lists (heap, row 13).</td><td>O(n + m) time, nodes relinked, O(1) extra.</td></tr>
+<tr><td class="num">4</td><td>Validate a binary search tree</td><td class="num">12 min</td><td>sprint</td><td>Do it without recursion.</td><td>O(n) time, O(h) space for height h.</td></tr>
+<tr><td class="num">5</td><td>Lowest common ancestor of two nodes</td><td class="num">15 min</td><td>sprint</td><td>One node may be missing.</td><td>O(n) time, O(h) stack.</td></tr>
+<tr><td class="num">6</td><td>Build a tree from preorder and inorder</td><td class="num">22 min</td><td>no</td><td>What if values repeat?</td><td>O(n) with an index map; O(n squared) without.</td></tr>
+<tr><td class="num">7</td><td>Maximum subarray sum</td><td class="num">8 min</td><td>no</td><td>Return the range; make it circular.</td><td>One pass, O(n) time, O(1) space.</td></tr>
+<tr><td class="num">8</td><td>Count subarrays that sum to k</td><td class="num">18 min</td><td>sprint</td><td>Longest such; values arrive as a stream.</td><td>O(n) time, O(n) space.</td></tr>
+<tr><td class="num">9</td><td>Sliding-window maximum</td><td class="num">20 min</td><td>sprint</td><td>The minimum and maximum together.</td><td>O(n): each index enters and leaves the deque once.</td></tr>
+<tr><td class="num">10</td><td>Online booking with no overlaps</td><td class="num">18 min</td><td>sprint</td><td>Allow up to two overlaps.</td><td>O(log n) per booking from a sorted map.</td></tr>
+<tr><td class="num">11</td><td>Islands II: land added one cell at a time</td><td class="num">30 min</td><td>no</td><td>A cell can turn back into water.</td><td>Near linear with union-find.</td></tr>
+<tr><td class="num">12</td><td>Sliding-window median</td><td class="num">35 min</td><td>no</td><td>Use an ordered multiset instead.</td><td>O(n log k) with two ordered sets.</td></tr>
+</tbody></table>
+
+<table>
+<thead><tr><th>#</th><th>Hint 1</th><th>Hint 2</th><th>Hint 3</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>You must remember the node behind you. For nth from the end: space two pointers n apart.</td><td>Save the next node before you overwrite the link.</td><td>Loop: save next, point back, step both. Nth: move the lead n, then both until the lead is null.</td></tr>
+<tr><td class="num">2</td><td>Two speeds meet only if there is a ring.</td><td>At the meeting point, send one pointer back to the head.</td><td>Move both one step at a time; they meet at the start.</td></tr>
+<tr><td class="num">3</td><td>A dummy head removes the first-node case.</td><td>Take the smaller front each step.</td><td>When one list ends, link the other whole.</td></tr>
+<tr><td class="num">4</td><td>Comparing a node with its parent is not enough.</td><td>Pass a lower and an upper bound down.</td><td>Left gets (lo, node), right gets (node, hi); use long.</td></tr>
+<tr><td class="num">5</td><td>Ask what each subtree should report.</td><td>If both sides report a node, you are the answer.</td><td>Return yourself if you are p or q; else the non-null side.</td></tr>
+<tr><td class="num">6</td><td>Which list names the root?</td><td>The root's place in inorder gives the left size.</td><td>Map value to inorder index; the right preorder starts after the left size.</td></tr>
+<tr><td class="num">7</td><td>Brute force is every start and end.</td><td>Track the best sum of a subarray ending here.</td><td>If that sum is negative, restart at the current element.</td></tr>
+<tr><td class="num">8</td><td>A subarray sum is a difference of two prefix sums.</td><td>What earlier prefix must you have seen?</td><td>Map prefix to count; look up prefix minus k before inserting.</td></tr>
+<tr><td class="num">9</td><td>A heap works; can you do better?</td><td>A value behind a larger, newer one can never be the maximum.</td><td>Deque of indexes with falling values; drop the front when it leaves.</td></tr>
+<tr><td class="num">10</td><td>Only two neighbours can clash.</td><td>Keep bookings in a sorted map keyed by start.</td><td>floorEntry must end by s; ceilingEntry must start at or after e.</td></tr>
+<tr><td class="num">11</td><td>Re-counting each time costs the grid.</td><td>A new cell merges at most four islands.</td><td>Plus one for the cell, minus one per real union.</td></tr>
+<tr><td class="num">12</td><td>The median of a changing set sits between two halves.</td><td>Two ordered sets of indexes, sizes within one.</td><td>Remove the leaving index from whichever set holds it.</td></tr>
+</tbody></table>
+
+<p>Score each out of 6: 3 for correct code your own hand trace confirms, 1 for the cost sentence in your words, 1 for naming the main edge case before running, 1 for the follow-up in two sentences; subtract one per hint. Under 40 of 72 means the speed is not there yet: repeat the six sprints a week later with the listings closed. The numbers are the author's estimate (not measured). Chapter 5's readiness gate says how many of these to clear before you book loops.</p>
+
+<h2>Online assessments</h2>
+
+<p>Many Indian loops open with a timed online assessment. The vendors' own help pages (read 1 November 2026) say: Codility scores every task for correctness and, where possible, performance on large data, and its report includes a similarity check and a timeline marking pasted text; CodeSignal's general coding assessment allows 70 minutes unless the company sets another, keeps your highest-scoring submission per question, and proctors with photo ID, screen, camera and microphone; HackerRank's Proctor Mode flags tab switches, full-screen exits, webcam events, extra monitors and external AI assistants. Amazon's SDE II page describes 90 minutes for "two technical questions", then 20 minutes of design scenarios and an 8-minute work-style survey. A flag is a report to the employer, not an automatic rejection, but assume a person reads it.</p>
+<ul>
+<li><b>The limits are the spec of the hidden tests.</b> Find out whether the last or the best submission counts; run the sample plus one edge test of your own.</li>
+<li><b>Language and input.</b> Use the language you type fluently. Some tests give a function to fill; others give raw standard input, so type this until it is automatic. It reads tokens across line breaks and prints through one buffered writer (run on two cases: input 2 / 3 / 1 2 / 3 / 2 / 5 -1 prints 6 and 4; the input format here is invented).</li>
+</ul>
+
+<pre>import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.util.StringTokenizer;
+
+public class Main {
+  static BufferedReader in =
+      new BufferedReader(new InputStreamReader(System.in));
+  static StringTokenizer st = new StringTokenizer("");
+
+  static String next() throws IOException {      // tokens across line breaks
+    while (!st.hasMoreTokens()) st = new StringTokenizer(in.readLine());
+    return st.nextToken();
+  }
+
+  public static void main(String[] args) throws IOException {
+    PrintWriter out = new PrintWriter(System.out);   // one buffered writer
+    int cases = Integer.parseInt(next());
+    while (cases-- &gt; 0) {
+      int n = Integer.parseInt(next());
+      long sum = 0;                        // long: sums overflow int
+      for (int i = 0; i &lt; n; i++) sum += Integer.parseInt(next());
+      out.println(sum);
+    }
+    out.flush();                           // without this, no output
+  }
+}</pre>
+
+<ul>
+<li><b>Honest preparation.</b> Run the platform's demo test, close other applications and monitors, open no other tab, and tell the recruiter in writing if something interrupts you. Ask in writing whether any AI tool is allowed; chapter 14 covers rounds where it is.</li>
+</ul>
+
+<h3>Pacing two or three problems</h3>
+<p class="for">For: Intern, SDE-1, SDE-2.</p>
+<p>Campus tests give 2 or 3 problems in 60 to 90 minutes: the author's estimate, not measured. Read all limits first, bank the easiest, submit a brute force on a hard one, move on after 15 minutes stuck, write no new code in the last 8. Figure 7.5 shows one.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="A 90-minute timeline. 0 to 6 read A, B and C. 6 to 22 A, subarray count, 10 of 10. 22 to 48 B, grid search, 11 of 12 then 12 of 12. 48 to 58 C brute force, 6 of 15. 58 to 82 C greedy, 15 of 15. 82 to 90 no new code, stop."><rect class="fl" x="10" y="40" width="36" height="34"/><rect class="fl" x="46" y="40" width="96" height="34"/><text x="52" y="62">A</text><rect class="fl" x="142" y="40" width="156" height="34"/><text x="148" y="62">B</text><rect class="fa" x="298" y="40" width="60" height="34"/><text x="304" y="62" style="fill:#fff">C brute</text><rect class="fa" x="358" y="40" width="144" height="34"/><text x="364" y="62" style="fill:#fff">C greedy</text><rect class="fl" x="502" y="40" width="48" height="34"/><text x="12" y="30">0</text><text x="136" y="30">22</text><text x="280" y="30">48</text><text x="358" y="30">58</text><text x="494" y="30">82</text><text x="534" y="30">90 min</text><text x="10" y="102">A: prefix sums (row 5)   B: grid BFS (row 8)   C: greedy (row 19)</text><text x="10" y="124">Marks: bank A, fix B, brute force C for partial marks, then improve C.</text></svg><figcaption>Figure 7.5. INVENTED example: Zoya's 90-minute mock. C, with n up to 200,000, scored 6 of 15 on brute force and 15 of 15 once she saw it was greedy; the last 8 minutes held no new code.</figcaption></figure>
+
+<p>Campus basics the selector skips, each run on OpenJDK 25:</p>
+<table>
+<thead><tr><th>Topic</th><th>Java line</th><th>Trap</th></tr></thead>
+<tbody>
+<tr><td>Mod 1e9+7, fast power</td><td><code>while (e &gt; 0) { if ((e &amp; 1) == 1) r = r * x % M; x = x * x % M; e &gt;&gt;= 1; }</code></td><td><code>long</code>, not <code>int</code>; reduce x mod M first. O(log e)</td></tr>
+<tr><td>gcd, lcm</td><td><code>b == 0 ? a : gcd(b, a % b)</code>; <code>a / gcd(a, b) * b</code></td><td><code>a * b / gcd</code> overflows: divide first</td></tr>
+<tr><td>Rotate 90 degrees clockwise</td><td>Swap <code>m[i][j]</code>, <code>m[j][i]</code> for j &gt; i, then reverse each row</td><td>Swapping for every i, j undoes it</td></tr>
+<tr><td>Spiral order</td><td>Four bounds, moved inward after each side</td><td>Check <code>top &lt;= bottom</code>, <code>left &lt;= right</code> before the last two sides, or 1, 2, 3 prints 1, 2, 3, 2, 1</td></tr>
+</tbody>
+</table>
+
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<p><b>Unseen problems:</b> after the drill set, the Practice banks appendix has ten transfer problems, solved in the Solutions appendix.</p>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Meta Careers, "Preparing for your software engineering interview at Meta", https://www.metacareers.com/blog/preparing-for-your-software-engineering-interview-at-meta/, read 31 Oct 2026, timings 7 Nov 2026 (thinking out loud, correct and timely code, finding and fixing your own bugs; 35 minutes of coding in 45, two problems in a screen).</li>
+<li>Amazon Jobs, "SDE II interview prep", https://www.amazon.jobs/content/en/how-we-hire/sde-ii-interview-prep, read 2 Nov 2026 (online assessment: 90 minutes for two technical questions, then 20 minutes of design scenarios and an 8-minute work-style survey; well-tested code); checked again 4 Nov 2026.</li>
+<li>Google re:Work, "A guide to structured interviewing for better hiring practices", updated March 2026, https://rework.withgoogle.com/intl/en/guides/a-guide-to-structured-interviewing-for-better-hiring-practices, read 31 Oct 2026.</li>
+<li>HackerRank knowledge base, "Proctor Mode", https://hackerrank-knowledge-base.help.usepylon.com/articles/5663779659-proctor-mode, read 31 Oct 2026.</li>
+<li>Codility support, "Reading a candidate test report", https://support.codility.com/hc/en-us/articles/360043825313, and CodeSignal support, "General Coding Assessment (GCA) Rules and Setup", https://support.codesignal.com/hc/en-us/articles/22112130416535, read 1 Nov 2026.</li>
+<li>Oracle, Java SE 21 API, LinkedHashMap, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html, opened 2 Nov 2026 (access order "well-suited to building LRU caches"; in access-ordered maps "merely querying the map with get is a structural modification").</li>
+<li>Oracle, Java SE 21 API, Object, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html, read 7 Nov 2026 (equals and hashCode: "equal objects must have equal hash codes").</li>
+<li>Oracle, Java SE 21 API, Condition, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/Condition.html, read 7 Nov 2026 (wait "in a loop"; the bounded buffer and <code>ArrayBlockingQueue</code>).</li>
+<li>OpenJDK 25 source, <code>java.util</code> class comments (<code>ArrayList</code>, <code>LinkedList</code>, <code>ArrayDeque</code>, <code>HashMap</code>, <code>TreeMap</code>, <code>PriorityQueue</code>, <code>Arrays</code>), read 4 Nov 2026: the Big-O table.</li>
+<li>OpenJDK 25 source, <code>Executors</code> and <code>ExecutorService</code> class comments, read 8 Nov 2026: the thread pool quotations.</li>
+<li>OpenJDK 25 running <code>java --source 21</code>, local install, used to compile and run every Java block in this chapter, 4, 7 and 8 Nov 2026.</li>
+</ol></div>

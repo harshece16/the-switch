@@ -1,0 +1,684 @@
+<!-- title: HLD foundations | blurb: The parts every system design is built from, one level below chapter 11: the numbers to carry, networking (DNS, load balancers, CDNs, WebSocket at scale), storage engines and store families, replication and quorums, partitioning with consistent hashing, caching and its races, queues against logs, and the distributed-systems questions (idempotency and the outbox, leases and fencing tokens, leader election, clocks, Raft, sagas) with runnable Java 21, then a 30-question rapid-fire drill. -->
+
+<p class="lede">Chapter 11 taught the round: the clock, the requirements, the estimate, the drawing, the deep dive. Every one of its designs leans on the same few dozen parts: a load balancer that picks a server, a store whose engine suits the write pattern, a replica that may be a second behind, a hash ring that moves only a fifth of the keys when a node joins, a cache that can serve stale data forever if two writes race, a log that keeps order only inside a partition, a lock that is not safe without a number attached to it. This chapter is those parts, one at a time, at the depth an interviewer reaches when they stop nodding and ask "how does that actually work?". Each section says what the part is, how the question comes, the answer outline, the trap, and what separates an SDE-1 answer from an SDE-3 one. It ends with thirty rapid-fire questions and short model answers.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
+<p>Skim means: the lede, the figures, the tables and the rapid-fire drill; SDE-1 readers add sections 1, 6 and 7, which campus and junior design rounds touch most (author's estimate, not measured). Principal: read the distributed-systems section and the "SDE-3" half of each close; your review bar is in chapter 17. Skip means: an intern loop rarely has a design round (author's estimate, not measured); come back when you prepare for SDE-1.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>General information, not career advice, and no guarantee of any result. Which topics come up most is the author's estimate (not measured). Every product, number and scenario marked INVENTED is made up for teaching; working values (box throughput, sizes, latencies) are rounded for arithmetic, not measured on your hardware.</p></div>
+
+<div class="callout"><span class="tag">In this chapter</span>
+<ul>
+<li><b>1 Numbers:</b> the latency ladder, sizes, time constants, nines, Little's law, estimation shortcuts.</li>
+<li><b>2 Networking:</b> DNS, L4 against L7 load balancing and its algorithms, reverse proxy and gateway, CDN push against pull, WebSocket and SSE at scale.</li>
+<li><b>3 Storage:</b> B-tree against LSM-tree, row against column, secondary indexes in a sharded store, choosing a store family.</li>
+<li><b>4 Replication:</b> leader-follower, multi-leader, leaderless quorums, replication lag and read-your-writes.</li>
+<li><b>5 Partitioning:</b> range against hash, consistent hashing with virtual nodes, hot keys, resharding.</li>
+<li><b>6 Caching:</b> the four patterns, eviction, TTL, stampedes, the stale-set race.</li>
+<li><b>7 Messaging:</b> queue against log, Kafka against RabbitMQ, partitions and consumer groups, delivery semantics, dead letters, backpressure.</li>
+<li><b>8 Distributed-systems questions:</b> idempotency keys and the outbox, leases and fencing tokens, leader election and split brain, clocks, Raft in plain words, a saga run end to end.</li>
+<li><b>9 Rapid-fire drill:</b> thirty questions with short model answers.</li>
+</ul>
+<p>Every Java block is cut unchanged from a single-file program that was run with <code>java --source 21</code> on OpenJDK 25; each program's <code>main</code> holds checks that throw <code>AssertionError</code> on failure, and where a block omits <code>main</code> the text says so. The SQL block ran in SQLite 3.51.</p></div>
+
+<h2>1. Numbers every designer knows</h2>
+
+<p class="for">For: SDE-1 and up</p>
+
+<p>Chapter 11 gave the estimation formulas and a table of what one box handles. Those numbers sit on a lower layer that you should be able to reproduce from memory, because an interviewer who doubts your box numbers will ask where they come from. The layer is three things: how long basic operations take, how big basic things are, and how many seconds there are in a day, a month and a year. With those, every estimate is two multiplications and a division.</p>
+
+<p>The latency ladder is the best-known list. Peter Norvig's version gives a main-memory reference as 100 nanoseconds, reading 1 MB sequentially from memory as 250 microseconds, a disk seek as 8 milliseconds and a packet round trip from the US to Europe as 150 milliseconds. The two rows people get wrong are the network inside a data centre, which is fast (about half a millisecond for a round trip inside one zone), and the SSD, which sits between memory and disk (about 0.1 millisecond for a random read, rounded). Figure 12.1 puts the ladder on one scale, where each grid step is a factor of 1,000.</p>
+
+<p>Three conclusions fall out of these numbers, and each one is a design rule. A cache hit in another process over the network (half a millisecond) is still about sixteen times faster than a random disk seek, which is why a remote cache in front of a disk-backed database pays. A sequential read is far cheaper per byte than a random one, which is why log-structured stores and Kafka write to the end of a file. And a cross-continent round trip is 300 times a round trip inside one zone, so a design that needs several round trips between continents per request is slow by construction, whatever the code does.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 292" role="img" aria-label="Horizontal bar chart on a logarithmic scale from 0.1 nanoseconds to 1 second: L1 cache 0.5 ns, main memory 100 ns, sending 2 KB over 1 gigabit 20 microseconds, SSD random read 100 microseconds, reading 1 MB from memory 250 microseconds, round trip in one zone 0.5 ms, disk seek 8 ms, reading 1 MB from disk 20 ms, round trip US to Europe 150 ms. Network rows are in the accent colour."><line class="ln" x1="234" y1="22" x2="234" y2="240" stroke-dasharray="2 4"/><line class="ln" x1="336" y1="22" x2="336" y2="240" stroke-dasharray="2 4"/><line class="ln" x1="438" y1="22" x2="438" y2="240" stroke-dasharray="2 4"/><line class="ln" x1="540" y1="22" x2="540" y2="240" stroke-dasharray="2 4"/><line class="ln" x1="200" y1="22" x2="200" y2="240"/><text x="200" y="14" text-anchor="middle">0.1 ns</text><text x="234" y="14" text-anchor="middle">1 ns</text><text x="336" y="14" text-anchor="middle">1 µs</text><text x="438" y="14" text-anchor="middle">1 ms</text><text x="540" y="14" text-anchor="end">1 s</text><text x="10" y="40">L1 cache reference</text><rect class="fl" x="200" y="29" width="24" height="14"/><text x="230" y="40">0.5 ns</text><text x="10" y="64">Main memory reference</text><rect class="fl" x="200" y="53" width="102" height="14"/><text x="308" y="64">100 ns</text><text x="10" y="88">Send 2 KB over 1 Gbit/s</text><rect class="fa" x="200" y="77" width="180" height="14"/><text x="386" y="88">20 µs</text><text x="10" y="112">SSD random read (rounded)</text><rect class="fl" x="200" y="101" width="204" height="14"/><text x="410" y="112">100 µs</text><text x="10" y="136">Read 1 MB from memory</text><rect class="fl" x="200" y="125" width="218" height="14"/><text x="424" y="136">250 µs</text><text x="10" y="160">Round trip in one zone</text><rect class="fa" x="200" y="149" width="228" height="14"/><text x="434" y="160">0.5 ms</text><text x="10" y="184">Disk seek</text><rect class="fl" x="200" y="173" width="269" height="14"/><text x="475" y="184">8 ms</text><text x="10" y="208">Read 1 MB from disk</text><rect class="fl" x="200" y="197" width="282" height="14"/><text x="488" y="208">20 ms</text><text x="10" y="232">Round trip US to Europe</text><rect class="fa" x="200" y="221" width="312" height="14"/><text x="518" y="232">150 ms</text><text x="280" y="262" text-anchor="middle">Each dashed step is 1,000 times the one before it.</text><text x="280" y="280" text-anchor="middle" style="fill:#1e3bd4;">Accent bars are network; the rest are one machine.</text></svg><figcaption>Figure 12.1. The latency ladder on a log scale. Most rows are from Norvig's table; the SSD and in-zone rows are rounded working values.</figcaption></figure>
+
+<p>Sizes are the second layer. The working values below are rounded so that the arithmetic stays in your head; say "about" when you use them.</p>
+
+<table>
+<thead><tr><th>Thing</th><th class="num">Size</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>An integer id, a timestamp</td><td class="num">8 B</td><td>A 64-bit long; epoch milliseconds fit</td></tr>
+<tr><td>A UUID</td><td class="num">16 B</td><td>36 B as text; store it binary in a hot index</td></tr>
+<tr><td>An IPv4 / IPv6 address</td><td class="num">4 / 16 B</td><td></td></tr>
+<tr><td>A short text row with metadata</td><td class="num">1 KB</td><td>Round up; indexes add more</td></tr>
+<tr><td>A compressed photo / thumbnail</td><td class="num">200 KB / 20 KB</td><td>INVENTED working values</td></tr>
+<tr><td>A minute of 720p video</td><td class="num">about 50 MB</td><td>INVENTED working value; depends on bitrate</td></tr>
+<tr><td>2<sup>10</sup>, 2<sup>20</sup>, 2<sup>30</sup>, 2<sup>40</sup></td><td class="num">K, M, G, T</td><td>Thousand, million, billion, trillion</td></tr>
+</tbody>
+</table>
+
+<p>Time constants are the third. A day has 86,400 seconds; call it 10<sup>5</sup> and a per-second rate comes out about 14% low (a daily total about 16% high), so round rates up. A 30-day month is 2.6 million seconds and a year is 31.5 million. So one million events a day is about 12 a second, and one billion a month is about 400 a second. The availability table follows from the month, and it is worth knowing cold because "three nines" means nothing until it is a number of minutes.</p>
+
+<table>
+<thead><tr><th>Availability</th><th class="num">Downtime per 30-day month</th><th class="num">Per year</th></tr></thead>
+<tbody>
+<tr><td>99% (two nines)</td><td class="num">7.2 hours</td><td class="num">3.65 days</td></tr>
+<tr><td>99.9% (three nines)</td><td class="num">43.2 minutes</td><td class="num">8.76 hours</td></tr>
+<tr><td>99.95%</td><td class="num">21.6 minutes</td><td class="num">4.38 hours</td></tr>
+<tr><td>99.99% (four nines)</td><td class="num">4.32 minutes</td><td class="num">52.6 minutes</td></tr>
+<tr><td>99.999% (five nines)</td><td class="num">26 seconds</td><td class="num">5.26 minutes</td></tr>
+</tbody>
+</table>
+
+<p>Two rules compose those numbers. Parts in series multiply: a request that must pass three services, each at 99.9%, succeeds 0.999<sup>3</sup> of the time, which is 99.7%, so the chain is worse than any link. Redundant parts multiply their failure rates: two replicas at 99% each give 1 &minus; 0.01<sup>2</sup> = 99.99%, but only if they fail independently. The trap is the word "independently". Two replicas in one zone, behind one config push, or running one build, fail together, and the real number is close to 99%.</p>
+
+<p>The last tool is Little's law: the average number of requests in a system equals the arrival rate times the average time each one spends there. A service taking 2,000 requests a second at 200 milliseconds each has 400 requests in flight, so it needs 400 threads, or an async server, and a connection pool sized from the same sum. A database answering 4,000 queries a second at 5 milliseconds each keeps 20 connections busy on average; a pool of 200 does not make it faster, it lets 200 queries queue inside the database instead of in your service.</p>
+
+<div class="example"><span class="tag">INVENTED</span>
+<p>A news app has 50 million daily users who each open 10 articles. Reads: 500 million a day, divided by 10<sup>5</sup>, is 5,000 a second on average; take peak as three times average, 15,000 a second (author's estimate of a typical peak ratio, not measured). With a 90% cache hit rate, 1,500 reads a second reach the database, which one primary and one read replica carry at chapter 11's 2,000 reads per node. Storage: 2,000 new articles a day at 50 KB is 100 MB a day, 36.5 GB a year; it fits on one machine, so the hard part of this design is the read path, not the data size.</p></div>
+
+<p><b>How it is examined.</b> "Before you draw anything, how many servers does this need, and how much storage after five years?" Sometimes it is a direct quiz: "How long is a disk seek? A round trip between two cities?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer gets the arithmetic right with stated assumptions and lands on a server count; an SDE-3 answer does the same in half the time, names which number the design is most sensitive to, checks availability as a product of the chain, and uses Little's law to size pools and queues rather than guessing them.</p>
+
+<h2>2. Networking for design</h2>
+
+<p>A request crosses four networking decisions before it reaches your code: a name lookup, a load balancer, often a proxy or gateway, and for static bytes a CDN. Interviewers probe this layer by asking what happens when a part fails or a deploy restarts it.</p>
+
+<h3>DNS</h3>
+
+<p>DNS maps a name to addresses through a chain of caches. The client's stub resolver asks a recursive resolver, which walks from the root to the top-level domain to the authoritative server for the zone, and every hop caches the answer for the record's time to live (TTL), as RFC 1034 defines. Designs use DNS for coarse routing: one name with addresses in several regions, a geographic or latency-based answer per resolver, a record changed during a regional failover.</p>
+
+<p>The trap is the TTL. A failover by DNS takes at least the TTL, and longer for clients that cache past it. Runtimes cache too: the JDK keeps lookups under the <code>networkaddress.cache.ttl</code> security property, whose default is implementation-specific when no security manager is installed, so a long-lived Java service should set it on purpose. Say "DNS moves traffic in minutes, a load balancer in seconds" and pick the layer by how fast the move must be.</p>
+
+<h3>L4 against L7 load balancing</h3>
+
+<p>An L4 balancer sees IP addresses and ports and forwards whole TCP connections; an L7 balancer terminates the connection, reads HTTP, and routes each request. The table is the answer to "which one, and why?".</p>
+
+<table>
+<thead><tr><th></th><th>L4 (transport)</th><th>L7 (application)</th></tr></thead>
+<tbody>
+<tr><td>Sees</td><td>IPs, ports, TCP/UDP</td><td>Method, path, headers, cookies</td></tr>
+<tr><td>Balances</td><td>Connections</td><td>Requests</td></tr>
+<tr><td>TLS</td><td>Passes it through</td><td>Terminates it (holds the certificate)</td></tr>
+<tr><td>Can do</td><td>Very high packet rates, any protocol</td><td>Path routing, retries, canary by header, auth, rate limits</td></tr>
+<tr><td>Costs</td><td>Little CPU per byte</td><td>Parsing and TLS per request</td></tr>
+<tr><td>Typical place</td><td>Edge, in front of L7 tier or raw TCP</td><td>In front of HTTP and gRPC services</td></tr>
+</tbody>
+</table>
+
+<p>The trap: HTTP/2 and gRPC multiplex many requests over one long-lived connection. Behind an L4 balancer, every request from one busy client lands on the same backend for as long as the connection lives, and adding servers does not spread the load. Balance per request at L7, or let the client hold connections to several backends and balance itself.</p>
+
+<p>The algorithm question follows, usually as "the servers are not identical" or "some requests are slow". The table puts the common choices in the order you would reach for them.</p>
+
+<table>
+<thead><tr><th>Algorithm</th><th>How it picks</th><th>Use when</th></tr></thead>
+<tbody>
+<tr><td>Round robin</td><td>Next server in turn</td><td>Identical servers, uniform requests</td></tr>
+<tr><td>Weighted round robin</td><td>In turn, in proportion to weights</td><td>Mixed machine sizes, gradual rollouts</td></tr>
+<tr><td>Least connections</td><td>Fewest open connections</td><td>Long-lived connections of varied length</td></tr>
+<tr><td>Least outstanding requests</td><td>Fewest requests in flight</td><td>Request cost varies a lot</td></tr>
+<tr><td>Power of two choices</td><td>Pick two at random, take the less loaded</td><td>Many balancers with stale load views</td></tr>
+<tr><td>Ring or consistent hash</td><td>Hash of a key picks the server</td><td>Cache affinity: the same key, the same server</td></tr>
+<tr><td>Maglev hashing</td><td>A lookup table built for even spread</td><td>Consistent hashing with tighter balance at the edge</td></tr>
+<tr><td>Subsetting</td><td>Each client talks to a fixed subset</td><td>Thousands of clients and servers; caps connections</td></tr>
+</tbody>
+</table>
+
+<p>Power of two choices deserves its line in an answer: Mitzenmacher's analysis shows that sampling two servers and joining the shorter queue gives an exponential improvement over one random choice. It also survives load reports that are a little stale, where "least loaded overall" fails, because every balancer piles onto the same server at once.</p>
+
+<p>Health checks come in two kinds. Active checks probe an endpoint every few seconds; passive checks (outlier detection) eject a backend that returns errors on real traffic. The trap is a deep health check that calls the database: one database blip marks every server unhealthy at once, and the balancer has nowhere to send traffic. Keep the liveness check shallow (the process answers), let readiness check what the server itself owns, and when most backends look unhealthy, send traffic to all of them rather than none.</p>
+
+<h3>Reverse proxy, API gateway, service mesh</h3>
+
+<p>A reverse proxy forwards client requests to servers it hides: TLS termination, compression, static files, buffering slow clients. An API gateway is a reverse proxy with product rules: authentication, per-client rate limits, request shaping, routing to many services behind one public API. A service mesh moves the same concerns (retries, timeouts, mutual TLS, metrics) into a sidecar next to every service, for traffic between services. In an answer, one gateway at the edge is normal; a mesh needs a reason, such as hundreds of services that each reimplement retries.</p>
+
+<h3>CDN: pull against push</h3>
+
+<p>A CDN caches content in many points of presence near users. The choice is how content gets there.</p>
+
+<table>
+<thead><tr><th></th><th>Pull (origin fetch)</th><th>Push (pre-load)</th></tr></thead>
+<tbody>
+<tr><td>How content arrives</td><td>First miss at an edge fetches from origin</td><td>You upload before anyone asks</td></tr>
+<tr><td>Freshness</td><td>Cache-Control headers and TTLs</td><td>You replace or delete files</td></tr>
+<tr><td>Good for</td><td>Websites, images, long-tail content</td><td>Large known files: releases, video, game patches</td></tr>
+<tr><td>Risk</td><td>Miss storms on origin after a purge or launch</td><td>Storage cost; you manage what is where</td></tr>
+</tbody>
+</table>
+
+<p>Three techniques carry most CDN answers. Version file names (<code>app.3f9a1c.js</code>) and serve them with a year-long max-age and the <code>immutable</code> directive from RFC 8246, so a release is a new name and never a purge; keep the HTML that references them on a short TTL. Put an origin shield, one mid-tier cache per region, between the edges and the origin so that a hundred edges missing at once become one origin fetch. And use <code>stale-while-revalidate</code> from RFC 5861, so an expired object is served once more while the edge fetches a fresh copy in the background.</p>
+
+<h3>WebSocket and SSE at scale</h3>
+
+<p>WebSocket (RFC 6455) upgrades an HTTP connection to a two-way message channel. Server-sent events (SSE), defined in the WHATWG HTML standard, keep an HTTP response open and stream events one way, from server to client, with reconnection built in: the browser resends the last event id it saw in a <code>Last-Event-ID</code> header, and the server can set the reconnection delay with a <code>retry</code> field. Choose SSE for one-way feeds (scores, notifications, progress), WebSocket when the client also sends often (chat, collaboration, games). The standard notes that browsers' per-server connection limit can bite when several tabs each open an event stream to one domain over HTTP/1.1.</p>
+
+<p>At scale the design is the same for both. Connection servers (gateways) hold the sockets; each holds tens of thousands (chapter 11's working value is 100,000 per box). Because a socket lives on one gateway, the system needs a registry from user to gateway, kept in a fast store with a TTL that the gateway refreshes by heartbeat. A backend that wants to reach a user looks the user up and sends the message to that gateway, directly or through a pub/sub topic per gateway. Figure 12.2 shows the path.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 256" role="img" aria-label="Clients connect through an L4 load balancer to three gateways. Gateways register each user in a registry. A backend service looks up the user's gateway in the registry and sends the message through pub/sub to gateway 2, which pushes it to the client."><defs><marker id="h18b1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18b2" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="95" width="100" height="40" rx="3"/><text x="60" y="112" text-anchor="middle">Phones and</text><text x="60" y="126" text-anchor="middle">browsers</text><rect class="fl" x="140" y="95" width="70" height="40" rx="3"/><text x="175" y="119" text-anchor="middle">L4 LB</text><polyline class="ln" points="110,115 138,115" marker-end="url(#h18b1)"/><rect class="fl" x="235" y="28" width="105" height="36" rx="3"/><text x="287.5" y="50" text-anchor="middle">Gateway 1</text><rect class="fl" x="235" y="96" width="105" height="36" rx="3"/><text x="287.5" y="118" text-anchor="middle">Gateway 2</text><rect class="fl" x="235" y="164" width="105" height="36" rx="3"/><text x="287.5" y="186" text-anchor="middle">Gateway 3</text><polyline class="ln" points="210,108 233,50" marker-end="url(#h18b1)"/><polyline class="ln" points="210,115 233,114" marker-end="url(#h18b1)"/><polyline class="ln" points="210,122 233,180" marker-end="url(#h18b1)"/><rect class="fl" x="400" y="20" width="150" height="40" rx="3"/><text x="475" y="37" text-anchor="middle">Registry</text><text x="475" y="51" text-anchor="middle">user to gateway, TTL</text><polyline class="ln" points="340,44 398,40" marker-end="url(#h18b1)"/><text x="369" y="34" text-anchor="middle">register</text><rect class="fl" x="400" y="100" width="110" height="36" rx="3"/><text x="455" y="122" text-anchor="middle">Pub/sub</text><rect class="fl" x="400" y="170" width="150" height="36" rx="3"/><text x="475" y="192" text-anchor="middle">Backend service</text><polyline class="ln" points="535,170 535,62" marker-end="url(#h18b1)"/><text x="530" y="152" text-anchor="end" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">1 lookup</text><polyline class="ac" points="455,170 455,138" marker-end="url(#h18b2)"/><polyline class="ac" points="400,118 342,114" marker-end="url(#h18b2)"/><text x="371" y="106" text-anchor="middle" style="fill:#1e3bd4;">2 send</text><polyline class="ac" points="235,120 112,122" marker-end="url(#h18b2)" stroke-dasharray="4 3"/><text x="175" y="150" text-anchor="middle" style="fill:#1e3bd4;">3 push</text><text x="280" y="230" text-anchor="middle">On connect a gateway registers the user; to deliver, look up, then send.</text><text x="280" y="246" text-anchor="middle" style="fill:#1e3bd4;">A dead gateway's users reconnect with jittered backoff and replay from their last id.</text></svg><figcaption>Figure 12.2. Connection servers for WebSocket or SSE: the registry finds the gateway that holds a user's socket.</figcaption></figure>
+
+<p>A WebSocket is sticky by nature, being one connection; sticky sessions matter only for fallbacks such as long polling. The questions that score are about restarts. A gateway holding 100,000 sockets that dies sends 100,000 clients to reconnect at once; if every client retries on a fixed delay, the reconnect wave knocks over the next gateway. Clients should reconnect with exponential backoff and full jitter (a random delay between zero and the current cap), and a planned deploy should drain a gateway slowly, closing its sockets over, say, five minutes, which is 333 reconnects a second instead of 100,000 in one. Messages sent while a client was away are not lost if each user has an ordered inbox: the client reconnects with the last id it saw (SSE does this for you), and the gateway replays from there.</p>
+
+<p><b>How it is examined.</b> "Ten million users keep a live connection for notifications. How do you send one user a message, and what happens when you deploy the connection servers?" Or: "Our gRPC service has ten servers but one is at 90% CPU. Why?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer draws a load balancer, picks WebSocket and keeps a map from user to server; an SDE-3 answer separates connection servers from logic, puts the registry in a store with heartbeat TTLs, explains why HTTP/2 defeats an L4 balancer, sizes the reconnect wave, and specifies backoff with jitter, slow drain and replay from the last id.</p>
+
+<h2>3. Storage</h2>
+
+<p>"Which database?" is the question every design reaches, and "it depends" scores nothing. The answer is built from two facts about the engine (how it lays data on disk, and whether rows or columns sit together) and one about the cluster (where a secondary index lives once the data is sharded).</p>
+
+<h3>B-tree against LSM-tree</h3>
+
+<p>A B-tree keeps keys sorted in fixed-size pages and updates pages in place, with a write-ahead log for crash safety. Its fan-out makes it shallow: with about 400 keys per 8 KB page, four levels address 400<sup>4</sup>, about 25.6 billion keys, and the top levels stay in memory, so a lookup costs one or two disk reads. An LSM-tree, from O'Neil and colleagues' 1996 paper and the engine inside Bigtable, never updates in place. A write goes to a log and an in-memory sorted table (the memtable); when the memtable fills it is written out as an immutable sorted file (an SSTable); reads merge the memtable and the files, newest first, and background compaction merges files to throw away overwritten and deleted entries. Bigtable's paper describes exactly this path, adds per-file Bloom filters so a read can skip files that cannot hold the key, and splits tables into tablets of 100 to 200 MB by default. Figure 12.3 shows both paths through an LSM-tree.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 232" role="img" aria-label="LSM-tree. A write is appended to the write-ahead log and inserted in the in-memory memtable. A full memtable is flushed to an immutable SSTable on disk; compaction merges SSTables into a larger one. A read checks the memtable, then each SSTable's Bloom filter newest first, then reads one block."><defs><marker id="h18c1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18c2" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="56" width="70" height="32" rx="3"/><text x="45" y="76" text-anchor="middle">Write k</text><rect class="fl" x="120" y="34" width="120" height="32" rx="3"/><text x="180" y="54" text-anchor="middle">Memtable (RAM)</text><rect class="fl" x="120" y="88" width="120" height="32" rx="3"/><text x="180" y="108" text-anchor="middle">Log (append)</text><polyline class="ln" points="80,66 118,52" marker-end="url(#h18c1)"/><polyline class="ln" points="80,78 118,102" marker-end="url(#h18c1)"/><text x="345" y="16" text-anchor="middle">Disk: immutable SSTables</text><rect class="fl" x="290" y="26" width="110" height="24" rx="3"/><text x="345" y="42" text-anchor="middle">SSTable 3 (new)</text><rect class="fl" x="290" y="56" width="110" height="24" rx="3"/><text x="345" y="72" text-anchor="middle">SSTable 2</text><rect class="fl" x="290" y="86" width="110" height="24" rx="3"/><text x="345" y="102" text-anchor="middle">SSTable 1 (old)</text><polyline class="ln" points="240,46 288,38" marker-end="url(#h18c1)"/><text x="264" y="30" text-anchor="middle">flush</text><rect class="fl" x="440" y="44" width="110" height="48" rx="3"/><text x="495" y="64" text-anchor="middle">Merged SSTable</text><text x="495" y="80" text-anchor="middle">(compaction)</text><polyline class="ln" points="400,68 438,68" marker-end="url(#h18c1)"/><rect class="fl" x="10" y="160" width="70" height="30" rx="3"/><text x="45" y="179" text-anchor="middle">Read k</text><rect class="fa" x="110" y="160" width="100" height="30" rx="3"/><text x="160" y="179" text-anchor="middle" style="fill:#fff">1 memtable</text><rect class="fa" x="240" y="160" width="130" height="30" rx="3"/><text x="305" y="179" text-anchor="middle" style="fill:#fff">2 Bloom filters</text><rect class="fa" x="400" y="160" width="150" height="30" rx="3"/><text x="475" y="179" text-anchor="middle" style="fill:#fff">3 one block per hit</text><polyline class="ac" points="80,175 108,175" marker-end="url(#h18c2)"/><polyline class="ac" points="210,175 238,175" marker-end="url(#h18c2)"/><polyline class="ac" points="370,175 398,175" marker-end="url(#h18c2)"/><text x="305" y="150" text-anchor="middle" style="fill:#1e3bd4;">newest file first; skip files that cannot hold k</text><text x="280" y="220" text-anchor="middle">Writes are sequential; a read may touch several files; compaction pays for both.</text></svg><figcaption>Figure 12.3. The write path and the read path of an LSM-tree, after the Bigtable paper's description.</figcaption></figure>
+
+<p>The comparison an interviewer wants is this table, and the sentence after it.</p>
+
+<table>
+<thead><tr><th></th><th>B-tree</th><th>LSM-tree</th></tr></thead>
+<tbody>
+<tr><td>Write</td><td>Random page writes in place</td><td>Sequential appends; absorbs high write rates</td></tr>
+<tr><td>Point read</td><td>One path down the tree, predictable</td><td>Memtable plus several files; Bloom filters help</td></tr>
+<tr><td>Range scan</td><td>Good: leaves are sorted and linked</td><td>Good after compaction; merges several files before</td></tr>
+<tr><td>Amplification</td><td>Writes whole pages for small changes</td><td>Rewrites data in each compaction</td></tr>
+<tr><td>Space</td><td>Pages part-full after splits</td><td>Old versions until compaction</td></tr>
+<tr><td>Tail latency</td><td>Steady</td><td>Spikes when compaction falls behind</td></tr>
+<tr><td>Typical engines</td><td>PostgreSQL, MySQL InnoDB</td><td>Cassandra, RocksDB, Bigtable, HBase</td></tr>
+</tbody>
+</table>
+
+<p>Pick a B-tree when reads dominate and latency must be steady; pick an LSM-tree when writes dominate (events, metrics, messages, logs) and you can afford compaction. The trap is deletes. In an LSM-tree a delete is a write: a tombstone that hides older values until compaction drops it. In a leaderless replicated store, the tombstone must live longer than any replica can be away, or the returning replica brings the deleted row back. Cassandra's documentation sets that window, <code>gc_grace_seconds</code>, to ten days by default and warns that a node down longer than that resurrects deleted data unless repair runs first. A table used as a queue (insert, read, delete) on an LSM store piles up tombstones that every read must step over.</p>
+
+<h3>Row against column</h3>
+
+<p>A row store keeps each row's columns together: right for fetching or updating one order. A column store keeps each column together, as the C-Store paper argued for analytics: a query that sums one column over a billion rows reads only that column, and a column of similar values compresses well. The cost is single-row writes, which touch every column file, so column stores take writes in batches. The design rule is to keep the transactional path on a row store and copy changes (by change data capture) to a column store for dashboards and reports.</p>
+
+<h3>Secondary indexes in a sharded store</h3>
+
+<p>Once rows are sharded by their primary key, an index on another field has two homes. A local index lives on each shard and covers only that shard's rows: writes stay local and consistent, but a query by the indexed field must ask every shard and merge (scatter-gather). A global index is partitioned by the indexed value itself: a query goes to one index shard, but a write to a row now updates a different shard too, so the index is updated asynchronously. DynamoDB's global secondary indexes work this way; its documentation says they are updated asynchronously and support only eventually consistent reads.</p>
+
+<p>The number that decides between them is the tail. If each shard is slow one time in a hundred, a query that waits for 50 shards is slow 1 &minus; 0.99<sup>50</sup>, about 39.5% of the time, and for 100 shards about 63%. Dean and Barroso's "The Tail at Scale" makes this argument and offers hedged requests (send a second copy after a short delay, take the first answer) as one fix. So a frequent query by a non-key field wants a global index or a second table keyed by that field; a rare one can scatter.</p>
+
+<h3>Choosing a store family</h3>
+
+<p>The table is the chooser; name the access pattern first, then the family, then a product only if asked.</p>
+
+<table>
+<thead><tr><th>Family</th><th>Shape</th><th>Pick when</th><th>Watch for</th></tr></thead>
+<tbody>
+<tr><td>Relational</td><td>Tables, joins, transactions</td><td>Money, inventory, anything with invariants</td><td>Sharding by hand past one primary</td></tr>
+<tr><td>Document</td><td>Nested JSON per key</td><td>Aggregates read and written whole</td><td>Joins and multi-document invariants</td></tr>
+<tr><td>Wide-column</td><td>Partition key, sorted rows inside</td><td>Huge write rates, time-ordered per key</td><td>Queries must follow the key; tombstones</td></tr>
+<tr><td>Key-value</td><td>Opaque value per key</td><td>Sessions, carts, caches, counters</td><td>No queries beyond the key</td></tr>
+<tr><td>Graph</td><td>Nodes and edges</td><td>Multi-hop queries: friends of friends, fraud rings</td><td>Sharding a graph is hard</td></tr>
+<tr><td>Time-series</td><td>Timestamped points per series</td><td>Metrics, sensor data, downsampling</td><td>High-cardinality labels</td></tr>
+<tr><td>Search</td><td>Inverted index: term to list of doc ids</td><td>Full-text, fuzzy match, faceted filters</td><td>Not a system of record; lags the source</td></tr>
+<tr><td>Blob</td><td>Bytes by key, cheap and durable</td><td>Images, video, backups, exports</td><td>Keep metadata in a database beside it</td></tr>
+</tbody>
+</table>
+
+<p>An inverted index maps each term to a posting list of the documents that contain it, sorted by document id, so a query for two words intersects two sorted lists. It is fed from the system of record, usually by change data capture, and it is always a little behind.</p>
+
+<p><b>How it is examined.</b> "You store a billion chat messages and users search their own history. Which store, keyed how, and how does search work?" Or: "Why would a write-heavy service avoid a B-tree?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer picks SQL or NoSQL with a reason; an SDE-3 answer names the engine trade-off, keys the table by the dominant query, says where each secondary index lives and how stale it can be, does the fan-out tail arithmetic, and mentions tombstones before the interviewer does.</p>
+
+<h2>4. Replication</h2>
+
+<p>Replication keeps copies of the same data on several machines, for three reasons that pull against each other: survive a machine loss, serve more reads, and put data near users. Every scheme answers one question differently: who may accept a write? Chapter 13, Design 13, puts replication, quorums and repair together in one store.</p>
+
+<h3>Leader-follower</h3>
+
+<p>One leader accepts writes and ships its log to followers, which apply it in order and serve reads. If the leader waits for a follower before acknowledging (synchronous), an acknowledged write survives the leader's death but one slow follower slows every write; if it does not wait (asynchronous), writes are fast and a failover loses whatever the followers had not received. Most systems sit between: one synchronous follower, the rest asynchronous. Failover is where the questions are. Detecting a dead leader is a timeout, and the timeout trades false alarms against downtime. The new leader should be the most up-to-date follower, and the old leader's unreplicated writes are gone or must be reconciled. And an old leader that was only paused may come back still believing it leads, which is split brain; section 8 fixes it with terms and fencing tokens.</p>
+
+<h3>Multi-leader</h3>
+
+<p>Several leaders, typically one per region, each accept writes and replicate to the others. Writes are local and fast, and a region can work while cut off. The price is conflicts: two regions change the same row before hearing from each other. The resolutions, in order of preference: avoid the conflict by giving each record a home region that alone accepts its writes; merge, where the data type allows it (sets, counters and text can use CRDTs, data types designed to merge without coordination); or last write wins by timestamp, which silently drops one of the writes and depends on clocks (section 8 says why that is worse than it sounds).</p>
+
+<h3>Leaderless quorums</h3>
+
+<p>Amazon's Dynamo paper made the leaderless design famous. A key lives on N replicas; a write goes to all of them and succeeds when W acknowledge; a read asks R of them and takes the newest version. If R + W &gt; N, every read set shares at least one replica with every write set, so a read sees the latest acknowledged write. The paper calls (3, 2, 2) the common configuration. Figure 12.4 shows the overlap and what breaks without it.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 186" role="img" aria-label="Left: N equals 3, W equals 2, R equals 2. A write was acknowledged by replicas A and B, which hold v2; C holds v1. A read asks B and C and gets v2 because B is in both sets. Right: with R equals 1, a read that asks only C returns the stale v1."><text x="160" y="16" text-anchor="middle">N = 3, W = 2, R = 2</text><polyline class="ln" points="30,52 30,44 190,44 190,52"/><text x="110" y="36" text-anchor="middle">write acked by A and B</text><rect class="fl" x="30" y="60" width="80" height="36" rx="3"/><text x="70" y="82" text-anchor="middle">A: v2</text><rect class="fa" x="120" y="60" width="80" height="36" rx="3"/><text x="160" y="82" text-anchor="middle" style="fill:#fff">B: v2</text><rect class="fl" x="210" y="60" width="80" height="36" rx="3"/><text x="250" y="82" text-anchor="middle">C: v1</text><polyline class="ac" points="120,104 120,112 290,112 290,104"/><text x="205" y="128" text-anchor="middle" style="fill:#1e3bd4;">read asks B and C: newest is v2</text><line class="ln" x1="325" y1="8" x2="325" y2="136" stroke-dasharray="2 4"/><text x="450" y="16" text-anchor="middle">N = 3, W = 2, R = 1</text><polyline class="ln" points="350,52 350,44 470,44 470,52"/><text x="410" y="36" text-anchor="middle">write: A and B</text><rect class="fl" x="350" y="60" width="60" height="36" rx="3"/><text x="380" y="82" text-anchor="middle">A: v2</text><rect class="fl" x="420" y="60" width="60" height="36" rx="3"/><text x="450" y="82" text-anchor="middle">B: v2</text><rect class="fl" x="490" y="60" width="60" height="36" rx="3"/><text x="520" y="82" text-anchor="middle">C: v1</text><polyline class="ac" points="490,104 490,112 550,112 550,104"/><text x="495" y="128" text-anchor="middle" style="fill:#1e3bd4;">read asks only C: v1</text><text x="280" y="158" text-anchor="middle">R + W &gt; N: every read set and write set share a replica (B on the left).</text><text x="280" y="176" text-anchor="middle" style="fill:#1e3bd4;">R + W = N: they need not, and a read can be stale.</text></svg><figcaption>Figure 12.4. Quorum overlap with three replicas.</figcaption></figure>
+
+<p>The code is the smallest working model: versioned values, a write that counts acknowledgements, and a read that takes the highest version and repairs the stale replicas it touched. The block omits <code>main</code>; the harness checks all six read pairs with R = 2, a stale read with R = 1, read repair, and the case below the code.</p>
+
+<pre><code>  record Versioned(long version, String value) {}
+
+  static final class Replica {
+    Versioned data = new Versioned(0, "");
+    boolean up = true;
+  }
+
+  // Send to every live replica; the write succeeds if w of them ack.
+  static boolean write(List&lt;Replica&gt; rs, Versioned v, int w) {
+    int acks = 0;
+    for (Replica r : rs) {
+      if (!r.up) continue;
+      if (v.version() &gt; r.data.version()) r.data = v;
+      acks++;
+    }
+    return acks &gt;= w;                 // no rollback on a failed write
+  }
+
+  // Ask replicas in 'ask' order until r answer; return the highest
+  // version and write it back to stale answerers (read repair).
+  static Versioned read(List&lt;Replica&gt; rs, int[] ask, int r) {
+    List&lt;Replica&gt; got = new ArrayList&lt;&gt;();
+    for (int i : ask) {
+      if (rs.get(i).up &amp;&amp; got.size() &lt; r) got.add(rs.get(i));
+    }
+    if (got.size() &lt; r) throw new IllegalStateException("no quorum");
+    Versioned best = got.stream().map(x -&gt; x.data)
+        .max(Comparator.comparingLong(Versioned::version)).get();
+    for (Replica x : got) {
+      if (x.data.version() &lt; best.version()) x.data = best;
+    }
+    return best;
+  }</code></pre>
+
+<p>The trap is in the comment on <code>write</code>. A write that reached only one replica fails, and the client is told so, but the value is not removed: a later read that happens to include that replica returns it. The harness checks exactly that: the "failed" write is invisible to one read and visible to the next. Quorums give overlap, not atomicity, and chapter 11 explains why they are not linearizable either.</p>
+
+<p>Dynamo adds three mechanisms an SDE-3 answer should name. A sloppy quorum writes to the next healthy nodes when the home replicas are unreachable, and hinted handoff returns those writes to the home replicas when they recover; this keeps writes available but breaks the overlap argument while it lasts. Read repair fixes stale replicas on the read path, as the code does. And anti-entropy compares replicas in the background with Merkle trees, hash trees whose roots differ only if some range differs, so two nodes find the out-of-sync keys without sending everything.</p>
+
+<h3>Replication lag and read-your-writes</h3>
+
+<p>Asynchronous followers are usually milliseconds behind and occasionally minutes. Three anomalies follow, each with a standard fix.</p>
+
+<table>
+<thead><tr><th>Anomaly</th><th>What the user sees</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>Read-your-writes</td><td>Edits a profile, refreshes, sees the old one</td><td>Read the user's own data from the leader for a short window after a write, or record the write's log position in the session and read only from a replica that has reached it</td></tr>
+<tr><td>Monotonic reads</td><td>A comment appears, then vanishes on refresh</td><td>Pin each user to one replica, by hashing the user id</td></tr>
+<tr><td>Consistent prefix</td><td>Sees an answer before its question</td><td>Write causally related items to the same partition, or carry the dependency and wait for it</td></tr>
+</tbody>
+</table>
+
+<p><b>How it is examined.</b> "A user updates their address and the checkout page still shows the old one. Why, and how do you fix it without sending every read to the primary?" Or: "N is 3. What R and W would you pick for a shopping cart, and for a bank balance?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer knows leader-follower and says "read from the primary"; an SDE-3 answer names the anomaly, picks the cheapest fix (session log position over "always the primary"), explains R + W &gt; N and its limits, and knows that a failed quorum write can reappear.</p>
+
+<h2>5. Partitioning</h2>
+
+<p>Partitioning (sharding) splits one dataset across machines so each holds a part. The two questions are how a key finds its partition, and what moves when partitions are added.</p>
+
+<table>
+<thead><tr><th>Scheme</th><th>Key to partition</th><th>Good at</th><th>Bad at</th></tr></thead>
+<tbody>
+<tr><td>Range</td><td>Sorted key ranges, split when large</td><td>Range scans, time windows</td><td>Hot spots on sequential keys (today's date)</td></tr>
+<tr><td>Hash</td><td>hash(key) picks the partition</td><td>Even spread</td><td>Range scans hit every partition</td></tr>
+<tr><td>Compound</td><td>Hash the first part, sort by the rest</td><td>"All orders of user u, by time"</td><td>Queries that do not start with the first part</td></tr>
+</tbody>
+</table>
+
+<h3>Consistent hashing with virtual nodes</h3>
+
+<p>Hash mod N is the obvious scheme and the wrong one: change N from 4 to 5 and almost every key changes partition. Consistent hashing, from Karger and colleagues' 1997 paper, puts nodes and keys on the same ring of hash values; a key belongs to the first node point clockwise from it, so a new node takes keys only from the points next to its own. With one point per node the slices are uneven, so each node gets many points, called virtual nodes; the load evens out and a joining node takes a little from every other node instead of a lot from one. Figure 12.5 shows the ring and the numbers measured by the program below.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 215" role="img" aria-label="A hash ring with nine points, three each for nodes A, B and C. Key k sits on the ring and belongs to the next point clockwise, a C point. Measured on 100,000 keys and 4 nodes: with 1 point per node the largest node had 1.66 times its fair share, with 200 points 1.07 times. Adding a fifth node moved 19.2 percent of keys on the ring and 80.1 percent with hash mod N."><defs><marker id="h18e1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><circle class="ln" cx="150" cy="105" r="80"/><circle class="fl" cx="177.4" cy="29.8" r="5"/><circle class="fl" cx="219.3" cy="65" r="5"/><circle class="fl" cx="228.8" cy="118.9" r="5"/><circle class="fl" cx="201.4" cy="166.3" r="5"/><circle class="fl" cx="150" cy="185" r="5"/><circle class="fl" cx="98.6" cy="166.3" r="5"/><circle class="fl" cx="71.2" cy="118.9" r="5"/><circle class="fl" cx="80.7" cy="65" r="5"/><circle class="fl" cx="122.6" cy="29.8" r="5"/><text x="183" y="20" text-anchor="middle">A</text><text x="233" y="61" text-anchor="middle">B</text><text x="245" y="126" text-anchor="middle">C</text><text x="212" y="183" text-anchor="middle">A</text><text x="150" y="205" text-anchor="middle">B</text><text x="88" y="183" text-anchor="middle">C</text><text x="55" y="126" text-anchor="middle">A</text><text x="67" y="61" text-anchor="middle">B</text><text x="117" y="20" text-anchor="middle">C</text><path class="ac" d="M227.3,84.3 A80,80 0 0 1 229,112" marker-end="url(#h18e1)"/><circle class="fa" cx="227.3" cy="84.3" r="4"/><text x="216" y="88" text-anchor="end" style="fill:#1e3bd4;">key k</text><text x="150" y="108" text-anchor="middle">hash ring</text><text x="150" y="124" text-anchor="middle">points = virtual nodes</text><text x="280" y="40">Each node owns many points (virtual nodes).</text><text x="280" y="58">A key belongs to the first point clockwise.</text><text x="280" y="88">Measured on 100,000 keys, 4 nodes:</text><text x="280" y="106">1 point per node: largest node 1.66 × fair</text><text x="280" y="124">200 points per node: largest 1.07 × fair</text><text x="280" y="154">Add a fifth node:</text><text x="280" y="172">ring moved 19.2% of keys, all to the new node</text><text x="280" y="190" style="fill:#1e3bd4;">hash mod N moved 80.1%</text></svg><figcaption>Figure 12.5. A consistent-hash ring with virtual nodes, and what the program measured.</figcaption></figure>
+
+<p>The ring is a sorted map from point to node; a lookup is one <code>tailMap</code>. The block omits the program's skew helper and <code>main</code>, whose checks assert that 200 virtual nodes keep the largest node within 15% of its fair share, that every key that moves after a fifth node joins moves to that node, that about a fifth of keys move against about four fifths for mod N, and that removing the node restores every old owner.</p>
+
+<pre><code>public class ConsistentHash {
+  private final TreeMap&lt;Long, String&gt; ring = new TreeMap&lt;&gt;();
+  private final int vnodes;
+
+  ConsistentHash(int vnodes) { this.vnodes = vnodes; }
+
+  void add(String node) {
+    for (int i = 0; i &lt; vnodes; i++) ring.put(hash(node + "#" + i), node);
+  }
+
+  void remove(String node) {
+    for (int i = 0; i &lt; vnodes; i++) ring.remove(hash(node + "#" + i));
+  }
+
+  String owner(String key) {               // first point clockwise
+    SortedMap&lt;Long, String&gt; tail = ring.tailMap(hash(key));
+    return tail.isEmpty() ? ring.firstEntry().getValue()
+                          : tail.get(tail.firstKey());
+  }
+
+  static long hash(String s) {             // first 8 bytes of MD5
+    try {
+      byte[] d = MessageDigest.getInstance("MD5")
+          .digest(s.getBytes(StandardCharsets.UTF_8));
+      long h = 0;
+      for (int i = 0; i &lt; 8; i++) h = (h &lt;&lt; 8) | (d[i] &amp; 0xff);
+      return h;
+    } catch (Exception e) { throw new IllegalStateException(e); }
+  }</code></pre>
+
+<p>Two follow-ups come next. Replication on a ring: a key is stored on its owner and the next N &minus; 1 distinct nodes clockwise, which is Dynamo's preference list. And weights: a bigger machine gets more virtual nodes.</p>
+
+<h3>Hot keys</h3>
+
+<p>Consistent hashing spreads keys, not load. One key that takes a tenth of all traffic (a celebrity's profile, a flash-sale item, a viral post's like counter) sits on one node whatever the ring does. The fixes depend on whether the heat is reads or writes. Hot reads: replicate the key to several nodes and read any one, or keep a short-lived copy in each application server's memory. Hot writes: split the key into sub-keys (<code>likes:post9#0</code> to <code>#15</code>), write to a random one, and sum them on read, which is a sharded counter; or buffer increments in memory and flush a sum every second. Find the hot keys by sampling the top-k keys per node rather than waiting for one node's CPU to tell you.</p>
+
+<h3>Resharding</h3>
+
+<p>Three strategies, in the order most systems reach for them. Fixed partitions: create many more partitions than nodes (say 1,024 for 10 nodes), map key to partition once, and move whole partitions between nodes; the key-to-partition map never changes, only partition-to-node. Dynamic splitting: split a range partition when it grows past a size, as Bigtable splits tablets. Consistent hashing: add points to the ring. Moving the data live (copy, catch up, switch reads, switch writes) is in chapter 11's deep-dive kit.</p>
+
+<p><b>How it is examined.</b> "Your cache cluster grows from 4 to 5 nodes and the database falls over. Why, and how do you add the node safely?" Or: "One product gets 40% of the traffic during a sale. What do you do?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer explains hash mod N against a ring; an SDE-3 answer adds virtual nodes and why, says what fraction moves and where, separates hot reads from hot writes with a fix for each, and picks fixed partitions or a ring for the resharding plan with a reason.</p>
+
+<h2>6. Caching</h2>
+
+<p class="for">For: SDE-1 and up</p>
+
+<p>A cache keeps a copy of hot data in faster storage. Chapter 11 lists it as a building block; the interview goes deeper on four things: which pattern keeps the copy filled, what gets evicted, what happens when a hot key expires, and how the copy goes stale.</p>
+
+<table>
+<thead><tr><th>Pattern</th><th>How</th><th>Risk</th><th>Use for</th></tr></thead>
+<tbody>
+<tr><td>Cache-aside</td><td>App reads cache; on a miss reads the database and fills the cache; on a write updates the database and deletes the key</td><td>Stale-set race (below); first read after a delete is slow</td><td>The default for read-heavy services</td></tr>
+<tr><td>Read-through</td><td>The cache library loads from the database on a miss</td><td>Same races, hidden in the library</td><td>Uniform loaders, less app code</td></tr>
+<tr><td>Write-through</td><td>Write goes to the cache, which writes the database before acknowledging</td><td>Every write pays both; cold data fills the cache</td><td>Data read soon after it is written</td></tr>
+<tr><td>Write-back</td><td>Write goes to the cache; the database is updated later in batches</td><td>Loses acknowledged writes if the cache dies</td><td>Counters, metrics, where loss is tolerable</td></tr>
+</tbody>
+</table>
+
+<p>Eviction decides what leaves when memory is full. LRU drops the least recently used key and suits most workloads; LFU drops the least frequently used and resists a one-off scan flushing the hot set; TTL expires keys by age whatever their use. Real caches approximate: Redis samples a handful of keys (five by default, set by <code>maxmemory-samples</code>) and evicts the oldest of the sample, and its documentation notes that with no <code>maxmemory</code> set, the default on 64-bit systems, it never evicts at all. Set the limit and the policy on purpose. Add random jitter to TTLs (say 10%) so keys written together do not expire together.</p>
+
+<h3>Stampedes</h3>
+
+<p>When a hot key expires, every request that misses at that moment goes to the database at once; a key read 10,000 times a second with a 50-millisecond load sends hundreds of identical queries before the first one returns. The fixes, from cheapest: request coalescing (one load per key per server, other callers wait for its result); a lease, where the cache hands one caller the right to load and tells the rest to wait briefly or take the stale value, which Facebook's memcache paper rate-limits to one token per key every ten seconds; probabilistic early refresh, where each reader near expiry refreshes with a probability that rises as expiry approaches, so one reader refreshes before the key expires (Vattani and colleagues analyse this as XFetch); and serving stale while one background load runs. For the top hundred keys, refresh them on a timer and never let them expire.</p>
+
+<h3>The stale-set race</h3>
+
+<p>Cache-aside has a race that leaves stale data in the cache with no error anywhere. A reader misses and reads the old value from the database; a writer updates the database and deletes the key; then the reader, late, writes the old value into the cache, where it stays until its TTL ends. Figure 12.6 shows the order.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 248" role="img" aria-label="Sequence: reader A gets key k from the cache and misses, reads v1 from the database; writer B writes v2 to the database and deletes k from the cache; then A sets k to the stale v1 in the cache."><defs><marker id="h18f1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18f2" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="8" width="100" height="26" rx="3"/><text x="60" y="25" text-anchor="middle">Reader A</text><rect class="fl" x="160" y="8" width="100" height="26" rx="3"/><text x="210" y="25" text-anchor="middle">Database</text><rect class="fl" x="310" y="8" width="100" height="26" rx="3"/><text x="360" y="25" text-anchor="middle">Cache</text><rect class="fl" x="450" y="8" width="100" height="26" rx="3"/><text x="500" y="25" text-anchor="middle">Writer B</text><line class="ln" x1="60" y1="34" x2="60" y2="196" stroke-dasharray="2 4"/><line class="ln" x1="210" y1="34" x2="210" y2="196" stroke-dasharray="2 4"/><line class="ln" x1="360" y1="34" x2="360" y2="196" stroke-dasharray="2 4"/><line class="ln" x1="500" y1="34" x2="500" y2="196" stroke-dasharray="2 4"/><polyline class="ln" points="60,58 358,58" marker-end="url(#h18f1)"/><text x="285" y="52" text-anchor="middle">1 get k: miss</text><polyline class="ln" points="60,88 208,88" marker-end="url(#h18f1)"/><text x="135" y="82" text-anchor="middle">2 read: v1</text><polyline class="ln" points="500,118 212,118" marker-end="url(#h18f1)"/><text x="430" y="112" text-anchor="middle">3 write v2</text><polyline class="ln" points="500,148 362,148" marker-end="url(#h18f1)"/><text x="430" y="142" text-anchor="middle">4 delete k</text><polyline class="ac" points="60,178 358,178" marker-end="url(#h18f2)"/><text x="210" y="172" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">5 set k = v1 (late)</text><text x="280" y="222" text-anchor="middle">The cache holds v1 while the database holds v2, until the TTL ends.</text><text x="280" y="238" text-anchor="middle" style="fill:#1e3bd4;">The fix rejects step 5: a lease the delete invalidated, or a version check.</text></svg><figcaption>Figure 12.6. The stale-set race in cache-aside: a slow reader writes an old value after the writer's delete.</figcaption></figure>
+
+<p>The fixes all stop step 5. Facebook's memcache paper gives the reader a lease token on the miss and makes the delete invalidate it, so the late set is refused. A versioned set does the same with a compare: store the row version beside the value and write only if the version is newer. Invalidating from the database's commit log (the same paper tails it to delete keys after each commit) narrows the window and catches writers that forget to delete. And a TTL bounds how long any stale value can live, so always set one. Note the cousin bug: on a write, delete the key rather than set it, because two writers that set in the opposite order to their database commits leave the older value cached.</p>
+
+<p><b>How it is examined.</b> "You added a cache and users now see an old price for minutes after an update. Walk me through how that happens." Or: "A celebrity's profile key expires at peak. What happens to the database?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer describes cache-aside with a TTL and LRU; an SDE-3 answer draws the race, fixes it with a lease or version, handles the stampede with coalescing or early refresh, and says what staleness the product can accept, which sets the TTL.</p>
+
+<h2>7. Messaging</h2>
+
+<p class="for">For: SDE-1 and up</p>
+
+<p>A message system decouples a producer from consumers in time: the producer hands off work and returns, consumers take it at their own pace. The interview tests whether you know the two shapes, what order they keep, and what "delivered once" really costs. Chapter 13, Design 12, builds such a queue.</p>
+
+<h3>Queue against log</h3>
+
+<table>
+<thead><tr><th></th><th>Queue</th><th>Log</th></tr></thead>
+<tbody>
+<tr><td>After a consumer acknowledges</td><td>The message is deleted</td><td>The message stays until retention ends</td></tr>
+<tr><td>Consumers</td><td>Compete: each message goes to one</td><td>Each group reads everything at its own offset</td></tr>
+<tr><td>Replay</td><td>No</td><td>Yes: move the offset back</td></tr>
+<tr><td>Order</td><td>Roughly FIFO; lost with many consumers and redelivery</td><td>Strict inside a partition</td></tr>
+<tr><td>Natural fit</td><td>Task distribution: send this email, resize this image</td><td>Event streams: many readers, history, rebuilding state</td></tr>
+</tbody>
+</table>
+
+<p>RabbitMQ is the classic queue broker and Kafka the classic log; the one-table comparison is the answer to "Kafka or RabbitMQ?".</p>
+
+<table>
+<thead><tr><th></th><th>Kafka</th><th>RabbitMQ</th></tr></thead>
+<tbody>
+<tr><td>Model</td><td>Partitioned, replicated log</td><td>Broker with exchanges routing to queues</td></tr>
+<tr><td>Delivery</td><td>Consumers pull and commit offsets</td><td>Broker pushes; consumers acknowledge each message</td></tr>
+<tr><td>Ordering</td><td>Per partition</td><td>Per queue, with one consumer and no requeues</td></tr>
+<tr><td>Retention and replay</td><td>By time or size; replay by offset</td><td>Deleted on acknowledge (streams add a log type)</td></tr>
+<tr><td>Routing</td><td>By topic and key only</td><td>Rich: direct, topic patterns, headers, fan-out</td></tr>
+<tr><td>Scaling consumers</td><td>Up to the partition count per group</td><td>Add consumers to a queue freely</td></tr>
+<tr><td>Failed messages</td><td>Your code writes to a dead-letter topic</td><td>Dead-letter exchanges built in</td></tr>
+<tr><td>Flow control</td><td>Pull: a slow consumer builds lag</td><td>Prefetch limits unacknowledged messages</td></tr>
+<tr><td>Pick when</td><td>High-volume events, many readers, replay</td><td>Work queues, per-message routing, priorities</td></tr>
+</tbody>
+</table>
+
+<h3>Partitions, consumer groups and order</h3>
+
+<p>Kafka's design documentation puts the contract plainly: a partition is consumed by exactly one consumer in each group at a time, and messages inside a partition are totally ordered, with no order across partitions. The producer picks the partition by hashing the message key, so every event for one order id lands in one partition and is read in order. Figure 12.7 shows one topic read by two groups.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 226" role="img" aria-label="A topic with three partitions of different lengths. Group billing has two consumers: consumer 1 reads partitions 0 and 1, consumer 2 reads partition 2. Group search has one consumer that reads all three partitions at its own offsets."><defs><marker id="h18g1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18g2" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><text x="10" y="16">Topic orders: key = order id, hash picks P0 to P2</text><rect class="fl" x="40" y="30" width="26" height="22"/><text x="53" y="45" text-anchor="middle">0</text><rect class="fl" x="66" y="30" width="26" height="22"/><text x="79" y="45" text-anchor="middle">1</text><rect class="fl" x="92" y="30" width="26" height="22"/><text x="105" y="45" text-anchor="middle">2</text><rect class="fl" x="118" y="30" width="26" height="22"/><text x="131" y="45" text-anchor="middle">3</text><rect class="fl" x="144" y="30" width="26" height="22"/><text x="157" y="45" text-anchor="middle">4</text><rect class="fl" x="170" y="30" width="26" height="22"/><text x="183" y="45" text-anchor="middle">5</text><text x="10" y="45">P0</text><rect class="fl" x="40" y="70" width="26" height="22"/><text x="53" y="85" text-anchor="middle">0</text><rect class="fl" x="66" y="70" width="26" height="22"/><text x="79" y="85" text-anchor="middle">1</text><rect class="fl" x="92" y="70" width="26" height="22"/><text x="105" y="85" text-anchor="middle">2</text><rect class="fl" x="118" y="70" width="26" height="22"/><text x="131" y="85" text-anchor="middle">3</text><text x="10" y="85">P1</text><rect class="fl" x="40" y="110" width="26" height="22"/><text x="53" y="125" text-anchor="middle">0</text><rect class="fl" x="66" y="110" width="26" height="22"/><text x="79" y="125" text-anchor="middle">1</text><rect class="fl" x="92" y="110" width="26" height="22"/><text x="105" y="125" text-anchor="middle">2</text><rect class="fl" x="118" y="110" width="26" height="22"/><text x="131" y="125" text-anchor="middle">3</text><rect class="fl" x="144" y="110" width="26" height="22"/><text x="157" y="125" text-anchor="middle">4</text><text x="10" y="125">P2</text><rect class="ln" x="300" y="26" width="250" height="80" rx="3"/><text x="308" y="40">group billing</text><rect class="fl" x="315" y="48" width="100" height="40" rx="3"/><text x="365" y="72" text-anchor="middle">Consumer 1</text><rect class="fl" x="435" y="48" width="100" height="40" rx="3"/><text x="485" y="72" text-anchor="middle">Consumer 2</text><rect class="ln" x="300" y="120" width="250" height="60" rx="3"/><text x="308" y="136">group search</text><rect class="fa" x="400" y="134" width="120" height="34" rx="3"/><text x="460" y="155" text-anchor="middle" style="fill:#fff">Consumer 3</text><polyline class="ln" points="198,41 313,62" marker-end="url(#h18g1)"/><polyline class="ln" points="146,81 313,76" marker-end="url(#h18g1)"/><polyline class="ln" points="172,121 470,90" marker-end="url(#h18g1)"/><polyline class="ac" points="198,46 260,46 260,151 398,151" marker-end="url(#h18g2)"/><polyline class="ac" points="146,88 260,88"/><polyline class="ac" points="172,128 260,128"/><text x="280" y="202" text-anchor="middle">Inside a group, one consumer per partition: order holds inside a partition only.</text><text x="280" y="218" text-anchor="middle" style="fill:#1e3bd4;">A third billing consumer would sit idle: partitions cap a group's parallelism.</text></svg><figcaption>Figure 12.7. One topic, three partitions, two consumer groups; each group keeps its own offsets.</figcaption></figure>
+
+<p>Two consequences follow. The partition count caps a group's parallelism, so choose it for the peak consumer count you expect, because increasing it later changes which partition a key hashes to and breaks per-key order across the change. And the ordering is only as good as your retry. A consumer that fails on one message and republishes it to a retry topic has let the next message for the same key overtake it. If per-key order matters, retry in place (pause the partition), or park every later message for that key until the failed one is resolved.</p>
+
+<h3>Delivery semantics</h3>
+
+<p>Kafka's documentation defines the three: at most once (messages may be lost, never redelivered), at least once (never lost, may be redelivered), and exactly once. The consumer's choice is when it records progress. Commit the offset before processing and a crash loses the message: at most once. Process and then commit, and a crash or a rebalance between the two replays it: at least once. "Exactly once" end to end is at least once plus a consumer whose effect is idempotent: store the message id in the same database transaction as the effect, and skip ids already seen (an inbox table). Kafka's idempotent producer, on by default in current clients, uses producer ids and sequence numbers so producer retries do not write duplicates, and its transactions cover read-process-write loops that stay inside Kafka; neither reaches your database or a payment provider, so the inbox is still yours. Chapter 11 works through a rebalance that delivers a message twice.</p>
+
+<h3>Dead letters and backpressure</h3>
+
+<p>A message that fails every retry (bad data, a bug) must not block the rest. After a set number of attempts, move it to a dead-letter queue with the error and attempt count, alert on the queue's depth, and keep a tool to replay it after the fix. RabbitMQ dead-letters a message when a consumer rejects it without requeue, when its TTL expires, when the queue exceeds its length limit, or when a quorum queue's delivery limit is exceeded; in Kafka you write the dead-letter topic yourself.</p>
+
+<p>Backpressure is what stops a fast producer from drowning a slow consumer. Kafka's design pulls: a slow consumer falls behind and catches up later, and the number to watch is lag, with drain time equal to lag divided by (consume rate minus produce rate). A lag of 3.6 million messages draining at a net 1,000 a second takes an hour. RabbitMQ pushes, and its prefetch setting (<code>basic.qos</code>) caps unacknowledged messages per consumer; zero means no limit, which lets one consumer hoard the queue. Upstream, bound every buffer and decide what happens when it is full: block the producer, shed load, or drop the oldest.</p>
+
+<p><b>How it is examined.</b> "Payments emit events that three services consume. Kafka or RabbitMQ, and how do you make sure an order is not charged twice when a consumer crashes?" Or: "Events for one user are processed out of order. Find the cause." <b>SDE-1 vs SDE-3:</b> an SDE-1 answer picks a queue and mentions retries; an SDE-3 answer chooses log or queue from the access pattern, keys partitions by the entity whose order matters, explains why retry topics break order, implements effectively-once with an inbox, and sizes partitions and lag alerts from the numbers.</p>
+
+<h2>8. Distributed-systems questions</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff</p>
+
+<p>In the author's estimate (not measured), these six topics are the follow-ups most often used to separate SDE-2 from SDE-3 answers. Chapter 11 introduced CAP, consistency models and two-phase commit against a saga; this section runs the mechanisms. Chapter 13, Design 17, uses leases and fencing tokens in a job scheduler.</p>
+
+<h3>Idempotency keys and the outbox</h3>
+
+<p>A client sends "place order", the connection times out, and the client cannot know whether the order exists. Retrying blindly can charge twice; not retrying can lose the order. An idempotency key settles it: the client generates a unique key per logical operation (a random UUID) and sends it with every retry; the server stores the key with a hash of the request and the response, and a retry with a known key gets the stored response instead of a second execution. Stripe's API documentation describes this contract: it compares the parameters of a retry with the original and errors if they differ, and keys may be removed after at least 24 hours. The key must be inserted in the same transaction as the effect, and a unique constraint on it settles two concurrent retries: one insert wins, the other fails and reads the stored answer.</p>
+
+<p>The second half of the problem is telling the world. After the order commits, the service must publish "order placed". Commit then publish, and a crash between the two loses the event; publish then commit, and a rollback leaves an event for an order that does not exist. This is the dual-write problem, and the outbox removes it: write the event as a row in an outbox table inside the same transaction as the order, and let a separate relay read unsent rows, publish them and mark them sent. The relay publishes at least once (it can crash after publishing and before marking), so consumers deduplicate by event id. A relay can poll the table or tail the database's change log. The SQL below ran in SQLite; the second <code>INSERT</code> fails on the unique key, which is the point.</p>
+
+<pre><code>CREATE TABLE idempotency (
+  idem_key     TEXT PRIMARY KEY,   -- the client's Idempotency-Key
+  request_hash TEXT NOT NULL,      -- same key, other body: 422
+  response     TEXT
+);
+CREATE TABLE orders (order_id TEXT PRIMARY KEY, amount INTEGER);
+CREATE TABLE outbox (
+  event_id INTEGER PRIMARY KEY,
+  payload  TEXT NOT NULL,
+  sent_at  TEXT                    -- NULL until the relay publishes
+);
+
+BEGIN;                             -- one request, one transaction
+INSERT INTO idempotency VALUES ('k-42', 'h-9f1', NULL);
+INSERT INTO orders VALUES ('o-1', 499);
+INSERT INTO outbox (payload) VALUES ('{"placed":"o-1"}');
+UPDATE idempotency SET response = '201 o-1' WHERE idem_key = 'k-42';
+COMMIT;
+
+-- The retry: this INSERT fails on the key, so the handler rolls
+-- back and answers from the stored row.
+BEGIN;
+INSERT INTO idempotency VALUES ('k-42', 'h-9f1', NULL);
+ROLLBACK;
+SELECT request_hash, response FROM idempotency
+WHERE idem_key = 'k-42';
+
+-- The relay, at least once: publish, then mark.
+SELECT event_id, payload FROM outbox
+WHERE sent_at IS NULL ORDER BY event_id LIMIT 100;
+UPDATE outbox SET sent_at = datetime('now') WHERE event_id = 1;
+SELECT count(*) FROM orders;
+SELECT count(*) FROM outbox WHERE sent_at IS NULL;</code></pre>
+
+<p>The run printed the constraint error, the stored answer (<code>h-9f1|201 o-1</code>), one unsent event, one order, and zero unsent events after the relay ran. The trap: a handler that checks for the key with a <code>SELECT</code> and inserts it later lets two concurrent retries both pass the check. Let the unique constraint decide.</p>
+
+<h3>Leases and fencing tokens</h3>
+
+<p>A lock in a distributed system has to expire, because its holder can die while holding it; a lock with an expiry is a lease. Expiry creates the classic bug. Client A takes the lease and then stops (a long garbage-collection pause, a stalled VM, a slow network) for longer than the lease. The lease expires, client B takes it and writes, and A wakes up still believing it holds the lock and writes too. Nothing A can check before its write closes the gap, because the pause can fall between the check and the write.</p>
+
+<p>The fix moves the check to the storage. The lock service hands out a number that increases with every grant, a fencing token; the storage remembers the highest token it has accepted and refuses any write with a lower one. Google's Chubby paper describes the same idea as a sequencer (the lock's name, its mode and a generation number) that servers check before acting, and adds a lock-delay of up to a minute for servers that do not check. Kleppmann's essay on distributed locking names it a fencing token and points out that a lock with no such number cannot be made safe this way. In ZooKeeper or etcd, a version or revision number that increases with each change can serve as the token. The omitted <code>main</code> plays Figure 12.8's story and asserts that A's late write is refused.</p>
+
+<pre><code>  record Lease(String holder, long token, long expiresAtMs) {}
+
+  static final class LockService {
+    private long nextToken = 7;          // six grants happened earlier
+    private Lease current;
+
+    Optional&lt;Lease&gt; acquire(String who, long nowMs, long ttlMs) {
+      if (current != null &amp;&amp; nowMs &lt; current.expiresAtMs()) {
+        return Optional.empty();         // a live lease exists
+      }
+      current = new Lease(who, nextToken++, nowMs + ttlMs);
+      return Optional.of(current);
+    }
+  }
+
+  static final class Storage {
+    private long highestToken = 0;
+    private String value = "";
+
+    boolean write(long token, String v) {
+      if (token &lt; highestToken) return false;   // stale holder
+      highestToken = token;
+      value = v;
+      return true;
+    }
+
+    String value() { return value; }
+  }</code></pre>
+
+<p>Figure 12.8 is the same story as a timeline.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 236" role="img" aria-label="Client A takes a lease with token 7 and pauses. The lease expires; client B takes a lease with token 8 and writes to storage with token 8, which is accepted. A wakes and writes with token 7, which storage rejects because it has seen 8."><defs><marker id="h18h1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18h2" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="8" width="100" height="26" rx="3"/><text x="60" y="25" text-anchor="middle">Client A</text><rect class="fl" x="160" y="8" width="100" height="26" rx="3"/><text x="210" y="25" text-anchor="middle">Lock service</text><rect class="fl" x="310" y="8" width="100" height="26" rx="3"/><text x="360" y="25" text-anchor="middle">Storage</text><rect class="fl" x="450" y="8" width="100" height="26" rx="3"/><text x="500" y="25" text-anchor="middle">Client B</text><line class="ln" x1="60" y1="34" x2="60" y2="190" stroke-dasharray="2 4"/><line class="ln" x1="210" y1="34" x2="210" y2="190" stroke-dasharray="2 4"/><line class="ln" x1="360" y1="34" x2="360" y2="190" stroke-dasharray="2 4"/><line class="ln" x1="500" y1="34" x2="500" y2="190" stroke-dasharray="2 4"/><polyline class="ln" points="60,58 208,58" marker-end="url(#h18h1)"/><text x="135" y="52" text-anchor="middle">1 lease, token 7</text><rect class="fa" x="55" y="70" width="10" height="88"/><text x="72" y="118">paused; lease expires</text><polyline class="ln" points="500,88 212,88" marker-end="url(#h18h1)"/><text x="430" y="82" text-anchor="middle">2 lease, token 8</text><polyline class="ln" points="500,118 362,118" marker-end="url(#h18h1)"/><text x="430" y="112" text-anchor="middle">3 write, token 8: ok</text><polyline class="ac" points="60,168 358,168" marker-end="url(#h18h2)"/><text x="210" y="162" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">4 write, token 7: rejected</text><text x="280" y="212" text-anchor="middle">Storage keeps the highest token it has seen and refuses lower ones.</text><text x="280" y="228" text-anchor="middle" style="fill:#1e3bd4;">Without the token, A's late write would overwrite B's.</text></svg><figcaption>Figure 12.8. A fencing token stops a paused lease holder from writing after its lease has passed to someone else.</figcaption></figure>
+
+<p>Say which kind of lock you need. A lock for efficiency (avoid two workers doing the same job) can tolerate a rare double run and needs no fencing. A lock for correctness (one writer to a file, one charge per order) needs a lock service built on consensus and a token checked by the resource.</p>
+
+<h3>Leader election and split brain</h3>
+
+<p>Leader election is a lease on leadership: one node holds it, renews it, and others take over when it lapses. Split brain is two nodes acting as leader at once, usually because a network partition cut the old leader off while the rest elected a new one. Three rules prevent the damage. A leader needs a majority, so the side of a partition without one cannot elect anyone and cannot commit writes; this is why clusters have an odd number of voters, since four nodes split two and two leave no side able to act (add a fifth, or a light witness node that only votes). Every leader carries a term (or epoch) number that rises with each election, and every node rejects messages from an older term. And resources check fencing tokens, so an old leader that missed the news is refused at the storage. Shared-disk systems add a blunt fourth rule: power off the old node before the new one mounts the disk. Figure 12.9 shows a five-node cluster split two and three.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 194" role="img" aria-label="Five nodes split by a partition. The minority side holds N1, the old leader in term 3, and N2: two of five, no majority, so writes cannot commit. The majority side holds N3, N4 and N5 and elects N3 as leader in term 4."><rect class="ln" x="10" y="30" width="205" height="110" rx="3" stroke-dasharray="4 3"/><rect class="ln" x="255" y="30" width="295" height="110" rx="3"/><text x="112" y="22" text-anchor="middle">Minority side</text><text x="402" y="22" text-anchor="middle">Majority side</text><rect class="fl" x="25" y="48" width="80" height="40" rx="3"/><text x="65" y="65" text-anchor="middle">N1 leader</text><text x="65" y="80" text-anchor="middle">term 3</text><rect class="fl" x="120" y="48" width="80" height="40" rx="3"/><text x="160" y="72" text-anchor="middle">N2</text><rect class="fa" x="270" y="48" width="80" height="40" rx="3"/><text x="310" y="65" text-anchor="middle" style="fill:#fff">N3 leader</text><text x="310" y="80" text-anchor="middle" style="fill:#fff">term 4</text><rect class="fl" x="365" y="48" width="80" height="40" rx="3"/><text x="405" y="72" text-anchor="middle">N4</text><rect class="fl" x="460" y="48" width="80" height="40" rx="3"/><text x="500" y="72" text-anchor="middle">N5</text><polyline class="ac" points="235,24 228,50 242,76 228,102 242,128 235,146"/><text x="112" y="112" text-anchor="middle">2 of 5: no majority,</text><text x="112" y="128" text-anchor="middle">writes cannot commit</text><text x="402" y="112" text-anchor="middle">3 of 5: elects N3 in term 4,</text><text x="402" y="128" text-anchor="middle">commits writes</text><text x="280" y="166" text-anchor="middle">When the partition heals, N1 sees term 4 and steps down;</text><text x="280" y="184" text-anchor="middle" style="fill:#1e3bd4;">entries it accepted but never committed are discarded.</text></svg><figcaption>Figure 12.9. A partition cannot produce two working leaders when leadership needs a majority and terms only rise.</figcaption></figure>
+
+<h3>Clocks</h3>
+
+<p>Wall clocks on different machines disagree, and a single machine's clock jumps when NTP corrects it. Two rules follow. Never order events from different machines by wall-clock time: last-write-wins with a clock that runs a few milliseconds fast silently discards a later write from a machine whose clock is right. And measure durations and timeouts with a monotonic clock (<code>System.nanoTime()</code> in Java), never with the wall clock, which can move backwards.</p>
+
+<p>Logical clocks give order without trusting time. A Lamport clock, from Lamport's 1978 paper, is a counter: increment it on every event, send it with every message, and on receipt set it to the larger of the two plus one. If one event caused another, it has a smaller number; the reverse does not hold, so a Lamport clock cannot tell you that two events were concurrent. A vector clock can: it keeps one counter per node, and comparing two vectors element by element gives before, after, equal or concurrent. Dynamo uses vector clocks to detect that two cart updates were concurrent and keeps both versions (siblings) for the application to merge. The comparison is the whole idea; the run file also builds that cart story and asserts that the two branches compare as concurrent and that the merged version supersedes both.</p>
+
+<pre><code>    Order compare(Clock o) {
+      boolean less = false, more = false;
+      Set&lt;String&gt; keys = new HashSet&lt;&gt;(c.keySet());
+      keys.addAll(o.c.keySet());
+      for (String k : keys) {
+        int a = c.getOrDefault(k, 0), b = o.c.getOrDefault(k, 0);
+        if (a &lt; b) less = true;
+        if (a &gt; b) more = true;
+      }
+      if (less &amp;&amp; more) return Order.CONCURRENT;
+      if (less) return Order.BEFORE;
+      if (more) return Order.AFTER;
+      return Order.EQUAL;
+    }</code></pre>
+
+<p>Hybrid logical clocks (Kulkarni and colleagues) pair the physical time with a logical counter, so timestamps stay close to wall time and still respect causality. Google's Spanner exposes clock uncertainty as an interval through its TrueTime API; the paper reports the uncertainty ε as a sawtooth from about 1 to 7 ms, about 4 ms most of the time, and a transaction waits out the uncertainty before its commit becomes visible (commit wait), which makes timestamp order match real-time order.</p>
+
+<h3>Raft in plain words</h3>
+
+<p>Consensus is a group of machines agreeing on one ordered log even when some of them fail; a replicated database, a lock service and a leader election all sit on it. Raft, from Ongaro and Ousterhout's 2014 paper, was designed to be understandable, and its core fits in a paragraph. Every node is a follower, a candidate or the leader, and time is divided into numbered terms. A follower that hears nothing from a leader for its election timeout (chosen at random, the paper suggests from 150 to 300 ms, so that two followers rarely time out together) becomes a candidate, increments the term and asks for votes. Each node votes at most once per term, and only for a candidate whose log is at least as up to date as its own (a later last term, or the same last term and a log at least as long); that rule keeps every committed entry in every future leader. A candidate with votes from a majority becomes leader and sends heartbeats. The leader appends client commands to its log and replicates them; an entry is committed once the leader that created it has it on a majority (an entry from an earlier term commits only behind one from the current term), and every node applies committed entries in order. The paper's timing rule is that the broadcast time must be much smaller than the election timeout, which must be much smaller than the mean time between failures.</p>
+
+<p>Three follow-ups score. Five nodes survive two failures and three survive one; more voters make each write slower. A read served by the leader alone can be stale if a new leader was elected without it knowing, so a linearizable read first confirms leadership with a round of heartbeats to a majority, or relies on a time lease. And the FLP result (Fischer, Lynch and Paterson, 1985) says no deterministic protocol can always reach agreement in a fully asynchronous system where even one process may crash; Raft is always safe and uses timeouts to make progress when the network behaves.</p>
+
+<h3>An orchestrated saga, run</h3>
+
+<p>Chapter 11 compared two-phase commit with a saga and drew the compensation. A saga is a sequence of local transactions, each with a compensating action that semantically undoes it (a refund, not a delete). Choreography lets each service react to the previous one's event; orchestration puts one coordinator in charge of the sequence. Choose orchestration when there are more than three steps or the flow branches, because the state of a choreographed saga is spread across every service's logs.</p>
+
+<p>The orchestrator below moves money between two accounts. Each step runs through <code>once</code>, which commits the effect and its step key together, as one local transaction would, so a retried step does nothing and a crash between effect and key rolls the effect back. A business failure compensates completed steps in reverse order and records the saga as compensated, so a client retry cannot rerun it. The omitted <code>main</code> checks four cases: a frozen account (compensated), a retry of that saga (refused), a client retry of a finished saga (money moves once), and a crash after the debit (rolled back, finished on retry). Deleting the compensated check, the applied-key check or the rollback makes a check fail.</p>
+
+<pre><code>  static Outcome run(String sagaId, List&lt;Step&gt; steps) {
+    if (compensated.contains(sagaId)) return new Compensated("retry");
+    Deque&lt;Step&gt; done = new ArrayDeque&lt;&gt;();
+    for (Step s : steps) {
+      try {
+        once(sagaId + "/" + s.name(), s.action());
+        done.push(s);
+      } catch (IllegalStateException e) {       // a business failure
+        while (!done.isEmpty()) {               // undo in reverse
+          Step d = done.pop();
+          once(sagaId + "/undo " + d.name(), d.undo());
+        }
+        compensated.add(sagaId);
+        return new Compensated(s.name());
+      }
+    }
+    return new Done();
+  }
+
+  // The effect and its key commit together, as one local database
+  // transaction would: a crash between them rolls the effect back.
+  static void once(String key, Runnable r) {
+    if (applied.contains(key)) return;          // a retry: done before
+    var before = new HashMap&lt;&gt;(bal);            // begin
+    try {
+      r.run();
+      if (key.equals(crashAt)) { crashAt = null; throw new Crash(); }
+      applied.add(key);                         // commit
+    } catch (RuntimeException e) {
+      bal.clear();
+      bal.putAll(before);                       // rollback
+      throw e;
+    }
+  }</code></pre>
+
+<p>The constraints are the interview. Compensations must be idempotent and must eventually succeed, so they retry and alert rather than give up. A saga is never isolated: between the debit and the credit, another reader sees the money gone, so mark in-flight records with a pending state (a semantic lock) and design reads to show it. And the orchestrator's own progress must be durable, written in the same transaction as the command it sends for each step (an outbox), or a restarted orchestrator does not know where it stopped.</p>
+
+<h3>Observability: what you would watch</h3>
+<p>Three kinds of signal, each with its own cost. Metrics are cheap numeric series: for a service, rate, errors and duration (the RED method); for a resource such as a disk or a connection pool, utilisation, saturation and errors (the USE method). Logs are one structured event per request or failure, carrying a request id; they are costly at volume, so keep every error and sample the successes. Traces follow one request across services as spans: the edge creates a trace id and passes it on in the W3C <code>traceparent</code> header, so every service's spans join up. Head sampling keeps a fixed share of traces; tail sampling decides after the request ends and keeps the slow and the failed ones.</p>
+<p>In the round, name the SLO before any dashboard, for example 99.9% of reads under 200 ms over 30 days, and page on how fast the error budget burns, not on a CPU line. The SRE workbook pages when 2% of a 30-day budget goes in one hour, a burn rate of 14.4. Then name the one trap: a user id as a metric label makes one series per user. Put it in logs and traces instead. Chapter 11's "Recovery, SLOs and migrations: one table" places the SLO in a design.</p>
+
+<p><b>How it is examined.</b> Four prompts cover most of this section: "A client retries a payment after a timeout. How do you make sure it is charged once, and how do downstream services hear about it exactly once?"; "Two workers hold the same lock after a GC pause. What goes wrong, and how do you stop it?"; "A network partition splits your five-node cluster. What does each side do?"; "Booking a trip reserves a flight, a hotel and a car. Design the failure handling." <b>SDE-1 vs SDE-3:</b> an SDE-1 answer names idempotency keys, a lock with a TTL and a saga; an SDE-3 answer puts the key and the effect in one transaction, adds the outbox and an inbox, attaches a fencing token checked by the resource, explains majority and terms, says why wall clocks cannot order writes, and lists a saga's isolation gap and how to live with it.</p>
+
+<h2>9. Rapid-fire drill</h2>
+
+<p>Thirty questions in chapter order. Cover the answers, say yours aloud, then check.</p>
+
+<ol>
+<li><b>Three services in series, each 99.9% available?</b> About 99.7%, because 0.999 cubed is 0.997.</li>
+<li><b>Two redundant copies, each 99%?</b> 99.99%: both must fail, 0.01 squared.</li>
+<li><b>2,000 requests a second at 50 ms each: how many in flight?</b> 100, by Little's law.</li>
+<li><b>Each of 100 backends is slow 1% of the time. Fan out to all?</b> About 63% of requests wait on a slow one.</li>
+<li><b>L4 or L7 balancer?</b> L4 routes connections by address and port; L7 reads HTTP and routes by path, header or cookie.</li>
+<li><b>Why is DNS a slow failover tool?</b> Resolvers and clients cache answers for the TTL, and some keep them longer.</li>
+<li><b>WebSocket or SSE for a live score?</b> SSE: one-way, plain HTTP, reconnects with <code>Last-Event-ID</code>.</li>
+<li><b>Write-heavy store: B-tree or LSM?</b> LSM; it pays with compaction and reads that check several files.</li>
+<li><b>Why do LSM deletes write tombstones?</b> Older copies elsewhere would come back; the tombstone shadows them until compaction.</li>
+<li><b>Is N=3, W=2, R=2 linearizable?</b> No: failed writes, concurrent writes and sloppy quorums break it.</li>
+<li><b>Read repair?</b> A read writes the newest version back to the stale replicas it saw.</li>
+<li><b>Hinted handoff?</b> A healthy node keeps writes for a down replica and hands them over when it returns.</li>
+<li><b>Four nodes to five: keys moved?</b> About 80% with hash mod N, about 20% on a ring.</li>
+<li><b>Why virtual nodes?</b> Even spread, and a new node takes load from every node.</li>
+<li><b>One key is hot. Two fixes?</b> Cache it close to readers; split it into suffixed copies.</li>
+<li><b>After a database write, set or delete the cache?</b> Delete; a set can race and leave a stale value.</li>
+<li><b>Cheapest stampede fix?</b> Coalesce misses so one load per key runs at a time.</li>
+<li><b>Why jitter TTLs?</b> Keys set together otherwise expire together.</li>
+<li><b>12 partitions, 20 consumers in one group?</b> Eight sit idle: one consumer per partition per group.</li>
+<li><b>Per-user order in Kafka?</b> Key messages by user id.</li>
+<li><b>Exactly-once effects?</b> At-least-once delivery plus a consumer that records processed ids with its effect.</li>
+<li><b>When does a message go to a DLQ?</b> After bounded retries; alert, fix, replay.</li>
+<li><b>Same idempotency key, different body?</b> Reject it; the same body gets the stored response.</li>
+<li><b>Why an outbox?</b> A crash between commit and publish loses the event.</li>
+<li><b>A paused lease holder wakes and writes. What stops it?</b> A fencing token the storage checks.</li>
+<li><b>Why odd voter counts?</b> Four nodes tolerate one failure, like three.</li>
+<li><b>Order writes by wall clock?</b> No; clock skew makes last-write-wins drop writes.</li>
+<li><b>What can a vector clock show that a Lamport clock cannot?</b> That two events were concurrent.</li>
+<li><b>When is a Raft entry committed?</b> When the leader that created it has it on a majority; an earlier term's entry commits only behind one from the current term.</li>
+<li><b>Step 3 of a saga fails?</b> Compensate steps 2 and 1, in that order, retrying until done.</li>
+</ol>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Peter Norvig, "Teach Yourself Programming in Ten Years", norvig.com/21-days.html, read 26 Nov 2026.</li>
+<li>Jeffrey Dean and Luiz André Barroso, "The Tail at Scale", CACM 56, 2013, research.google/pubs/the-tail-at-scale/, read 26 Nov 2026.</li>
+<li>IETF, RFC 1034, "Domain Names: Concepts and Facilities", rfc-editor.org/rfc/rfc1034, read 26 Nov 2026.</li>
+<li>IETF, RFC 6455, "The WebSocket Protocol", rfc-editor.org/rfc/rfc6455, read 26 Nov 2026.</li>
+<li>WHATWG, HTML Living Standard, "Server-sent events", html.spec.whatwg.org/multipage/server-sent-events.html, read 26 Nov 2026.</li>
+<li>IETF, RFC 8246, "HTTP Immutable Responses", rfc-editor.org/rfc/rfc8246, read 26 Nov 2026.</li>
+<li>IETF, RFC 5861, "HTTP Cache-Control Extensions for Stale Content", rfc-editor.org/rfc/rfc5861, read 26 Nov 2026.</li>
+<li>Oracle, Java SE 21, "Java Networking", docs.oracle.com/en/java/javase/21/core/java-networking.html, read 26 Nov 2026.</li>
+<li>USENIX, Eisenbud et al., "Maglev: A Fast and Reliable Software Network Load Balancer", NSDI 2016, abstract read 26 Nov 2026.</li>
+<li>IEEE TPDS, Michael Mitzenmacher, "The Power of Two Choices in Randomized Load Balancing", 2001, read 26 Nov 2026.</li>
+<li>Acta Informatica, O'Neil et al., "The Log-Structured Merge-Tree (LSM-Tree)", cs.umb.edu/~poneil/lsmtree.pdf, read 26 Nov 2026.</li>
+<li>USENIX, Chang et al., "Bigtable: A Distributed Storage System for Structured Data", OSDI 2006, read 26 Nov 2026.</li>
+<li>VLDB, Stonebraker et al., "C-Store: A Column-oriented DBMS", 2005, read 26 Nov 2026.</li>
+<li>Apache Cassandra documentation, "Tombstones", cassandra.apache.org, read 26 Nov 2026.</li>
+<li>AWS, DynamoDB Developer Guide, "Using Global Secondary Indexes", docs.aws.amazon.com, read 26 Nov 2026.</li>
+<li>ACM SOSP, DeCandia et al., "Dynamo: Amazon's Highly Available Key-value Store", 2007, read 26 Nov 2026.</li>
+<li>ACM STOC, Karger et al., "Consistent Hashing and Random Trees", 1997, abstract read 31 Oct 2026.</li>
+<li>USENIX, Nishtala et al., "Scaling Memcache at Facebook", NSDI 2013, read 26 Nov 2026.</li>
+<li>PVLDB, Vattani, Chierichetti and Lowenstein, "Optimal Probabilistic Cache Stampede Prevention", vol. 8, 2015, read 26 Nov 2026.</li>
+<li>Redis documentation, "Key eviction", redis.io/docs/latest/develop/reference/eviction/, read 26 Nov 2026.</li>
+<li>Apache Kafka 4.4 documentation, "Design", kafka.apache.org/44/design/design/, read 26 Nov 2026.</li>
+<li>Apache Kafka 4.4 documentation, "Producer Configs", kafka.apache.org/44/configuration/producer-configs/, read 26 Nov 2026.</li>
+<li>RabbitMQ documentation, "Consumer Prefetch" and "Dead Letter Exchanges", rabbitmq.com/docs, read 26 Nov 2026.</li>
+<li>Stripe, "Idempotent requests", docs.stripe.com/api/idempotent_requests, read 26 Nov 2026.</li>
+<li>USENIX, Mike Burrows, "The Chubby lock service for loosely-coupled distributed systems", OSDI 2006, read 26 Nov 2026.</li>
+<li>Martin Kleppmann, "How to do distributed locking", martin.kleppmann.com, 8 Feb 2016, read 1 Nov 2026.</li>
+<li>CACM, Leslie Lamport, "Time, Clocks, and the Ordering of Events in a Distributed System", 1978, publication page read 26 Nov 2026.</li>
+<li>University at Buffalo, Kulkarni et al., "Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases", tech report 2014-04, read 26 Nov 2026.</li>
+<li>USENIX, Corbett et al., "Spanner: Google's Globally-Distributed Database", OSDI 2012, read 26 Nov 2026.</li>
+<li>USENIX, Diego Ongaro and John Ousterhout, "In Search of an Understandable Consensus Algorithm", raft.github.io/raft.pdf, read 26 Nov 2026.</li>
+<li>JACM, Fischer, Lynch and Paterson, "Impossibility of Distributed Consensus with One Faulty Process", 1985, read 26 Nov 2026.</li>
+<li>ACM SIGMOD, Hector Garcia-Molina and Kenneth Salem, "Sagas", 1987, read 1 Nov 2026.</li>
+<li>Google, The Site Reliability Workbook, "Alerting on SLOs", sre.google/workbook/alerting-on-slos/, read 26 Nov 2026.</li>
+<li>W3C, "Trace Context" Recommendation, w3.org/TR/trace-context/, read 26 Nov 2026.</li>
+</ol></div>

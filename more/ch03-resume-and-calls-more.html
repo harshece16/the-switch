@@ -1,0 +1,154 @@
+<!-- title: Resume and calls: more (web) | blurb: Material moved out of the PDF in editions 6 and 7, kept for the website. -->
+
+<h2>Kavya's resume, whole</h2>
+<p>Here is everything above on one page: one column, contact details in the body, legal-style company names, designation before working title, months on every role, the date on the same line as the role, a separate skills line, and no photo, icons or CGPA. Every name, company, number, phone number and email in it is invented.</p>
+<p>Kavya has six years and two months (Aug 2020 to Oct 2026), which puts her in the judgement band of the length rule above, and she stays at one page for three reasons. She has two employers, not four, so nothing old needs a second page. Every bullet passes the bullet check. And she has no system she designed that other teams depend on, and no engineer she hired, so a second page would hold more of the same evidence, not new evidence of scope. When she has one of those, the second page earns its place; Anjali's resume, below, shows what goes on it.</p>
+<div class="example"><span class="tag">INVENTED example · a one-page resume</span>
+<p><b>KAVYA RAGHUNATHAN</b><br>Senior Software Engineer | Payments backend | 6 years<br>Bengaluru, India | kavya.raghunathan@example.com | +91 90000 00000 | linkedin.com/in/example-kavya</p>
+<p><b>SUMMARY</b><br>Backend engineer who owns settlement and the nightly bank payout file (about 40,000 payouts a night) at a payments company. Event-driven systems on Kafka, Java and Spring Boot; reliability and data correctness for money movement.</p>
+<p><b>EXPERIENCE</b><br>Halcyon Payments Private Limited, Bengaluru<br>Senior Software Engineer (working title: Backend Lead, Settlements) | Apr 2023 - present</p>
+<ul>
+<li>Moved the three accounts behind most of a 20-minute daily reconciliation lock to Kafka events; their lock time fell to under 2 minutes, measured over a week of logs.</li>
+<li>Cut p99 latency of the order-status API from 900 ms to 300 ms by replacing per-request database reads with a Redis cache keyed by merchant; measured over 30 days of production traffic.</li>
+<li>Cut pages from the payments queue consumer from about 12 a month to 3 by adding idempotency keys and a dead-letter queue; wrote the post-mortem for the two worst incidents.</li>
+<li>Extracted the settlement module from a Java monolith into its own service (own database, REST API plus Kafka consumer); 4 of 11 releases afterwards needed no change to the monolith. One of three engineers on the project; owned the data migration.</li>
+<li>Reviewed about 15 pull requests a week for a team of five; wrote the service's on-call runbook, now used by two other teams.</li>
+<li>Introduced a PR-description and test-scaffold workflow using an AI coding assistant; engineers kept all review rights; median PR cycle time fell from 31 to 22 hours, defect escapes flat.</li>
+</ul>
+<p>Brightloom Commerce Technologies Private Limited, Pune<br>Software Engineer | Aug 2020 - Mar 2023</p>
+<ul>
+<li>Built the order-export service (Java, Spring Boot, PostgreSQL) used by 120 sellers; replaced a cron script and cut failed exports from about 6% to under 1% of runs.</li>
+<li>Reduced checkout API timeouts from 2.1% to 0.4% of requests by adding connection-pool limits and a circuit breaker on the tax-calculation call; verified with two weeks of load-test and production metrics.</li>
+<li>Wrote 40+ integration tests with Testcontainers for the pricing module; the module's regression bugs in production fell from 9 in the half-year before to 2 in the half-year after.</li>
+<li>Mentored two interns for a quarter; both received full-time offers.</li>
+</ul>
+<p><b>SKILLS</b><br>Languages: Java, Python, SQL. Frameworks and data: Spring Boot, Kafka, PostgreSQL, Redis.<br>Infrastructure: AWS (EC2, SQS, RDS), Docker, Kubernetes basics, Terraform basics, GitHub Actions.<br>Practices: idempotency, event-driven design, observability (Prometheus, Grafana), test automation.</p>
+<p><b>EDUCATION</b><br>B.E. Computer Science, Western Ghats Institute of Technology, Pune | 2016 - 2020</p>
+</div>
+<p>The contact line is fake on purpose: example.com is a domain reserved for examples, and the phone number is a placeholder. The page was print-tested for this chapter: set alone in 10.5-point Georgia with 16 mm margins on A4, it fits on one page, with the last line about 77 per cent of the way down the printable area. Note what is not there: no objective, no photo, no "declaration", no skill bars, and no tool that she could not defend for half an hour.</p>
+<p>The same PDF through <code>pdftotext</code> gives its first ten lines in order: name, headline, contact, then each heading followed by its content, and the role's dates on the role's own line. Lines are cut at 62 characters to fit this page:</p>
+<pre>KAVYA RAGHUNATHAN
+Senior Software Engineer | Payments backend | 6 years
+Bengaluru, India | kavya.raghunathan@example.com | +91 90000 0 ...
+SUMMARY
+Backend engineer who owns settlement and the nightly bank payo ...
+systems on Kafka, Java and Spring Boot; reliability and data c ...
+EXPERIENCE
+Halcyon Payments Private Limited, Bengaluru
+Senior Software Engineer (working title: Backend Lead, Settlem ...
+Moved the three accounts behind most of a 20-minute daily reco ...</pre>
+
+
+
+<h2>A senior resume: Anjali, ten years</h2>
+<p>Kavya's page proves a strong six years. A senior page has to prove something different, and in the same space. The reader at 8 to 12 years is not asking whether you can build; they are asking what you decided, who you took with you, and what was still true a year later.</p>
+
+<p>Anjali Subramanian is invented, and so are her employers, projects and every number. Her ten years include a services firm, a 14-month stint that ended when a product line closed, and a move into a product company. At ten years the page runs to two; the author's reading, consistent with the rule given earlier in this chapter, is that cutting a decade to one page cuts the scope evidence a senior reader came for. Only the first page and the top of the second are shown.</p>
+<div class="example"><span class="tag">INVENTED example · a senior resume</span>
+<p><b>ANJALI SUBRAMANIAN</b><br>Lead Engineer | Payments ledger and settlement | 10 years<br>Bengaluru, India | anjali.subramanian@example.com | +91 90000 00001</p>
+<p><b>SUMMARY</b><br>Designed and leads the ledger and settlement platform at a payments company: 22 million postings a day, three dependent teams. Designs the system, hires for it and owns its on-call. Java 21, Kafka, PostgreSQL, AWS.</p>
+<p><b>EXPERIENCE</b><br>Larkspur Payments Private Limited, Bengaluru<br>Lead Engineer (working title: Tech Lead, Ledger) | Apr 2023 - present<br>Senior Software Engineer | Feb 2020 - Mar 2023</p>
+<ul>
+<li>Designed the ledger-posting service that replaced two batch jobs: 22 million postings a day, 1,800 postings a second at peak, 99.95% monthly availability target; wrote the design doc, reviewed by three teams, and chose an outbox over dual publishing to keep postings and events consistent.</li>
+<li>Led the cutover with four engineers across two teams: six weeks of dual writes, then zero unexplained differences on a reconciliation of all postings before switch-off; no customer-visible incident. Reconciliation breaks stayed under five a month for the twelve months after.</li>
+<li>Hired three engineers (interviewed about forty candidates); two were promoted a level within two years, one now owns the refunds consumer.</li>
+<li>Set the on-call rotation for the platform and cut pages from about 20 a month to 4 by adding idempotency keys and alert thresholds tied to the availability target; the runbook is used by two other teams.</li>
+<li>Cut cloud cost of the posting path by 28% (about 9 lakh a month) by moving a hot read from the primary database to a cache; measured against the prior quarter's invoice.</li>
+</ul>
+<p>Nimbus Cart Private Limited, Pune<br>Software Engineer | Dec 2018 - Jan 2020 (product line closed by the company)</p>
+<ul>
+<li>Built the catalogue-search service (Java, Elasticsearch) used by 60 sellers; when the company announced the product line's closure in Aug 2019, documented the service and handed it over before the line shut, then left in Jan 2020.</li>
+</ul>
+<p>Corvid Infosystems Limited, Chennai (client: a UK retail bank, name under NDA)<br>Software Engineer | Aug 2016 - Nov 2018</p>
+<ul>
+<li>Owned the card-dispute batch for a bank's retail platform, a module of 40,000 lines; cut its nightly run from 4.5 hours to 70 minutes by partitioning by account range.</li>
+</ul>
+<p><b>EDUCATION</b><br>B.E. Information Technology, Cauvery Institute of Technology, Chennai | 2012 - 2016</p>
+</div>
+<p><b>Gave up / revisit when / signal (Anjali's page).</b> Gave up: the client bank's name (under NDA) and a skills list longer than one line. Revisit when: she applies where the NDA client is the draw, in which case she asks the recruiter on a call what may be named. Signal: each bullet carries one of scale, decision, people or durability. <b>Cost.</b> The cache bullet states its saving as 9 lakh a month, checkable against an invoice; a bullet without a number would not.</p>
+
+
+<h2>Hops, stints and seniority words, reference checks</h2>
+<h3>Hops, stints and a move from services to product</h3>
+<p>The author's reading, with no source tested: a short stint is a line, not a paragraph. Put the months on the role, add the cause in brackets only if it is a fact a letter or reference would bear out, and keep the explanation for the call (chapter 4 has Anjali's answer to "why 14 months?"). A services role needs one product-style bullet that shows ownership: Anjali's batch cut states a module, a size and a before-and-after, and the client is named by sector because of the NDA. Two moves inside the same company belong on the same entry with both dates, as above, so the recruiter does not read one stay as a hop.</p>
+<h3>Seniority words a recruiter searches</h3>
+<p>The earlier search section shows keywords found as plain words. At senior level the words change: "designed", "tech lead", "lead", "architecture", "on-call lead", "hired", and the domain terms. Use a title only if it is true, and put your working title next to your designation, as Anjali does. A recruiter filtering on a title such as "Lead Engineer" or on a year range cannot find "Senior Software Engineer II" unless the lead word is also in the profile. This is the author's reading of how the filters in the table above work.</p>
+<h3>Reference checks: prepare them like a bullet</h3>
+<p>A reference is asked about the same things a bullet claims. The author's reading, with background-check vendor pages as the only source (listed below): choose two people who saw the decision and the result, usually a former manager and a peer or report. Ask them first. Send them the three bullets you most want checked, with dates, and tell them which parts you led and which you did not. Do not coach their words. If your best referee is your current manager and you have not resigned, say so to the recruiter and give a former manager instead; the check commonly follows the offer, not the screen.</p>
+
+
+<h2>Tailoring one resume to one posting (worked example)</h2>
+<p>Keep a base version holding every bullet you might use, Kavya's resume plus the bullets that did not fit. For each application, move the three bullets closest to that team's work to the top of the current role, and use the words in the posting's qualifications where they are true of you. Amazon's recruiters say the same. Reorder your history; do not rewrite it.</p>
+<p>One worked case shows what "reorder, do not rewrite" changes and what it leaves alone.</p>
+<div class="example"><span class="tag">INVENTED example · one posting, one tailored resume</span>
+<p>Kavya applies to an invented posting, PO-207, Senior Software Engineer, Payments, at an invented company, Tamarind Pay, in Bengaluru. Its qualifications, in the order printed:</p>
+<pre>
+PO-207  Senior Software Engineer, Payments  (Tamarind Pay)
+Basic qualifications
+  1. 5+ years building backend services in Java or Kotlin
+  2. Event streaming in production (Kafka or Kinesis)
+  3. Idempotent APIs for money movement
+Preferred qualifications
+  4. Reconciliation or ledger systems
+  5. Tier-1 on-call ownership
+  6. PostgreSQL at scale; AWS
+</pre>
+<p>She marks each line true, partly true or not true of her, from her base file. Line 1: true for Java, not Kotlin. Line 2: true for Kafka, not Kinesis. Line 3: true, the idempotency-key bullet. Line 4: partly; her base file records that the settlement migration was signed off by a full reconciliation of settlement records, but she has never built a ledger. Line 5: true, the pages bullet and the runbook. Line 6: true, PostgreSQL at Brightloom and AWS in her skills. Then she changes order, and words only where they are true:</p>
+<table>
+<thead><tr><th>Part of the page</th><th>Base version</th><th>For PO-207</th></tr></thead>
+<tbody>
+<tr><td>Headline</td><td>Senior Software Engineer | Payments backend | 6 years</td><td>Senior Software Engineer | Payments backend: settlement, payouts | 6 years</td></tr>
+<tr><td>Summary, second sentence</td><td>Event-driven systems on Kafka, Java and Spring Boot; reliability and data correctness for money movement.</td><td>Idempotent, event-driven services on Kafka and Java; reconciliation and data correctness for money movement.</td></tr>
+<tr><td>Bullet 1</td><td>Reconciliation lock moved to Kafka events</td><td>Unchanged (answers posting line 2)</td></tr>
+<tr><td>Bullet 2</td><td>p99 latency, 900 to 300 ms</td><td>Pages cut from 12 to 3 with idempotency keys (was bullet 3; lines 3 and 5)</td></tr>
+<tr><td>Bullet 3</td><td>Pages, 12 to 3</td><td>Settlement extraction, with "owned the data migration" made "owned the data migration and its reconciliation sign-off" from the base file (was bullet 4; line 4)</td></tr>
+<tr><td>Bullet 4</td><td>Settlement extraction</td><td>p99 latency (was bullet 2; no posting line asks for it)</td></tr>
+<tr><td>Skills, first line</td><td>Java, Python, SQL; Spring Boot, Kafka, PostgreSQL, Redis</td><td>Java, SQL, Python; Kafka, PostgreSQL, Spring Boot, Redis</td></tr>
+</tbody></table>
+<p><b>Not changed:</b> titles, employers, dates and every number. <b>Not added:</b> Kotlin, Kinesis and the word "ledger", because none is true of her. Posting line 1 says "Java or Kotlin", and Java meets it; if a recruiter asks, the answer is one sentence: "Java, not Kotlin yet." (The site's extra page for chapter 4, "Two more questions: Go, and a promotion", has a fuller script for a stack mismatch.)</p>
+
+<p><b>The profile.</b> On Naukri she orders her key skills as Kafka, Java, PostgreSQL, idempotency, reconciliation, Spring Boot, AWS, and her headline reads: "Senior Software Engineer, payments backend, 6 years | Kafka, Java, PostgreSQL, Spring Boot, AWS | Owns settlement and the nightly bank payout file, about 40,000 payouts a night". The profile is searched by every recruiter, not only Tamarind's, so, as the author reads it, change it only with words true of every role you are targeting: tailor the resume to a posting, and the profile to the search you want to appear in.</p>
+<p><b>Gave up / revisit when / signal.</b> Gave up: the latency bullet's place near the top, and any claim to Kotlin. Revisit when: a posting leads with latency, or she has shipped Kotlin. Signal: her top third answers three of the posting's lines in its own words, and nothing on the page is new to her base file.</p></div>
+
+<h2>Staff and Principal resumes, whole</h2>
+<p>Page one of two for Sunaina Hegde (chapter 3 of the book lists what a Staff screener reads first) (invented, with her employers and numbers), applying for Staff; her letter says Senior Architect:</p>
+<pre>SUNAINA HEGDE        Bengaluru | sunaina.hegde@example.com
+Staff Engineer | Data platform and pipelines | 13 years
+Sets direction for the data pipelines 11 product teams (about 90
+engineers) depend on; none of them reports to me.
+
+PINECREST COMMERCE PRIVATE LIMITED, Bengaluru
+Senior Architect (working title: Staff Engineer), Apr 2023 - present
+Lead Engineer, Jun 2021 - Mar 2023
+Scope: 11 teams use the platform; I report to the VP Data.
+- Replaced four ingestion paths with one event pipeline: wrote the
+  proposal, three directors funded 14 engineers, six teams shipped
+  it in three quarters (Mar 2024).
+- Data incidents from about one a week to one a month since then;
+  cloud cost from Rs 6.8 crore a year to 4.7.
+- Wrote the schema-change rule all 11 teams follow: 140 changes,
+  2 rolled back.
+- Stopped a second warehouse (Rs 3 crore a year); a view met the
+  need in two weeks.
+- Grew two seniors to Staff (2025, 2026); chair the design review.
+
+Page two: Coralline Analytics (Lead Engineer, 2016-2021), roles
+from 2013, education, skills.</pre>
+<p>At Principal, Shalini Bhatt's page one (invented, employer and numbers too):</p><pre>SHALINI BHATT          Mumbai | shalini.bhatt@example.com
+Principal Engineer | Lending platforms | 17 years
+Cost to serve a loan, four business lines: Rs 410 to Rs 260 in two
+years (about 13.5 crore a year on 9 lakh loans).
+
+SAFFRON CREDIT LIMITED, Mumbai
+Principal Engineer, Apr 2022 - present; Staff Engineer, 2018 - 2022
+Scope: each line has its own head and budget.
+- Put three bets to the CTO and CFO, each with a kill test: one
+  servicing platform, three stacks retired (Rs 90 a loan); one
+  payment router (Rs 60); one underwriting engine, which I stopped
+  at month five: one line live, approvals down 3 points, against a
+  test of two lines within a point.
+- My cost page gates design review in all four lines: 19 systems
+  since, none mine.
+- Three engineers who led parts of it are Staff.
+
+Page two: two lenders (2009 - 2018), education, talks.</pre>

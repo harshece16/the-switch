@@ -1,0 +1,1829 @@
+<!-- title: Coding round: more (web) | blurb: Material moved out of the PDF in edition 6, kept for the website. Pattern numbers here are edition 5's, not chapter 7's selector rows. -->
+
+<p class="lede">Chapter 7 keeps the selector table, eight solved problems and the drills. This appendix holds the longer explanations and the other solved problems, in case a pattern in the selector is new to you or you want more practice. Problem statements are the author's own; every example is invented. Solutions to the ten transfer problems and to the drill set are in the next appendix chapter.</p>
+
+<h2>Pattern 1: two pointers</h2>
+
+<p><b>Context.</b> The baseline checks every pair: n(n-1)/2 sums, which is quadratic. Sortedness gives information the baseline throws away.</p>
+
+<p><b>Invariant.</b> Every pair not yet ruled out lies inside <code>[lo, hi]</code>.</p>
+
+<p>Run the template on the sorted list 1, 3, 4, 6, 8, 11 with target 10. Each of the five steps discards one end for good: once 1 + 11 = 12 is too big, 11 can pair with nothing. The code returns 1-based positions, so the answer is (3, 4); an empty or one-element array returns <code>null</code>.</p>
+
+<pre>class SortedPair {
+  /** 1-based (i, j) with nums[i-1] + nums[j-1] == target; nums sorted. */
+  static int[] find(int[] nums, int target) {
+    int lo = 0, hi = nums.length - 1;
+    while (lo &lt; hi) {
+      int s = nums[lo] + nums[hi];
+      if (s == target) return new int[] {lo + 1, hi + 1};
+      if (s &lt; target) lo++;
+      else hi--;
+    }
+    return null;
+  }
+}</pre>
+
+<p><b>Cost.</b> O(n) time because every step moves an index and the two indices travel at most n steps between them; O(1) extra space. <b>Where it breaks.</b> If the array is not sorted, sorting costs O(n log n), and then you may prefer a hash set (O(n), O(n) space). Say that trade-off aloud; it is the kind of decision the interviewer is listening for. </p>
+
+<h3>Hack sheet: two pointers</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>Sorted array or list; "pair", "triplet", "remove duplicates in place", "palindrome", "container".</td></tr>
+<tr><td>Template</td><td><code>int lo = 0, hi = n - 1;</code> while <code>lo &lt; hi</code>, compare the sum with the target; too small moves <code>lo</code> up, too big moves <code>hi</code> down.</td></tr>
+<tr><td>Fallback that still scores</td><td>The double loop, O(n squared), is correct. For unsorted input a hash set of seen values is O(n) time and also scores.</td></tr>
+<tr><td>Trap</td><td>The input is not actually sorted: sort first and say the O(n log n) cost, or switch to the hash set. For triplets, skip equal neighbours after sorting.</td></tr>
+<tr><td>Follow-up</td><td>"If it were already sorted, two pointers drop it to O(n)." For "return all pairs", skip equal values after each hit.</td></tr>
+<tr><td>Too big, streaming or online</td><td>A stream gets a hash set of seen values (O(n) memory, answers as items arrive). If the data is on disk and too big for memory, external-sort it, then walk two readers inward from both ends.</td></tr>
+</tbody></table>
+
+<h3>Worked: 3Sum, every triple that sums to zero</h3>
+
+<p><b>Problem.</b> Return every distinct triple of values from an int array that sums to 0, each triple once. <b>Cue.</b> "Triplet", "three numbers that sum to", "no duplicate triples". <b>Idea.</b> Sort once. Fix the first value a[i] and run the pair template on the rest with target -a[i]. Skip a first value equal to the one before it; after each hit, move both pointers and skip second values equal to the one just used. Equal third values then fall away on their own, because the sum is fixed.</p>
+
+<pre>import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+class ThreeSum {
+  /** Every distinct triple that sums to 0, each in ascending order. */
+  static List&lt;List&lt;Integer&gt;&gt; threeSum(int[] input) {
+    int[] a = input.clone();
+    Arrays.sort(a);                              // O(n log n), once
+    List&lt;List&lt;Integer&gt;&gt; out = new ArrayList&lt;&gt;();
+    for (int i = 0; i + 2 &lt; a.length; i++) {
+      if (i &gt; 0 &amp;&amp; a[i] == a[i - 1]) continue;   // same first value
+      int lo = i + 1, hi = a.length - 1;
+      while (lo &lt; hi) {
+        long sum = (long) a[i] + a[lo] + a[hi];  // no int overflow
+        if (sum &lt; 0) lo++;
+        else if (sum &gt; 0) hi--;
+        else {
+          out.add(List.of(a[i], a[lo], a[hi]));
+          lo++;
+          hi--;
+          while (lo &lt; hi &amp;&amp; a[lo] == a[lo - 1]) lo++;  // same second
+        }
+      }
+    }
+    return out;
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>[2, -1, 0, -1, 1, -2] sorts to [-2, -1, -1, 0, 1, 2]. With -2 first, the pair walk finds (0, 2). With the first -1 it finds (-1, 2), then (0, 1). The second -1 is skipped as a first value, and 0 first finds nothing. The answer is [[-2, 0, 2], [-1, -1, 2], [-1, 0, 1]].</p></div>
+
+<p><b>Cost.</b> O(n squared) time: n first values, each with a linear pair walk; the sort adds O(n log n). O(1) extra space beyond the sorted copy and the output. <b>Trap.</b> Duplicates: without the skip after a hit, [-2, 0, 0, 2, 2] returns (-2, 0, 2) twice (a mutant of the listing, run on 2 Nov 2026). A second trap: three ints can overflow, and {MAX_VALUE, MAX_VALUE, 2} sums to 0 in int arithmetic, so the listing adds in a long. <b>Fallback that still scores:</b> the triple loop, O(n cubed), with each triple sorted into a set to drop repeats, said as such. <b>If stuck:</b> "I can find pairs with two pointers on a sorted array; fixing one value turns this into n pair problems." The harness compared the listing with an O(n cubed) brute force on 20,000 random arrays and checked that the input is left unchanged.</p>
+
+<h2>Pattern 2: sliding window</h2>
+
+<p><b>Context.</b> The baseline tries every start and every end and checks each stretch: cubic if you recheck from scratch, quadratic if you are careful. But a stretch that has no repeats keeps having no repeats when you shrink it.</p>
+
+<p><b>Invariant.</b> The window <code>[left, right]</code> is valid after each step, and <code>left</code> never decreases.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="String pwwkew with a bracketed window that grows on the right and jumps its left edge forward when a letter repeats"><rect class="fl" x="30" y="14" width="30" height="20"/><text x="45.0" y="27.0" text-anchor="middle">p</text><rect class="fl" x="60" y="14" width="30" height="20"/><text x="75.0" y="27.0" text-anchor="middle">w</text><rect class="fl" x="90" y="14" width="30" height="20"/><text x="105.0" y="27.0" text-anchor="middle">w</text><rect class="fl" x="120" y="14" width="30" height="20"/><text x="135.0" y="27.0" text-anchor="middle">k</text><rect class="fl" x="150" y="14" width="30" height="20"/><text x="165.0" y="27.0" text-anchor="middle">e</text><rect class="fl" x="180" y="14" width="30" height="20"/><text x="195.0" y="27.0" text-anchor="middle">w</text><rect class="ac" x="30" y="11" width="60" height="26"/><text x="230" y="28" text-anchor="start">right = 1: window pw, best 2</text><rect class="fl" x="30" y="58" width="30" height="20"/><text x="45.0" y="71.0" text-anchor="middle">p</text><rect class="fl" x="60" y="58" width="30" height="20"/><text x="75.0" y="71.0" text-anchor="middle">w</text><rect class="fl" x="90" y="58" width="30" height="20"/><text x="105.0" y="71.0" text-anchor="middle">w</text><rect class="fl" x="120" y="58" width="30" height="20"/><text x="135.0" y="71.0" text-anchor="middle">k</text><rect class="fl" x="150" y="58" width="30" height="20"/><text x="165.0" y="71.0" text-anchor="middle">e</text><rect class="fl" x="180" y="58" width="30" height="20"/><text x="195.0" y="71.0" text-anchor="middle">w</text><rect class="ac" x="90" y="55" width="30" height="26"/><text x="230" y="72" text-anchor="start">right = 2: w repeats, left jumps to 2, window w</text><rect class="fl" x="30" y="102" width="30" height="20"/><text x="45.0" y="115.0" text-anchor="middle">p</text><rect class="fl" x="60" y="102" width="30" height="20"/><text x="75.0" y="115.0" text-anchor="middle">w</text><rect class="fl" x="90" y="102" width="30" height="20"/><text x="105.0" y="115.0" text-anchor="middle">w</text><rect class="fl" x="120" y="102" width="30" height="20"/><text x="135.0" y="115.0" text-anchor="middle">k</text><rect class="fl" x="150" y="102" width="30" height="20"/><text x="165.0" y="115.0" text-anchor="middle">e</text><rect class="fl" x="180" y="102" width="30" height="20"/><text x="195.0" y="115.0" text-anchor="middle">w</text><rect class="ac" x="90" y="99" width="90" height="26"/><text x="230" y="116" text-anchor="start">right = 4: window wke, best 3</text><rect class="fl" x="30" y="146" width="30" height="20"/><text x="45.0" y="159.0" text-anchor="middle">p</text><rect class="fl" x="60" y="146" width="30" height="20"/><text x="75.0" y="159.0" text-anchor="middle">w</text><rect class="fl" x="90" y="146" width="30" height="20"/><text x="105.0" y="159.0" text-anchor="middle">w</text><rect class="fl" x="120" y="146" width="30" height="20"/><text x="135.0" y="159.0" text-anchor="middle">k</text><rect class="fl" x="150" y="146" width="30" height="20"/><text x="165.0" y="159.0" text-anchor="middle">e</text><rect class="fl" x="180" y="146" width="30" height="20"/><text x="195.0" y="159.0" text-anchor="middle">w</text><rect class="ac" x="120" y="143" width="90" height="26"/><text x="230" y="160" text-anchor="start">right = 5: w repeats at 2, left jumps to 3, window kew</text></svg><figcaption>Figure A6.1. A sliding window on "pwwkew". The blue frame is the current window; the left edge only ever moves right.</figcaption></figure>
+
+<p>Figure A6.1 follows "pwwkew". The version below stores the last index of every character, so a repeat moves <code>left</code> in one jump instead of one step at a time.</p>
+
+<pre>import java.util.HashMap;
+import java.util.Map;
+
+class Window {
+  static int longest(String s) {
+    Map&lt;Character, Integer&gt; last = new HashMap&lt;&gt;(); // char -&gt; last index
+    int left = 0, best = 0;
+    for (int right = 0; right &lt; s.length(); right++) {
+      char ch = s.charAt(right);
+      Integer p = last.get(ch);
+      if (p != null &amp;&amp; p &gt;= left) left = p + 1;
+      last.put(ch, right);
+      best = Math.max(best, right - left + 1);
+    }
+    return best;
+  }
+}</pre>
+
+<p><b>Cost.</b> O(n) time (each index enters and leaves the window once), O(min(n, alphabet size)) space. <b>Where it breaks.</b> A window works when the rule is monotone: shrinking never turns a bad window good. "Subarray with sum exactly k" over numbers that can be negative is not monotone, which is why that problem belongs to the next pattern. The other common window keeps counts and shrinks while it is valid (minimum window substring) or while it is broken (at most k distinct); both are worked in another section of this appendix.</p>
+
+<h3>Hack sheet: sliding window</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Longest", "shortest", "at most k", contiguous substring or subarray, with a rule that only gets worse as the window grows.</td></tr>
+<tr><td>Template</td><td><code>for (int right = 0; right &lt; n; right++)</code>: add <code>a[right]</code>; <code>while</code> the window is broken, drop <code>a[left]</code> and move <code>left</code> up; record the best size.</td></tr>
+<tr><td>Fallback that still scores</td><td>For every start, extend until the rule breaks. O(n squared), correct.</td></tr>
+<tr><td>Trap</td><td>Negative numbers break a "shrink while the sum is too big" window; use prefix sums with a map. The "last seen" jump must never move <code>left</code> backwards: on <code>"abba"</code>, at the final 'a' the map says index 0, but <code>left</code> is already 2, so the guard <code>p &gt;= left</code> keeps it there. Without the guard the code returns 3 instead of 2 (the Java run confirms it). "Exactly k" is "at most k" minus "at most k - 1" for non-negative values.</td></tr>
+<tr><td>Follow-up</td><td>"If it were a stream, I keep only the window and its counts."</td></tr>
+<tr><td>Too big, streaming or online</td><td>A stream is the natural case: keep only the window and its counts, so memory is the window size, and the answer updates online. Say what bounds the window if the stream never repeats a character.</td></tr>
+</tbody></table>
+
+<h2>Pattern 3: prefix sums</h2>
+
+<p><b>Context.</b> Define the prefix sum P[i] as the total of the first i elements, with P[0] = 0. The sum of the elements from position i up to j - 1 is then P[j] - P[i].</p>
+
+<p><b>Invariant.</b> The map holds every prefix total before the current element, with how many times each occurred.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 170" role="img" aria-label="Array 1, 2, 3 with prefix sums 0, 1, 3, 6 and two arcs showing differences equal to 3"><text x="30" y="16" text-anchor="start">nums</text><rect class="fl" x="80" y="4" width="60" height="22"/><text x="110.0" y="18.0" text-anchor="middle">1</text><rect class="fl" x="140" y="4" width="60" height="22"/><text x="170.0" y="18.0" text-anchor="middle">2</text><rect class="fl" x="200" y="4" width="60" height="22"/><text x="230.0" y="18.0" text-anchor="middle">3</text><text x="30" y="70" text-anchor="start">prefix</text><line class="ln" x1="80" y1="40" x2="80" y2="52"/><circle class="fl" cx="80" cy="76" r="13"/><text x="80" y="79" text-anchor="middle">0</text><line class="ln" x1="140" y1="40" x2="140" y2="52"/><circle class="fl" cx="140" cy="76" r="13"/><text x="140" y="79" text-anchor="middle">1</text><line class="ln" x1="200" y1="40" x2="200" y2="52"/><circle class="fl" cx="200" cy="76" r="13"/><text x="200" y="79" text-anchor="middle">3</text><line class="ln" x1="260" y1="40" x2="260" y2="52"/><circle class="fl" cx="260" cy="76" r="13"/><text x="260" y="79" text-anchor="middle">6</text><text x="30" y="112" text-anchor="start">index</text><text x="80" y="112" text-anchor="middle">P0</text><text x="140" y="112" text-anchor="middle">P1</text><text x="200" y="112" text-anchor="middle">P2</text><text x="260" y="112" text-anchor="middle">P3</text><path class="ac" d="M80 90 Q140 150 200 90"/><path class="ac" d="M200 90 Q230 140 260 90"/><text x="300" y="74" text-anchor="start">A sum over nums[i..j-1] is P[j] - P[i].</text><text x="300" y="92" text-anchor="start" style="fill:#1e3bd4">k = 3. P2 - P0 = 3 - 0: subarray [1, 2].</text><text x="300" y="110" text-anchor="start" style="fill:#1e3bd4">P3 - P2 = 6 - 3: subarray [3].</text><text x="300" y="132" text-anchor="start">The map counts each P[i] seen so far;</text><text x="300" y="146" text-anchor="start">end j asks: how many earlier P[i]</text><text x="300" y="160" text-anchor="start">equal P[j] - k?</text></svg><figcaption>Figure A6.2. Prefix sums of [1, 2, 3]. The arcs join two prefixes whose difference is k = 3, one arc per qualifying subarray.</figcaption></figure>
+
+<p>Figure A6.2 draws the prefixes of [1, 2, 3] and the two arcs where the difference is 3.</p>
+
+<pre>import java.util.HashMap;
+import java.util.Map;
+
+class Prefix {
+  static int countEqualK(int[] nums, int k) {
+    Map&lt;Integer, Integer&gt; seen = new HashMap&lt;&gt;(); // prefix sum -&gt; times
+    seen.put(0, 1);
+    int total = 0, count = 0;
+    for (int x : nums) {
+      total += x;
+      count += seen.getOrDefault(total - k, 0);
+      seen.merge(total, 1, Integer::sum);
+    }
+    return count;
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>Input <code>[1, 2, 3]</code>, k = 3. The map starts as {0: 1}. Element 1: total 1; looking for 1 - 3 = -2, absent; map gains 1. Element 2: total 3; looking for 0, present once, count becomes 1 (the subarray [1, 2]); map gains 3. Element 3: total 6; looking for 3, present once, count becomes 2 (the subarray [3]). Answer 2, which matches the two arcs in Figure A6.2.</p></div>
+
+<p><b>Cost.</b> O(n) time, O(n) space for the map. A brute force that sums every subarray is O(n squared). The "count subarrays with sum k" problem is not in either public list the author could open; it is included because it is the standard prefix-sum case.</p>
+
+<h3>Hack sheet: prefix sums</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Number of subarrays with sum k", range-sum queries, "equal numbers of 0s and 1s", "product except self", many repeated range queries.</td></tr>
+<tr><td>Template</td><td>Seed <code>seen.put(0, 1)</code>; for each <code>x</code>: <code>total += x</code>; <code>count += seen.getOrDefault(total - k, 0)</code>; then <code>seen.merge(total, 1, Integer::sum)</code>. <i>Python:</i> <code>seen.get(total - k, 0)</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>A running sum from each start, O(n squared). Or build the prefix array once and answer any range as <code>pre[r + 1] - pre[l]</code>.</td></tr>
+<tr><td>Trap</td><td>Forgetting the seed: on <code>[1, 2, 3]</code> with k = 3 the answer comes out 1 instead of 2 (the Java run confirms it). Updating the map before reading it counts a prefix against itself. Use <code>long</code> for <code>total</code> when sums can pass 2,147,483,647.</td></tr>
+<tr><td>Follow-up</td><td>"Many range queries: build the prefix array once, then each query is O(1)." Say honestly that the map costs O(n) space.</td></tr>
+<tr><td>Too big, streaming or online</td><td>The map grows without bound on an endless stream, so say so and ask whether only a recent window matters (then drop old prefixes) or an approximate answer will do. For many range queries on a fixed array, the prefix array is already enough; with updates mixed in, see pattern 17.</td></tr>
+</tbody></table>
+
+<h2>Pattern 4: intervals</h2>
+
+<p><b>Context.</b> If you compare every range with every other you do quadratic work and still have to handle chains (A overlaps B, B overlaps C). Sorting by start removes the chains: after the sort, a range can only overlap the one just before it in the output, because everything earlier ends before the current start or has already been absorbed.</p>
+
+<p><b>Invariant.</b> The output so far is sorted, non-overlapping, and covers exactly what the input seen so far covers.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="Number line from 0 to 20 with four input intervals above and three merged intervals below"><line class="ln" x1="30" y1="120" x2="510" y2="120"/><line class="ln" x1="30" y1="120" x2="30" y2="125"/><text x="30" y="137" text-anchor="middle">0</text><line class="ln" x1="80" y1="120" x2="80" y2="125"/><text x="80" y="137" text-anchor="middle">2</text><line class="ln" x1="130" y1="120" x2="130" y2="125"/><text x="130" y="137" text-anchor="middle">4</text><line class="ln" x1="180" y1="120" x2="180" y2="125"/><text x="180" y="137" text-anchor="middle">6</text><line class="ln" x1="230" y1="120" x2="230" y2="125"/><text x="230" y="137" text-anchor="middle">8</text><line class="ln" x1="280" y1="120" x2="280" y2="125"/><text x="280" y="137" text-anchor="middle">10</text><line class="ln" x1="330" y1="120" x2="330" y2="125"/><text x="330" y="137" text-anchor="middle">12</text><line class="ln" x1="380" y1="120" x2="380" y2="125"/><text x="380" y="137" text-anchor="middle">14</text><line class="ln" x1="430" y1="120" x2="430" y2="125"/><text x="430" y="137" text-anchor="middle">16</text><line class="ln" x1="480" y1="120" x2="480" y2="125"/><text x="480" y="137" text-anchor="middle">18</text><rect class="fl" x="55" y="14" width="50" height="10"/><text x="111" y="22" text-anchor="start">[1, 3]</text><rect class="fl" x="80" y="28" width="100" height="10"/><text x="186" y="36" text-anchor="start">[2, 6]</text><rect class="fl" x="230" y="42" width="50" height="10"/><text x="286" y="50" text-anchor="start">[8, 10]</text><rect class="fl" x="405" y="56" width="75" height="10"/><text x="486" y="64" text-anchor="start">[15, 18]</text><text x="30" y="62" text-anchor="start">after sorting by start, merged:</text><rect class="fa" x="55" y="88" width="125" height="14"/><text x="117.5" y="99" text-anchor="middle"></text><rect class="fa" x="230" y="88" width="50" height="14"/><text x="255.0" y="99" text-anchor="middle"></text><rect class="fa" x="405" y="88" width="75" height="14"/><text x="442.5" y="99" text-anchor="middle"></text><text x="117.5" y="84" text-anchor="middle" style="fill:#1e3bd4">[1, 6]</text><text x="255" y="84" text-anchor="middle" style="fill:#1e3bd4">[8, 10]</text><text x="442.5" y="84" text-anchor="middle" style="fill:#1e3bd4">[15, 18]</text></svg><figcaption>Figure A6.3. Intervals [1, 3], [2, 6], [8, 10], [15, 18] on a number line (top) and the merged result (solid blue bars).</figcaption></figure>
+
+<p>Figure A6.3 draws the four input ranges on a line and the three merged ranges under them.</p>
+
+<pre>import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+class Merge {
+  static int[][] merge(int[][] intervals) {
+    int[][] a = intervals.clone(); // sort a copy of the row references
+    Arrays.sort(a, (x, y) -&gt; Integer.compare(x[0], y[0]));
+    List&lt;int[]&gt; out = new ArrayList&lt;&gt;();
+    for (int[] iv : a) {
+      int[] last = out.isEmpty() ? null : out.get(out.size() - 1);
+      if (last != null &amp;&amp; iv[0] &lt;= last[1]) {
+        last[1] = Math.max(last[1], iv[1]);
+      } else {
+        out.add(new int[] {iv[0], iv[1]});
+      }
+    }
+    return out.toArray(new int[0][]);
+  }
+}</pre>
+
+<p><b>Cost.</b> O(n log n) for the sort, O(n) for the output. The merge pass itself is O(n). The output lists are new ones, so the caller's input is left intact. "Minimum number of arrows to burst balloons" uses the same sort-then-sweep idea.</p>
+
+<h3>Hack sheet: intervals</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Meeting rooms", "merge", "insert", "overlap", "minimum arrows or rooms".</td></tr>
+<tr><td>Template</td><td>Sort by start (<code>Arrays.sort(a, (x, y) -&gt; Integer.compare(x[0], y[0]))</code>); walk once; if <code>iv[0] &lt;= last[1]</code>, extend with <code>Math.max</code>, else add a new interval. <i>Python:</i> <code>sorted(intervals)</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>Compare every pair and join overlapping ones until nothing changes: slow, correct.</td></tr>
+<tr><td>Trap</td><td>Forgetting to sort; shrinking an end when one interval sits inside another (use <code>max</code>); touching intervals, so ask whether [1, 2] and [2, 3] overlap; a comparator written as <code>x[0] - y[0]</code> overflows for large values, so use <code>Integer.compare</code>.</td></tr>
+<tr><td>Follow-up</td><td>"Bigger n: the sort dominates, O(n log n); if the list arrives already sorted by start, one pass is O(n)."</td></tr>
+<tr><td>Too big, streaming or online</td><td>Intervals arriving online: keep a <code>TreeMap</code> keyed by start so each insert is O(log n). Too many to hold in memory: external-sort by start, then one streaming pass that keeps only the current merged interval.</td></tr>
+</tbody></table>
+
+<h2>Pattern 5: monotonic stack</h2>
+
+<p><b>Context.</b> The baseline scans forward from every day until it meets a warmer one: quadratic when temperatures only fall. The waste is that days still waiting for a warmer day are being rescanned by every day that follows them.</p>
+
+<p><b>Invariant.</b> The stack holds exactly the indices still waiting for an answer, with the coldest on top.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 215" role="img" aria-label="Temperatures for eight days and a stack of waiting days before and after day 5, where 72 pops days 4 and 3"><text x="20" y="26" text-anchor="start">day</text><text x="20" y="50" text-anchor="start">temp</text><text x="95" y="26" text-anchor="middle">0</text><rect class="fl" x="80" y="34" width="30" height="22"/><text x="95" y="49" text-anchor="middle">73</text><text x="129" y="26" text-anchor="middle">1</text><rect class="fl" x="114" y="34" width="30" height="22"/><text x="129" y="49" text-anchor="middle">74</text><text x="163" y="26" text-anchor="middle">2</text><rect class="fl" x="148" y="34" width="30" height="22"/><text x="163" y="49" text-anchor="middle">75</text><text x="197" y="26" text-anchor="middle">3</text><rect class="fl" x="182" y="34" width="30" height="22"/><text x="197" y="49" text-anchor="middle">71</text><text x="231" y="26" text-anchor="middle">4</text><rect class="fl" x="216" y="34" width="30" height="22"/><text x="231" y="49" text-anchor="middle">69</text><text x="265" y="26" text-anchor="middle">5</text><rect class="fl" x="250" y="34" width="30" height="22"/><text x="265" y="49" text-anchor="middle">72</text><text x="299" y="26" text-anchor="middle">6</text><rect class="fl" x="284" y="34" width="30" height="22"/><text x="299" y="49" text-anchor="middle">76</text><text x="333" y="26" text-anchor="middle">7</text><rect class="fl" x="318" y="34" width="30" height="22"/><text x="333" y="49" text-anchor="middle">73</text><rect class="ac" x="250" y="34" width="30" height="22"/><text x="130" y="84" text-anchor="middle">before day 5 (72)</text><line class="ln" x1="80" y1="96" x2="80" y2="200"/><line class="ln" x1="180" y1="96" x2="180" y2="200"/><line class="ln" x1="80" y1="200" x2="180" y2="200"/><rect class="fl" x="86" y="174" width="88" height="18"/><text x="130" y="187" text-anchor="middle">day 2 (75)</text><rect class="fl" x="86" y="152" width="88" height="18"/><text x="130" y="165" text-anchor="middle">day 3 (71)</text><rect class="fl" x="86" y="130" width="88" height="18"/><text x="130" y="143" text-anchor="middle">day 4 (69)</text><text x="350" y="84" text-anchor="middle">after day 5</text><line class="ln" x1="300" y1="96" x2="300" y2="200"/><line class="ln" x1="400" y1="96" x2="400" y2="200"/><line class="ln" x1="300" y1="200" x2="400" y2="200"/><rect class="fl" x="306" y="174" width="88" height="18"/><text x="350" y="187" text-anchor="middle">day 2 (75)</text><rect class="fl" x="306" y="152" width="88" height="18"/><text x="350" y="165" text-anchor="middle">day 5 (72)</text><line class="ac" x1="200" y1="150" x2="290" y2="150"/><polygon points="290.0,150.0 285.5,152.2 285.5,147.8" style="fill:#1e3bd4;stroke:none"/><text x="245" y="142" text-anchor="middle" style="fill:#1e3bd4">72 pops 69, 71</text><text x="245" y="166" text-anchor="middle" style="fill:#1e3bd4">ans[4] = 1, ans[3] = 2</text><text x="430" y="130" text-anchor="start">The stack is always</text><text x="430" y="144" text-anchor="start">colder going up,</text><text x="430" y="158" text-anchor="start">so the top is the</text><text x="430" y="172" text-anchor="start">coldest waiting day.</text></svg><figcaption>Figure A6.4. Monotonic stack on the daily-temperatures input. Reading day 5 (72 degrees) pops the two colder days waiting below it.</figcaption></figure>
+
+<p>Figure A6.4 freezes the moment day 5 (72 degrees) arrives: it pops days 4 and 3, which were colder, and then sits on top of day 2 (75).</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.Deque;
+
+class Temps {
+  static int[] daily(int[] temps) {
+    int[] ans = new int[temps.length];
+    Deque&lt;Integer&gt; stack = new ArrayDeque&lt;&gt;(); // indices still waiting
+    for (int i = 0; i &lt; temps.length; i++) {
+      while (!stack.isEmpty() &amp;&amp; temps[stack.peek()] &lt; temps[i]) {
+        int j = stack.pop();
+        ans[j] = i - j;
+      }
+      stack.push(i);
+    }
+    return ans;
+  }
+}</pre>
+
+<p><b>Cost.</b> O(n) time even though there is a loop inside a loop: each index is pushed once and popped at most once, so the inner loop does at most n pops in total across the whole run. That sentence ("amortised, each element enters and leaves once") is the one to say aloud. O(n) space for the stack in the worst case. </p>
+
+<h3>Hack sheet: monotonic stack</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Next greater or smaller element", "daily temperatures", "largest rectangle", "stock span".</td></tr>
+<tr><td>Template</td><td><code>while (!stack.isEmpty() &amp;&amp; temps[stack.peek()] &lt; x)</code>: pop and fill that answer; then push the index.</td></tr>
+<tr><td>Fallback that still scores</td><td>For each position scan right until a larger value, O(n squared), correct.</td></tr>
+<tr><td>Trap</td><td>Store indices, not values, when you need distances. Strict versus non-strict comparison decides how equal values behave. The hard version, largest rectangle in a histogram, is worked in another section of this appendix.</td></tr>
+<tr><td>Follow-up</td><td>"Each index is pushed once and popped at most once, so the nested loop is O(n) in total."</td></tr>
+<tr><td>Too big, streaming or online</td><td>The stack is already online: each new value answers the waiting indices it beats as it arrives. Memory is the waiting indices, up to n when values only fall.</td></tr>
+</tbody></table>
+
+<h2>Pattern 6: BFS and DFS on a grid, a graph or a tree</h2>
+
+<p><b>Context.</b> A grid is a graph in disguise: each cell is a node, and its four neighbours are its edges. Both searches visit every reachable node once.</p>
+
+<p><b>Invariant.</b> Every node in the queue or already popped is marked seen; every node still unmarked has not been reached.</p>
+
+<p>The three depth-first orders differ only in when the node is handled: preorder handles the node first (copying a tree), inorder between the subtrees (sorted order on a search tree), postorder last (a height or a sum from the children's answers).</p>
+
+<figure class="fig"><svg viewBox="0 0 560 228" role="img" aria-label="A graph drawn in three horizontal bands for distance 0, 1 and 2 from S, with the queue contents written below"><line class="ln" x1="280" y1="30" x2="190" y2="90"/><line class="ln" x1="280" y1="30" x2="370" y2="90"/><line class="ln" x1="190" y1="90" x2="130" y2="150"/><line class="ln" x1="190" y1="90" x2="250" y2="150"/><line class="ln" x1="370" y1="90" x2="250" y2="150"/><line class="ln" x1="370" y1="90" x2="370" y2="150"/><circle class="fl" cx="280" cy="30" r="13"/><text x="280" y="33" text-anchor="middle">S</text><circle class="fl" cx="190" cy="90" r="13"/><text x="190" y="93" text-anchor="middle">A</text><circle class="fl" cx="370" cy="90" r="13"/><text x="370" y="93" text-anchor="middle">B</text><circle class="fl" cx="130" cy="150" r="13"/><text x="130" y="153" text-anchor="middle">C</text><circle class="fl" cx="250" cy="150" r="13"/><text x="250" y="153" text-anchor="middle">D</text><circle class="fl" cx="370" cy="150" r="13"/><text x="370" y="153" text-anchor="middle">E</text><text x="30" y="33" text-anchor="start" style="fill:#1e3bd4">level 0</text><line class="ac" x1="80" y1="30" x2="100" y2="30"/><line class="ln" x1="30" y1="58" x2="540" y2="58" stroke-dasharray="2 4" style="opacity:.35"/><text x="30" y="93" text-anchor="start" style="fill:#1e3bd4">level 1</text><line class="ac" x1="80" y1="90" x2="100" y2="90"/><line class="ln" x1="30" y1="118" x2="540" y2="118" stroke-dasharray="2 4" style="opacity:.35"/><text x="30" y="153" text-anchor="start" style="fill:#1e3bd4">level 2</text><line class="ac" x1="80" y1="150" x2="100" y2="150"/><text x="30" y="198" text-anchor="start">queue as it runs:  [S]  -&gt;  [A, B]  -&gt;  [B, C, D]  -&gt;  [C, D, E]  -&gt;  [D, E]  -&gt;  [E]  -&gt;  []</text><text x="30" y="214" text-anchor="start">A node is marked seen when it is put in the queue, so D (reached from A and B) enters once.</text></svg><figcaption>Figure A6.5. Breadth-first search by levels. All nodes at distance d are processed before any at distance d + 1, which is why BFS finds the fewest steps.</figcaption></figure>
+
+<p>Figure A6.5 shows breadth-first search by levels, with the queue written beneath. All nodes at distance d are taken before any at distance d + 1, so the first time BFS reaches a node is by a shortest path in steps; on a grid, "level" is "number of moves". The code below counts islands: each unseen land cell starts a new island, and a BFS from it marks the whole island.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.Deque;
+
+class Islands {
+  static int count(char[][] grid) {
+    if (grid.length == 0) return 0;
+    int rows = grid.length, cols = grid[0].length, count = 0;
+    boolean[][] seen = new boolean[rows][cols];
+    int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    for (int r = 0; r &lt; rows; r++) {
+      for (int c = 0; c &lt; cols; c++) {
+        if (grid[r][c] != '1' || seen[r][c]) continue;
+        count++;
+        seen[r][c] = true;
+        Deque&lt;int[]&gt; q = new ArrayDeque&lt;&gt;();
+        q.add(new int[] {r, c});
+        while (!q.isEmpty()) {
+          int[] cur = q.poll();
+          for (int[] d : dirs) {
+            int ny = cur[0] + d[0], nx = cur[1] + d[1];
+            if (ny &gt;= 0 &amp;&amp; ny &lt; rows &amp;&amp; nx &gt;= 0 &amp;&amp; nx &lt; cols
+                &amp;&amp; grid[ny][nx] == '1' &amp;&amp; !seen[ny][nx]) {
+              seen[ny][nx] = true;
+              q.add(new int[] {ny, nx});
+            }
+          }
+        }
+      }
+    }
+    return count;
+  }
+}</pre>
+
+<p><b>Cost.</b> O(R x C) time and space for R rows and C columns: every cell is looked at a bounded number of times, and the <code>seen</code> table and queue are at most that size. The usual alternative is recursive DFS with the same count; its drawback is the call stack on a large grid (see the trap below), so the iterative form is safer.  The same toolkit covers "maximum depth of a binary tree", "lowest common ancestor" and "right side view" (the last node of each BFS level); the public lists place those under this pattern.</p>
+
+<h3>Hack sheet: BFS and DFS</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Fewest steps or moves" (BFS); "number of islands", "connected regions", "can I reach" (DFS or BFS); a grid; "word ladder".</td></tr>
+<tr><td>Template</td><td><code>Deque&lt;int[]&gt; q = new ArrayDeque&lt;&gt;(); q.add(start); seen[start] = true;</code> poll; for each unseen neighbour mark it seen and add it.</td></tr>
+<tr><td>Fallback that still scores</td><td>A DFS that finds any path scores for "does a path exist". For "shortest" it is not enough: say aloud that you only have a DFS and what BFS would change.</td></tr>
+<tr><td>Trap</td><td>Mark a node seen when you push it, not when you pop it, or the same node is queued many times. <code>ArrayDeque</code> rejects <code>null</code> (the Java run throws NullPointerException), so queue indices or small arrays. Recursion depth: see below.</td></tr>
+<tr><td>Follow-up</td><td>"Bidirectional BFS halves the depth" (<b>practitioner claim</b>). For a huge grid, switch the recursive DFS to an explicit stack.</td></tr>
+<tr><td>Too big, streaming or online</td><td>A graph too big to store (a web crawl, a game state space): generate neighbours on the fly, bound the frontier, and say a Bloom filter can stand in for the seen-set at the price of dropping some nodes. On a huge grid use the explicit queue and a bit set.</td></tr>
+</tbody></table>
+<p><b>The stack-depth trap.</b> A recursive DFS goes one call deeper per cell on a snake-shaped region. The author ran a recursive DFS over an all-land 400 by 400 grid (160,000 cells) and it threw <code>StackOverflowError</code> on OpenJDK 25 with the default thread stack; the limit is a JVM setting, so it differs by platform and by frame size. In an online assessment, or on a skewed tree, use an explicit <code>ArrayDeque</code> as a stack (or the queue above) and a loop. The island count above already does that. <i>Python:</i> the default recursion limit is about 1,000 frames (3.9.6).</p>
+
+<h2>Pattern 7: topological sort</h2>
+
+<p><b>Context.</b> Think of the pairs as arrows in a directed graph. You can finish everything exactly when the graph has no cycle, because a cycle is a set of tasks each waiting on another.</p>
+
+<p><b>Invariant.</b> Everything popped had all its prerequisites popped before it.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 210" role="img" aria-label="Directed graph with edges 0 to 1, 0 to 2, 1 to 3 and 2 to 3, each node labelled with its in-degree, and the Kahn queue steps written below"><line class="ln" x1="93" y1="74" x2="226" y2="40"/><polygon points="226.0,40.0 222.2,43.2 221.1,39.0" style="fill:#14171f;stroke:none"/><line class="ln" x1="93" y1="86" x2="226" y2="120"/><polygon points="226.0,120.0 221.1,121.0 222.2,116.8" style="fill:#14171f;stroke:none"/><line class="ln" x1="253" y1="40" x2="386" y2="86"/><polygon points="386.0,86.0 381.0,86.6 382.5,82.5" style="fill:#14171f;stroke:none"/><line class="ln" x1="253" y1="120" x2="386" y2="74"/><polygon points="386.0,74.0 382.5,77.5 381.0,73.4" style="fill:#14171f;stroke:none"/><circle class="fl" cx="80" cy="80" r="13"/><text x="80" y="83" text-anchor="middle">0</text><circle class="fl" cx="240" cy="40" r="13"/><text x="240" y="43" text-anchor="middle">1</text><circle class="fl" cx="240" cy="120" r="13"/><text x="240" y="123" text-anchor="middle">2</text><circle class="fl" cx="400" cy="80" r="13"/><text x="400" y="83" text-anchor="middle">3</text><text x="80" y="110" text-anchor="middle" style="fill:#1e3bd4">in-degree 0</text><text x="240" y="70" text-anchor="middle">in-degree 1</text><text x="240" y="150" text-anchor="middle">in-degree 1</text><text x="400" y="110" text-anchor="middle">in-degree 2</text><text x="30" y="170" text-anchor="start">Kahn: queue [0]. Pop 0: counts of 1 and 2 drop to 0, queue [1, 2]. Pop 1: 3 drops to 1.</text><text x="30" y="184" text-anchor="start">Pop 2: 3 drops to 0, queue [3]. Pop 3. Four popped out of four: no cycle.</text><text x="30" y="198" text-anchor="start">Add an edge 3 -&gt; 0 and node 0 never reaches in-degree 0: nothing is popped, cycle found.</text></svg><figcaption>Figure A6.6. A dependency graph (an arrow means "before") with in-degrees. Kahn's algorithm removes nodes with in-degree zero, layer by layer.</figcaption></figure>
+
+<p>Figure A6.6 draws four tasks with in-degrees 0, 1, 1 and 2, and the Kahn run beneath. The code returns the order the nodes were popped in, or <code>null</code> when a cycle blocks some of them.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
+class Courses {
+  /** Each pair is {course, prerequisite}. Returns an order, or null. */
+  static int[] order(int n, int[][] prereqs) {
+    int[] indeg = new int[n];
+    List&lt;List&lt;Integer&gt;&gt; adj = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; n; i++) adj.add(new ArrayList&lt;&gt;());
+    for (int[] p : prereqs) {
+      adj.get(p[1]).add(p[0]);
+      indeg[p[0]]++;
+    }
+    Deque&lt;Integer&gt; q = new ArrayDeque&lt;&gt;();
+    for (int i = 0; i &lt; n; i++) if (indeg[i] == 0) q.add(i);
+    int[] order = new int[n];
+    int done = 0;
+    while (!q.isEmpty()) {
+      int v = q.poll();
+      order[done++] = v;
+      for (int w : adj.get(v)) if (--indeg[w] == 0) q.add(w);
+    }
+    return done == n ? order : null; // null means a cycle
+  }
+}</pre>
+
+<p><b>Cost.</b> O(V + E) time and space, where V is the number of nodes and E the number of arrows: each node is queued once and each arrow is looked at once. </p>
+
+<h3>Hack sheet: topological sort</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Prerequisites", "order of tasks", "can all courses be finished" (a cycle check), "build order".</td></tr>
+<tr><td>Template</td><td>Count in-degrees; queue the zeros; poll, append to <code>order</code>, lower each neighbour's count and queue new zeros; compare <code>done</code> with <code>n</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>A DFS with three colours (unvisited, in progress, done) detects a cycle, and post-order gives an order.</td></tr>
+<tr><td>Trap</td><td>Edge direction: a pair [a, b] often means b comes first, so the arrow is b to a. <code>done != n</code> means a cycle.</td></tr>
+<tr><td>Follow-up</td><td>"Which tasks are stuck?" The nodes never popped are in a cycle or wait on one.</td></tr>
+<tr><td>Too big, streaming or online</td><td>Edges that stream in: keep in-degrees up to date and re-run only if a new edge could close a cycle. Say that online cycle detection on a directed graph is harder than the batch pass; do not bluff it.</td></tr>
+</tbody></table>
+
+<h3>Worked: the alien dictionary, an order from sorted words</h3>
+
+<p><b>Problem.</b> Words in an unknown alphabet arrive in that alphabet's sorted order. Return one order of the letters that agrees with the list, or "" if none can. <b>Cue.</b> "Sorted in an unknown order", "derive the alphabet". <b>Idea.</b> Two adjacent words give at most one rule: at their first differing position, the upper word's letter comes first. Each rule is an arrow, and a topological order of the letters that appear is an answer. Two cases have none. A word followed by its own proper prefix ("abc" before "ab") breaks every order. A cycle among the rules leaves letters never popped: the template's <code>done != n</code> test.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.Deque;
+
+class Alien {
+  /** A letter order under which the words are sorted, or "" if none.
+   *  Words use 'a' to 'z'; every letter that appears is in the answer. */
+  static String order(String[] words) {
+    boolean[] used = new boolean[26];
+    boolean[][] before = new boolean[26][26];    // before[u][v]: u &lt; v
+    int[] indeg = new int[26];
+    for (String w : words)
+      for (char c : w.toCharArray()) used[c - 'a'] = true;
+    for (int i = 0; i + 1 &lt; words.length; i++) {
+      String a = words[i], b = words[i + 1];
+      int k = 0, m = Math.min(a.length(), b.length());
+      while (k &lt; m &amp;&amp; a.charAt(k) == b.charAt(k)) k++;
+      if (k == m) {
+        if (a.length() &gt; b.length()) return "";  // "abc" before "ab"
+        continue;                                // a prefix: no rule
+      }
+      int u = a.charAt(k) - 'a', v = b.charAt(k) - 'a';
+      if (!before[u][v]) {                       // count an edge once
+        before[u][v] = true;
+        indeg[v]++;
+      }
+    }
+    Deque&lt;Integer&gt; ready = new ArrayDeque&lt;&gt;();
+    int letters = 0;
+    for (int c = 0; c &lt; 26; c++) {
+      if (!used[c]) continue;
+      letters++;
+      if (indeg[c] == 0) ready.add(c);
+    }
+    StringBuilder out = new StringBuilder();
+    while (!ready.isEmpty()) {
+      int u = ready.poll();
+      out.append((char) ('a' + u));
+      for (int v = 0; v &lt; 26; v++)
+        if (before[u][v] &amp;&amp; --indeg[v] == 0) ready.add(v);
+    }
+    return out.length() == letters ? out.toString() : "";  // a cycle
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>["ca", "cb", "ba"]: "ca" and "cb" first differ at a and b, so a before b; "cb" and "ba" differ at c and b, so c before b. The queue starts with a and c, and b comes last: "acb". ["ab", "ba", "aa"] gives a before b and then b before a, a cycle, so "". ["abc", "ab"] is "" at once; ["ab", "abc"] gives no rule and returns "abc".</p></div>
+
+<p><b>Cost.</b> O(C) to compare adjacent words, for C characters in all, plus O(26 x 26) for the arrow table, which is also the space. <b>Trap.</b> Only the first difference is a rule; later letters say nothing. Without the prefix check, ["abc", "ab"] returns "abc". With a table of arrows, count each arrow once: on ["ca", "cb", "da", "db"] the rule a before b appears twice, and counting it twice leaves b's in-degree stuck at 1, so the answer comes back "" instead of "acbd" (both mutants run on 2 Nov 2026). Letters in no rule still belong in the answer. <b>Fallback that still scores:</b> the three-colour DFS from the hack sheet, with the post-order reversed. <b>If stuck:</b> "Two adjacent sorted words tell me one thing, the first letter where they differ. That is an arrow, so this is a topological sort." The harness checked 5,000 random word lists, half sorted under a random hidden order, against every permutation of their letters: "" exactly when no order exists, and otherwise an order that sorts the list.</p>
+
+<h2>Pattern 8: union-find (disjoint set)</h2>
+
+<p><b>Context.</b> You could do a BFS from each unseen city, as in pattern 6. Union-find is the better tool when edges arrive one at a time, or when the question is "are these two already in the same group".</p>
+
+<p><b>Invariant.</b> Two cities are in the same group exactly when <code>find</code> gives them the same root; the group count equals the number of roots.</p>
+
+<p>Union by size keeps trees flat, so three cities never form a chain: the smaller tree always hangs under the larger root. Four cities do give a two-step path. Figure A6.7 runs <code>union(0, 1)</code>, <code>union(2, 3)</code>, then <code>union(0, 2)</code>: roots 1 and 3 both hold two cities, so the code keeps <code>rb = 3</code> and sets <code>parent[1] = 3</code>, leaving 0 two steps from the root, <code>parent = [1, 3, 3, 3]</code>. One <code>find(0)</code> with path halving sets <code>parent[0] = parent[1] = 3</code>, giving <code>[3, 3, 3, 3]</code>.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 200" role="img" aria-label="Four cities. Left: root 3 with children 1 and 2, and city 0 under 1. Right: after find(0) with path halving, 0, 1 and 2 all point at root 3"><text x="140" y="16" text-anchor="middle">after union(0,1), union(2,3), union(0,2)</text><text x="420" y="16" text-anchor="middle">after find(0) with path halving</text><line class="ln" x1="95.0" y1="142.0" x2="95.0" y2="113.0"/><polygon points="95.0,113.0 97.2,118.0 92.8,118.0" style="fill:#14171f;stroke:none"/><line class="ln" x1="103.2" y1="89.9" x2="131.8" y2="55.1"/><polygon points="131.8,55.1 130.3,60.3 126.9,57.5" style="fill:#14171f;stroke:none"/><line class="ln" x1="176.8" y1="89.9" x2="148.2" y2="55.1"/><polygon points="148.2,55.1 153.1,57.5 149.7,60.3" style="fill:#14171f;stroke:none"/><circle class="fl" cx="140" cy="45" r="13"/><text x="140" y="48" text-anchor="middle">3</text><circle class="fl" cx="95" cy="100" r="13"/><text x="95" y="103" text-anchor="middle">1</text><circle class="fl" cx="185" cy="100" r="13"/><text x="185" y="103" text-anchor="middle">2</text><circle class="fl" cx="95" cy="155" r="13"/><text x="95" y="158" text-anchor="middle">0</text><line class="ac" x1="368.5" y1="105.1" x2="411.5" y2="54.9"/><polygon points="411.5,54.9 410.0,60.1 406.6,57.2" style="fill:#1e3bd4;stroke:none"/><line class="ln" x1="420.0" y1="102.0" x2="420.0" y2="58.0"/><polygon points="420.0,58.0 422.2,63.0 417.8,63.0" style="fill:#14171f;stroke:none"/><line class="ln" x1="471.5" y1="105.1" x2="428.5" y2="54.9"/><polygon points="428.5,54.9 433.4,57.2 430.0,60.1" style="fill:#14171f;stroke:none"/><circle class="fl" cx="420" cy="45" r="13"/><text x="420" y="48" text-anchor="middle">3</text><circle class="fl" cx="360" cy="115" r="13"/><text x="360" y="118" text-anchor="middle">0</text><circle class="fl" cx="420" cy="115" r="13"/><text x="420" y="118" text-anchor="middle">1</text><circle class="fl" cx="480" cy="115" r="13"/><text x="480" y="118" text-anchor="middle">2</text><text x="140" y="190" text-anchor="middle">0 is two steps from root 3</text><text x="420" y="190" text-anchor="middle" style="fill:#1e3bd4">0 now points straight at 3</text></svg><figcaption>Figure A6.7. A union-find group as a tree, built by the printed code with union by size. Arrows point to the parent; <code>find(0)</code> with path halving moves 0 up to the root, so the next find from 0 takes one step.</figcaption></figure>
+
+<pre>class DisjointSet {
+  private final int[] parent, size;
+  DisjointSet(int n) {
+    parent = new int[n];
+    size = new int[n];
+    for (int i = 0; i &lt; n; i++) { parent[i] = i; size[i] = 1; }
+  }
+  int find(int x) {
+    while (parent[x] != x) {
+      parent[x] = parent[parent[x]]; // path halving
+      x = parent[x];
+    }
+    return x;
+  }
+  /** Returns false if a and b were already in one group. */
+  boolean union(int a, int b) {
+    int ra = find(a), rb = find(b);
+    if (ra == rb) return false;
+    if (size[ra] &gt; size[rb]) { int t = ra; ra = rb; rb = t; }
+    parent[ra] = rb;           // smaller tree hangs under the larger
+    size[rb] += size[ra];
+    return true;
+  }
+}
+
+class Provinces {
+  static int count(int[][] isConnected) {
+    int n = isConnected.length, comps = n;
+    DisjointSet ds = new DisjointSet(n);
+    for (int i = 0; i &lt; n; i++)
+      for (int j = i + 1; j &lt; n; j++)
+        if (isConnected[i][j] == 1 &amp;&amp; ds.union(i, j)) comps--;
+    return comps;
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>Three cities, matrix <code>[[1, 1, 0], [1, 1, 1], [0, 1, 1]]</code>: city 0 links to 1, and city 1 links to 2. Start with three groups. The loops visit the pairs in the order (0, 1), (0, 2), (1, 2). The pair (0, 1): roots 0 and 1 differ, so <code>parent[0] = 1</code>, two groups. The pair (0, 2) is not marked in the matrix and is skipped. The pair (1, 2): roots 1 and 2 differ; the group under 1 holds two cities and city 2 holds one, so the smaller hangs under the larger: <code>parent[2] = 1</code>, one group, root 1. The run prints <code>parent = [1, 1, 1]</code>, not a chain. Answer 1. With the identity matrix of size 2 no pair is linked and the answer stays 2.</p></div>
+
+<p><b>Cost.</b> With an edge list, O(E x alpha(n)) time, where alpha is the inverse Ackermann function, below 5 for any n you will ever meet, so treat it as constant. With the full matrix as here, scanning all pairs is itself O(n squared), so the total is O(n squared x alpha(n)); say that rather than "linear". O(n) space for <code>parent</code>. </p>
+
+<h3>Hack sheet: union-find</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Connected components", "are X and Y connected", edges arriving one by one, "redundant connection", "accounts merge".</td></tr>
+<tr><td>Template</td><td><code>parent[i] = i</code> for every i; <code>find</code> with path halving; <code>union</code> links the roots and returns <code>false</code> if they were already equal.</td></tr>
+<tr><td>Fallback that still scores</td><td>Label components once with a BFS or DFS: fine when no updates are mixed in with the queries.</td></tr>
+<tr><td>Trap</td><td>A <code>union</code> that returns <code>false</code> is the cycle signal. Compare roots from <code>find</code>, never raw parents. Union by size plus path halving gives the near-constant bound; path halving alone is O(log n) amortised, which is also enough in an interview (<b>practitioner claim</b>).</td></tr>
+<tr><td>Follow-up</td><td>"Edges arrive one at a time: each is one find and one union, almost constant time; the first union that returns false closes a cycle."</td></tr>
+<tr><td>Too big, streaming or online</td><td>Union-find is already the online structure: edges stream in, memory is O(n). If the ids are too sparse for an array, key a <code>HashMap</code> by id instead.</td></tr>
+</tbody></table>
+
+<h2>Pattern 9: binary search on the answer</h2>
+
+<p><b>Context.</b> The answer is a number in a known range (a speed from 1 up to the largest pile). Checking one candidate is easy: at speed s a pile of p takes ceil(p / s) hours, so add them up.</p>
+
+<p><b>Invariant.</b> The true answer is always within <code>[lo, hi]</code>.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 204" role="img" aria-label="A number line of speeds 1 to 11 with the blue search range shrinking over four checks until it holds only speed 4"><line class="ln" x1="30" y1="24" x2="270" y2="24"/><rect class="ac" x="27" y="16" width="246" height="16"/><line class="ln" x1="150" y1="10" x2="150" y2="38"/><text x="150" y="50" text-anchor="middle">mid 6</text><text x="300" y="28" text-anchor="start">lo 1, hi 11:  6 hours -&gt; fits in 8 -&gt; hi = 6</text><line class="ln" x1="30" y1="64" x2="270" y2="64"/><rect class="ac" x="27" y="56" width="126" height="16"/><line class="ln" x1="78" y1="50" x2="78" y2="78"/><text x="78" y="90" text-anchor="middle">mid 3</text><text x="300" y="68" text-anchor="start">lo 1, hi 6:  10 hours -&gt; too slow -&gt; lo = 4</text><line class="ln" x1="30" y1="104" x2="270" y2="104"/><rect class="ac" x="99" y="96" width="54" height="16"/><line class="ln" x1="126" y1="90" x2="126" y2="118"/><text x="126" y="130" text-anchor="middle">mid 5</text><text x="300" y="108" text-anchor="start">lo 4, hi 6:  8 hours -&gt; fits -&gt; hi = 5</text><line class="ln" x1="30" y1="144" x2="270" y2="144"/><rect class="ac" x="99" y="136" width="30" height="16"/><line class="ln" x1="102" y1="130" x2="102" y2="158"/><text x="102" y="170" text-anchor="middle">mid 4</text><text x="300" y="148" text-anchor="start">lo 4, hi 5:  8 hours -&gt; fits -&gt; hi = 4</text><text x="30" y="190" text-anchor="start">lo = hi = 4: the smallest speed that finishes four piles [3, 6, 7, 11] in 8 hours.</text></svg><figcaption>Figure A6.8. Binary search on the answer. The blue band is the range still possible; every check halves it, using the fact that a faster speed never takes longer.</figcaption></figure>
+
+<p>Figure A6.8 runs it for piles 3, 6, 7, 11 and 8 hours: four checks narrow the range from 1 to 11 down to a single speed, 4.</p>
+
+<pre>import java.util.function.IntPredicate;
+
+class Speed {
+  /** Smallest value in [lo, hi] with ok(value) true; ok is monotone. */
+  static int minFeasible(int lo, int hi, IntPredicate ok) {
+    while (lo &lt; hi) {
+      int mid = lo + (hi - lo) / 2;
+      if (ok.test(mid)) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  static int minSpeed(int[] piles, int h) {
+    int max = 0;
+    for (int p : piles) max = Math.max(max, p);
+    return minFeasible(1, max, s -&gt; {
+      long hours = 0;
+      for (int p : piles) hours += (p + s - 1) / s; // ceiling division
+      return hours &lt;= h;
+    });
+  }
+}</pre>
+
+<p><b>Cost.</b> Each check is O(n); there are about log2(M) checks for the largest pile M, so O(n log M) time and O(1) space. A linear scan of every speed would be O(n x M).  "Find peak element" also uses a binary search, steered by comparing a value with its neighbour.</p>
+
+<h3>Hack sheet: binary search on the answer</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Minimum possible maximum", "smallest X such that it is possible", "ship within D days", "eating speed"; feasibility only goes one way.</td></tr>
+<tr><td>Template</td><td>The <code>minFeasible</code> skeleton in the code above: <code>lo</code>, <code>hi</code>, a feasibility test <code>ok(mid)</code>, <code>hi = mid</code> on success else <code>lo = mid + 1</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>A linear scan over candidate answers calling <code>ok</code>; then say "feasibility is monotone, so this is a binary search" and write it.</td></tr>
+<tr><td>Trap</td><td>Wrong bounds (for "split array", <code>lo</code> is the largest element and <code>hi</code> the total); an <code>ok</code> that is not monotone; <code>lo = mid</code> with floor division never terminates; <code>(lo + hi) / 2</code> overflows an int once the sum passes 2,147,483,647, so write <code>lo + (hi - lo) / 2</code>. <code>Arrays.binarySearch</code> covers plain searches in a sorted array. <i>Python:</i> <code>bisect.bisect_left</code>.</td></tr>
+<tr><td>Follow-up</td><td>"A maximum instead of a minimum flips the two branches. If I cannot argue monotonicity in one sentence, it is not this pattern."</td></tr>
+<tr><td>Too big, streaming or online</td><td>A huge range (up to 10^18) is fine: use <code>long</code> and the same loop; the cost is the test, so ask how slow <code>ok</code> is. On a stream there is nothing to test against, so store the data or take a second pass.</td></tr>
+</tbody></table>
+<h2>Pattern 10: heaps and k-way merge</h2>
+
+<p><b>Context.</b> Sorting costs O(n log n) and gives you far more than you asked for. A heap is a tree stored in an array in which every parent is no larger (a min-heap) than its children, so the smallest item is always at the root, and inserting or removing costs O(log size).</p>
+
+<p><b>Invariant.</b> The heap holds the k largest items seen so far.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="Six steps of a size-two min-heap over the stream 3, 2, 1, 5, 6, 4 ending with root 5 and child 6"><text x="30" y="16" text-anchor="start">k = 2, stream 3, 2, 1, 5, 6, 4: the heap after each item</text><text x="30" y="42" text-anchor="start">item 3</text><rect class="fl" x="100" y="28" width="34" height="20"/><text x="117.0" y="41.0" text-anchor="middle">3</text><rect class="ac" x="100" y="28" width="34" height="20"/><text x="190" y="42" text-anchor="start"></text><text x="30" y="68" text-anchor="start">item 2</text><rect class="fl" x="100" y="54" width="34" height="20"/><text x="117.0" y="67.0" text-anchor="middle">2</text><rect class="fl" x="134" y="54" width="34" height="20"/><text x="151.0" y="67.0" text-anchor="middle">3</text><rect class="ac" x="100" y="54" width="34" height="20"/><text x="190" y="68" text-anchor="start"></text><text x="30" y="94" text-anchor="start">item 1</text><rect class="fl" x="100" y="80" width="34" height="20"/><text x="117.0" y="93.0" text-anchor="middle">2</text><rect class="fl" x="134" y="80" width="34" height="20"/><text x="151.0" y="93.0" text-anchor="middle">3</text><rect class="ac" x="100" y="80" width="34" height="20"/><text x="190" y="94" text-anchor="start">1 pushed then popped</text><text x="30" y="120" text-anchor="start">item 5</text><rect class="fl" x="100" y="106" width="34" height="20"/><text x="117.0" y="119.0" text-anchor="middle">3</text><rect class="fl" x="134" y="106" width="34" height="20"/><text x="151.0" y="119.0" text-anchor="middle">5</text><rect class="ac" x="100" y="106" width="34" height="20"/><text x="190" y="120" text-anchor="start">2 popped</text><text x="30" y="146" text-anchor="start">item 6</text><rect class="fl" x="100" y="132" width="34" height="20"/><text x="117.0" y="145.0" text-anchor="middle">5</text><rect class="fl" x="134" y="132" width="34" height="20"/><text x="151.0" y="145.0" text-anchor="middle">6</text><rect class="ac" x="100" y="132" width="34" height="20"/><text x="190" y="146" text-anchor="start">3 popped</text><text x="30" y="172" text-anchor="start">item 4</text><rect class="fl" x="100" y="158" width="34" height="20"/><text x="117.0" y="171.0" text-anchor="middle">5</text><rect class="fl" x="134" y="158" width="34" height="20"/><text x="151.0" y="171.0" text-anchor="middle">6</text><rect class="ac" x="100" y="158" width="34" height="20"/><text x="190" y="172" text-anchor="start">4 pushed then popped</text><text x="430" y="40" text-anchor="middle">final heap</text><line class="ln" x1="430" y1="66" x2="400" y2="100"/><circle class="fl" cx="430" cy="62" r="12"/><text x="430" y="65" text-anchor="middle">5</text><circle class="fl" cx="400" cy="108" r="12"/><text x="400" y="111" text-anchor="middle">6</text><text x="430" y="140" text-anchor="middle" style="fill:#1e3bd4">root 5 = 2nd largest</text><text x="430" y="154" text-anchor="middle">parent &lt;= children</text></svg><figcaption>Figure A6.9. A min-heap of size k = 2. The framed cell is the root, the smallest kept value; the heap never holds more than two numbers.</figcaption></figure>
+
+<p>Figure A6.9 shows the heap after each item of the stream 3, 2, 1, 5, 6, 4 with k = 2. Java's <code>PriorityQueue</code> is a min-heap by default.</p>
+
+<pre>import java.util.PriorityQueue;
+
+class KthLargest {
+  static int find(int[] nums, int k) {
+    PriorityQueue&lt;Integer&gt; heap = new PriorityQueue&lt;&gt;(); // k largest so far
+    for (int x : nums) {
+      heap.add(x);
+      if (heap.size() &gt; k) heap.poll();
+    }
+    return heap.peek();
+  }
+}</pre>
+
+<p><b>Cost.</b> O(n log k) time and O(k) space, against O(n log n) for a full sort. When k is close to n there is no gain; when n is huge and k is 10 the heap is a clear win. </p>
+
+<h3>Hack sheet: heaps and k-way merge</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Top k", "k-th largest", "median of a stream", "merge k sorted lists", "schedule by earliest or cheapest".</td></tr>
+<tr><td>Template</td><td>A <code>PriorityQueue</code>; add, and poll when the size exceeds k; for a merge, add each list's head as <code>{value, list, position}</code>. <i>Python:</i> <code>heapq.merge(*lists)</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>Concatenate and sort, O(N log N). Say "a heap gives O(N log k)" and then write it if time allows. <i>Python:</i> <code>heapq.nlargest(k, nums)[-1]</code>.</td></tr>
+<tr><td>Trap</td><td><code>new PriorityQueue&lt;&gt;()</code> is a min-heap; for a max-heap pass <code>Collections.reverseOrder()</code>. A <code>PriorityQueue&lt;int[]&gt;</code> without a comparator throws ClassCastException (the Java run shows it), and a subtraction comparator <code>a - b</code> overflows (<code>Integer.MIN_VALUE - 1</code> wraps to MAX_VALUE), so use <code>Integer.compare</code>.</td></tr>
+<tr><td>Follow-up</td><td>"For a stream, the heap answers at any moment. If k is close to n, sorting is as good."</td></tr>
+<tr><td>Too big, streaming or online</td><td>Top k of a stream you cannot store is exactly what the size-k heap does, in O(k) memory. For a median, two heaps (<code>MedianFinder</code>, below). Too much for one machine: keep a heap per shard and merge the shard heaps.</td></tr>
+</tbody></table>
+<pre>import java.util.ArrayList;
+import java.util.List;
+import java.util.PriorityQueue;
+
+class MergeK {
+  /** Merge sorted lists: heap entries are {value, list, position}. */
+  static List&lt;Integer&gt; merge(List&lt;List&lt;Integer&gt;&gt; lists) {
+    PriorityQueue&lt;int[]&gt; heap =
+        new PriorityQueue&lt;&gt;((a, b) -&gt; Integer.compare(a[0], b[0]));
+    for (int i = 0; i &lt; lists.size(); i++)
+      if (!lists.get(i).isEmpty())
+        heap.add(new int[] {lists.get(i).get(0), i, 0});
+    List&lt;Integer&gt; out = new ArrayList&lt;&gt;();
+    while (!heap.isEmpty()) {
+      int[] top = heap.poll();
+      out.add(top[0]);
+      List&lt;Integer&gt; src = lists.get(top[1]);
+      if (top[2] + 1 &lt; src.size())
+        heap.add(new int[] {src.get(top[2] + 1), top[1], top[2] + 1});
+    }
+    return out;
+  }
+}</pre>
+<p>On <code>[[1, 4, 7], [2, 5], [3, 6]]</code> it returns <code>[1, 2, 3, 4, 5, 6, 7]</code>, and the Java run compares it with sorting the concatenation on seeded random inputs. Cost O(N log k) for N items in k lists.</p>
+
+<p><b>Median of a stream: two heaps.</b> A heap hands over only its extreme, so the median needs two: a max-heap <code>low</code> for the smaller half and a min-heap <code>high</code> for the larger half, kept within one item in size. The median is then the top of <code>low</code> (odd count) or the mean of the two tops (even count). Each <code>add</code> sends the new item through <code>low</code> to <code>high</code> and moves one back if <code>high</code> grew larger; that routing keeps every item of <code>low</code> at most every item of <code>high</code>.</p>
+
+<pre>import java.util.Collections;
+import java.util.PriorityQueue;
+
+class MedianFinder {
+  private final PriorityQueue&lt;Integer&gt; low =
+      new PriorityQueue&lt;&gt;(Collections.reverseOrder()); // smaller half
+  private final PriorityQueue&lt;Integer&gt; high = new PriorityQueue&lt;&gt;();
+
+  void add(int x) {
+    low.add(x);
+    high.add(low.poll());           // the top of the low half moves up
+    if (high.size() &gt; low.size()) low.add(high.poll());
+  }
+
+  double median() {
+    return low.size() &gt; high.size() ? low.peek()
+        : (low.peek() + high.peek()) / 2.0;
+  }
+}</pre>
+<p>Stream 5, 2, 9: after 5, <code>low</code> holds [5] and the median is 5; 2 goes to <code>low</code>, 5 moves up, so <code>low</code> [2] and <code>high</code> [5] give 3.5; 9 goes to <code>low</code>, then to <code>high</code>, which now has two items to one, so 5 moves back and the median is 5 again. Cost O(log n) per add, O(1) per median, O(n) space. A sliding-window median needs deletions too; the usual route is lazy deletion in the same two heaps (named, not coded).</p>
+
+<h2>Pattern 11: backtracking</h2>
+
+<p><b>Context.</b> When the answer is "all the ways to", there is no shortcut around producing them, but there is a disciplined way to do it. Build one candidate step by step.</p>
+
+<p><b>Invariant.</b> On entry to <code>go()</code> the path and the used marks describe the same partial candidate; on exit they are restored.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 228" role="img" aria-label="A decision tree for permutations of 1, 2, 3 with the branch under 1 expanded to two leaves and the others collapsed"><circle class="fl" cx="280" cy="24" r="14"/><text x="280" y="27" text-anchor="middle">[]</text><line class="ln" x1="280" y1="38" x2="120" y2="66"/><circle class="fl" cx="120" cy="80" r="13"/><text x="120" y="83" text-anchor="middle">1</text><line class="ln" x1="280" y1="38" x2="280" y2="66"/><circle class="fl" cx="280" cy="80" r="13"/><text x="280" y="83" text-anchor="middle">2</text><line class="ln" x1="280" y1="38" x2="440" y2="66"/><circle class="fl" cx="440" cy="80" r="13"/><text x="440" y="83" text-anchor="middle">3</text><text x="280" y="114" text-anchor="middle">same shape under 2</text><text x="440" y="114" text-anchor="middle">same shape under 3</text><line class="ln" x1="120" y1="93" x2="70" y2="122"/><circle class="fl" cx="70" cy="136" r="13"/><text x="70" y="139" text-anchor="middle">2</text><line class="ln" x1="120" y1="93" x2="170" y2="122"/><circle class="fl" cx="170" cy="136" r="13"/><text x="170" y="139" text-anchor="middle">3</text><line class="ln" x1="70" y1="149" x2="70" y2="172"/><circle class="fl" cx="70" cy="186" r="13"/><text x="70" y="189" text-anchor="middle">3</text><line class="ln" x1="170" y1="149" x2="170" y2="172"/><circle class="fl" cx="170" cy="186" r="13"/><text x="170" y="189" text-anchor="middle">2</text><text x="70" y="214" text-anchor="middle" style="fill:#1e3bd4">[1, 2, 3] emit</text><text x="170" y="214" text-anchor="middle" style="fill:#1e3bd4">[1, 3, 2] emit</text><text x="330" y="150" text-anchor="start">path = [1]</text><text x="330" y="166" text-anchor="start">pick 2 (used[1] = True), recurse,</text><text x="330" y="182" text-anchor="start">then pop 2, used[1] = False,</text><text x="330" y="198" text-anchor="start">then try 3. Same list, no copies.</text></svg><figcaption>Figure A6.10. The search tree of permutations. Each level fixes one position; the leaf is emitted, then the walk returns up and tries the next sibling.</figcaption></figure>
+
+<p>Figure A6.10 draws the tree for [1, 2, 3], with the branch under 1 expanded. The two leaves are the permutations [1, 2, 3] and [1, 3, 2]; the other two branches have the same shape.</p>
+
+<pre>import java.util.ArrayList;
+import java.util.List;
+
+class Perms {
+  static List&lt;List&lt;Integer&gt;&gt; all(int[] nums) {
+    List&lt;List&lt;Integer&gt;&gt; out = new ArrayList&lt;&gt;();
+    go(nums, new ArrayList&lt;&gt;(), new boolean[nums.length], out);
+    return out;
+  }
+
+  private static void go(int[] nums, List&lt;Integer&gt; path, boolean[] used,
+                         List&lt;List&lt;Integer&gt;&gt; out) {
+    if (path.size() == nums.length) {
+      out.add(new ArrayList&lt;&gt;(path)); // a copy, not the live path
+      return;
+    }
+    for (int i = 0; i &lt; nums.length; i++) {
+      if (used[i]) continue;
+      used[i] = true;
+      path.add(nums[i]);
+      go(nums, path, used, out);
+      path.remove(path.size() - 1);
+      used[i] = false;
+    }
+  }
+}</pre>
+
+<p><b>Cost.</b> n! results each of length n, so O(n x n!) time. For n = 3 that is 6 results and 18 numbers written; for n = 10 it is 3,628,800 results. That growth is why you ask about the input size before choosing this pattern. Space is O(n) for the recursion depth, plus the output. </p>
+
+<h3>Hack sheet: backtracking</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"All subsets, permutations, combinations", "N queens", "generate parentheses", n about 20 or less.</td></tr>
+<tr><td>Template</td><td><code>go(i)</code>: at the end, save <code>new ArrayList&lt;&gt;(path)</code>; otherwise try skipping and taking item <code>i</code>, undoing the take afterwards.</td></tr>
+<tr><td>Fallback that still scores</td><td>For subsets, build iteratively: start with <code>[[]]</code> and for each item add it to a copy of every existing subset. Correct, and it avoids recursion.</td></tr>
+<tr><td>Trap</td><td>Saving <code>path</code> instead of a copy (every saved answer ends up as the same emptied list, <code>[[]]</code> in the Java run); forgetting to undo; duplicate inputs need a sort and a skip-equal-sibling rule.</td></tr>
+<tr><td>Follow-up</td><td>"Prune early: abandon a branch the moment it cannot be valid." Say what n you assumed, since the count grows as 2^n or n!.</td></tr>
+<tr><td>Too big, streaming or online</td><td>The answers cannot all be listed when n is large: ask for a count (DP or a formula) instead, or yield them one at a time through an iterator.</td></tr>
+</tbody></table>
+<pre>import java.util.ArrayList;
+import java.util.List;
+
+class Subsets {
+  static List&lt;List&lt;Integer&gt;&gt; all(int[] a) {
+    List&lt;List&lt;Integer&gt;&gt; out = new ArrayList&lt;&gt;();
+    pick(a, 0, new ArrayList&lt;&gt;(), out);
+    return out;
+  }
+
+  private static void pick(int[] a, int i, List&lt;Integer&gt; path,
+                           List&lt;List&lt;Integer&gt;&gt; out) {
+    if (i == a.length) {
+      out.add(new ArrayList&lt;&gt;(path));
+      return;
+    }
+    pick(a, i + 1, path, out);           // skip a[i]
+    path.add(a[i]);                      // take a[i]
+    pick(a, i + 1, path, out);
+    path.remove(path.size() - 1);        // undo
+  }
+}</pre>
+<p>The Java run checks that it returns 2^n distinct subsets for every n from 0 to 6.</p>
+
+<h2>Pattern 12: dynamic programming, one-dimensional and two-dimensional</h2>
+
+<p><b>Context.</b> A dynamic-programming problem has two properties. The best answer for a big input is made from best answers for smaller inputs, and the same smaller inputs come up again and again in a naive recursion.</p>
+
+<p><b>One-dimensional.</b></p>
+<p><b>Invariant.</b> When <code>dp[x]</code> is computed, every <code>dp</code> it reads is final.</p>
+
+<pre>import java.util.Arrays;
+
+class Coins {
+  static int change(int[] coins, int amount) {
+    int inf = amount + 1;               // larger than any real answer
+    int[] dp = new int[amount + 1];
+    Arrays.fill(dp, inf);
+    dp[0] = 0;
+    for (int a = 1; a &lt;= amount; a++)
+      for (int c : coins)
+        if (c &lt;= a &amp;&amp; dp[a - c] + 1 &lt; dp[a]) dp[a] = dp[a - c] + 1;
+    return dp[amount] == inf ? -1 : dp[amount];
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>Coins <code>[1, 3, 4]</code>, amount 6. Define: <code>dp[a]</code> is the fewest coins to make amount a, and amount 0 needs none. Filling a from 0 to 6 gives <code>[0, 1, 2, 1, 1, 2, 2]</code>. For a = 6: coin 1 gives dp[5] + 1 = 3, coin 3 gives dp[3] + 1 = 2, coin 4 gives dp[2] + 1 = 3, so 2 (3 + 3). Taking the biggest coin first would give 4 + 1 + 1, three coins, which is why this is not a greedy problem.</p></div>
+
+<p>One-dimensional cost: O(amount x number of coins) time, O(amount) space. Coin change is a standard problem in the public study plans; "house robber" has the same shape with a different choice at each step.</p>
+
+<p><b>Two-dimensional.</b></p>
+<p><b>Invariant.</b> Row i is filled from row i - 1 and from earlier cells of row i only.</p>
+
+<p>For the strings "abcde" and "ace" the table has six rows and four columns (the extra row and column are the empty prefix), 24 cells in all, and three cells where a letter matches; the drawn table is in another section of this appendix.</p>
+
+<pre>import java.util.Arrays;
+
+class Lcs {
+  static int table(String a, String b) {
+    int m = a.length(), n = b.length();
+    int[][] dp = new int[m + 1][n + 1];
+    for (int i = 1; i &lt;= m; i++)
+      for (int j = 1; j &lt;= n; j++)
+        dp[i][j] = a.charAt(i - 1) == b.charAt(j - 1)
+            ? dp[i - 1][j - 1] + 1
+            : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    return dp[m][n];
+  }
+
+  /** The same table rolled into one row of b.length() + 1 cells. */
+  static int rolled(String a, String b) {
+    int[] row = new int[b.length() + 1];   // row[j] is dp[i][j]
+    for (int i = 1; i &lt;= a.length(); i++) {
+      int diag = 0;                        // dp[i - 1][j - 1]
+      for (int j = 1; j &lt;= b.length(); j++) {
+        int up = row[j];                   // dp[i - 1][j], about to go
+        row[j] = a.charAt(i - 1) == b.charAt(j - 1)
+            ? diag + 1
+            : Math.max(up, row[j - 1]);    // row[j - 1] is dp[i][j - 1]
+        diag = up;
+      }
+    }
+    return row[b.length()];
+  }
+
+  /** The same answer top-down: plain recursion plus a memo table. */
+  static int memo(String a, String b) {
+    int[][] memo = new int[a.length() + 1][b.length() + 1];
+    for (int[] row : memo) Arrays.fill(row, -1);
+    return best(a, b, 0, 0, memo);
+  }
+
+  private static int best(String a, String b, int i, int j, int[][] memo) {
+    if (i == a.length() || j == b.length()) return 0;
+    if (memo[i][j] &gt;= 0) return memo[i][j];
+    int r = a.charAt(i) == b.charAt(j)
+        ? 1 + best(a, b, i + 1, j + 1, memo)
+        : Math.max(best(a, b, i + 1, j, memo), best(a, b, i, j + 1, memo));
+    return memo[i][j] = r;
+  }
+}</pre>
+
+<p>Two-dimensional cost: O(m x n) time and space for strings of lengths m and n (here 5 x 3 = 15 cells of work); <code>rolled</code> keeps one row of the table plus the old diagonal cell in a variable, so passing the shorter string as b cuts the space to O(min(m, n)) with the same O(m x n) time. The trap in rolling is overwriting dp[i - 1][j - 1] before it is read, which is why <code>diag</code> is saved from <code>up</code> after each cell. The harness ran all three methods against each other on 5,000 random pairs of strings over a, b and c up to eight letters, and checked abcde and ace (3) and the empty string (0), on 2 Nov 2026.</p>
+
+<h3>Hack sheet: dynamic programming</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Number of ways", "minimum cost", "can you reach", "longest ... subsequence"; a choice at each position and overlapping subproblems.</td></tr>
+<tr><td>Template</td><td>Write the plain recursion, name the state in one sentence, add a memo table (an <code>int[][]</code> filled with -1, or a <code>HashMap</code>); if time allows offer the bottom-up table. <i>Python:</i> <code>@functools.cache</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>The plain recursion with the state named: correct though exponential, and often earns much of the credit if time runs out (<b>practitioner claim</b>).</td></tr>
+<tr><td>Trap</td><td>Recursion depth about n risks <code>StackOverflowError</code> (see the stack-depth trap above), so go bottom-up when n is large; a memo key must be immutable; use <code>long</code> when counts grow.</td></tr>
+<tr><td>Follow-up</td><td>"I can roll the table to O(min(m, n)) space." Then show it: <code>Lcs.rolled</code> above keeps one row and the old diagonal, and gives the same answer as <code>table</code>.</td></tr>
+<tr><td>Too big, streaming or online</td><td>Table too big: roll to one or two rows (O(min(m, n)) space), then say that reconstruction needs the full table, or a divide-and-conquer such as Hirschberg's (named, not coded).</td></tr>
+</tbody></table>
+<p><b>The memoised-recursion shortcut.</b> The <code>Lcs</code> class above also carries the top-down form: the plain recursion over <code>(i, j)</code> plus an <code>int[][]</code> memo filled with -1, so the recursion becomes the table without writing the table; it agrees with the table version in the Java run. <i>Python:</i> <code>@functools.cache</code> does the same in one line.</p>
+
+<p><b>More families.</b> The longest increasing subsequence, the 0/1 knapsack, edit distance and buy-sell-with-cooldown, each with the answer rebuilt and checked against a brute force, are worked in another section of this appendix. The hack sheet above covers all four: name the state in one sentence, write the recursion, then the table, then rebuild the items by walking the table back.</p>
+
+<h2>Pattern 13: tries (prefix trees)</h2>
+
+<p><b>Context.</b> A list of words answers a prefix question by scanning every word. A trie spends memory to make each prefix a place: one node per distinct prefix, each node holding its children keyed by the next letter.</p>
+
+<p><b>Invariant.</b> The path from the root to a node spells exactly one prefix; the marker is on exactly the nodes that spell stored words.</p>
+
+<figure class="fig sm"><svg viewBox="0 0 560 262" role="img" aria-label="A prefix tree storing apple, app and bat, with rings on the nodes where a word ends"><line class="ln" x1="280" y1="20" x2="150" y2="65"/><line class="ln" x1="150" y1="65" x2="150" y2="110"/><line class="ln" x1="150" y1="110" x2="150" y2="155"/><line class="ln" x1="150" y1="155" x2="150" y2="200"/><line class="ln" x1="150" y1="200" x2="150" y2="245"/><line class="ln" x1="280" y1="20" x2="410" y2="65"/><line class="ln" x1="410" y1="65" x2="410" y2="110"/><line class="ln" x1="410" y1="110" x2="410" y2="155"/><circle class="fl" cx="280" cy="20" r="11"/><text x="280" y="23" text-anchor="middle"></text><circle class="fl" cx="150" cy="65" r="11"/><text x="150" y="68" text-anchor="middle">a</text><circle class="fl" cx="150" cy="110" r="11"/><text x="150" y="113" text-anchor="middle">p</text><circle class="fl" cx="150" cy="155" r="11"/><text x="150" y="158" text-anchor="middle">p</text><circle class="fl" cx="150" cy="200" r="11"/><text x="150" y="203" text-anchor="middle">l</text><circle class="fl" cx="150" cy="245" r="11"/><text x="150" y="248" text-anchor="middle">e</text><circle class="fl" cx="410" cy="65" r="11"/><text x="410" y="68" text-anchor="middle">b</text><circle class="fl" cx="410" cy="110" r="11"/><text x="410" y="113" text-anchor="middle">a</text><circle class="fl" cx="410" cy="155" r="11"/><text x="410" y="158" text-anchor="middle">t</text><circle class="ac" cx="150" cy="155" r="15"/><circle class="ac" cx="150" cy="245" r="15"/><circle class="ac" cx="410" cy="155" r="15"/><text x="298" y="24" text-anchor="start">root (no letter)</text><text x="190" y="120" text-anchor="start">Words stored: apple, app, bat</text><text x="260" y="200" text-anchor="start" style="fill:#1e3bd4">Blue ring = a word ends here (the &quot;$&quot; marker).</text><text x="260" y="216" text-anchor="start">search(&quot;app&quot;) walks a, p, p and finds the ring: True.</text><text x="260" y="232" text-anchor="start">startsWith(&quot;ap&quot;) only needs the path: True.</text><text x="260" y="248" text-anchor="start">search(&quot;ap&quot;) finds no ring: False.</text></svg><figcaption>Figure A6.11. A trie for "apple", "app" and "bat". Shared prefixes share nodes; the rings mark where a stored word ends.</figcaption></figure>
+
+<p>Figure A6.11 stores "apple", "app" and "bat". The nodes for "app" and "apple" are on one path, so the ring on the second p says "app" is a stored word while the continuing path says it is also a prefix.</p>
+
+<pre>class Trie {
+  private final Trie[] next = new Trie[26];
+  private boolean isWord;
+
+  void insert(String word) {
+    Trie node = this;
+    for (char ch : word.toCharArray()) {
+      if (node.next[ch - 'a'] == null) node.next[ch - 'a'] = new Trie();
+      node = node.next[ch - 'a'];
+    }
+    node.isWord = true;                  // end-of-word marker
+  }
+
+  private Trie walk(String s) {
+    Trie node = this;
+    for (char ch : s.toCharArray()) {
+      node = node.next[ch - 'a'];
+      if (node == null) return null;
+    }
+    return node;
+  }
+
+  boolean search(String word) {
+    Trie node = walk(word);
+    return node != null &amp;&amp; node.isWord;
+  }
+
+  boolean startsWith(String prefix) {
+    return walk(prefix) != null;
+  }
+}</pre>
+
+<p><b>Cost.</b> O(L) per insert, search or prefix query for a word of length L, independent of how many words are stored; O(total characters) space in the worst case, less when prefixes are shared. </p>
+
+<h3>Hack sheet: tries</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Prefix", "autocomplete", "word search II", "longest common prefix", a dictionary of words with many prefix queries.</td></tr>
+<tr><td>Template</td><td>A node with a <code>Trie[26]</code> array of children (or a <code>HashMap&lt;Character, Trie&gt;</code> for a large alphabet), an end-of-word flag; walk the letters for both search and prefix queries.</td></tr>
+<tr><td>Fallback that still scores</td><td>A set of words plus a <code>startsWith</code> scan, O(words) per query; or sort the words and binary-search the prefix. Say the trade-off.</td></tr>
+<tr><td>Trap</td><td>Confusing "is a prefix" with "is a word" (the end marker). Fixed arrays of 26 children cost memory per node and throw <code>ArrayIndexOutOfBoundsException</code> on a character outside a to z, so ask about the alphabet; a <code>HashMap</code> per node trades speed for space. Ask whether the dictionary is a list of strings or a stream, because that changes the memory plan.</td></tr>
+<tr><td>Follow-up</td><td>"To return every word with a prefix, walk to the prefix node and then search below it."</td></tr>
+<tr><td>Too big, streaming or online</td><td>Millions of words: shared prefixes already save space; compress single-child chains (a radix tree) or keep the dictionary on disk. Inserts can stream in, each O(L).</td></tr>
+</tbody></table>
+
+<h2>Pattern 14: bit tricks</h2>
+
+<p><b>Context.</b> The hash-map baseline counts every number: O(n) time and O(n) space. Bits give a shortcut.</p>
+
+<p><b>Invariant.</b> After each step <code>x</code> is the XOR of everything read so far.</p>
+
+<pre>class Bits {
+  static int single(int[] nums) {
+    int x = 0;
+    for (int n : nums) x ^= n;           // equal pairs cancel
+    return x;
+  }
+
+  static boolean isPowerOfTwo(int n) {
+    return n &gt; 0 &amp;&amp; (n &amp; (n - 1)) == 0;  // parentheses: == binds tighter
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>Input <code>[4, 1, 2, 1, 2]</code>: x goes 0, 4, 5, 7, 6, 4. Answer 4, in O(1) space. Edge cases: a one-element list returns that element; a value that appears three times breaks the method, so ask.</p></div>
+
+<p><b>Cost.</b> O(n) time, O(1) space. </p>
+
+<h3>Hack sheet: bit tricks</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Single number", "without extra space", "power of two", "count set bits", a subset search with n about 20 (a bitmask).</td></tr>
+<tr><td>Template</td><td>Fold with XOR: <code>r ^= x</code>. Power of two: <code>n &gt; 0 &amp;&amp; (n &amp; (n - 1)) == 0</code>. Set bits: <code>Integer.bitCount(n)</code>. <i>Python:</i> <code>bin(n).count("1")</code>.</td></tr>
+<tr><td>Fallback that still scores</td><td>A <code>HashMap</code> of counts or a set, O(n) space. Say "XOR cancels pairs, so O(1) space" and then write the fold. <i>Python:</i> <code>Counter(nums)</code>.</td></tr>
+<tr><td>Trap</td><td>In Java <code>==</code> binds tighter than <code>&amp;</code>, so <code>n &amp; (n - 1) == 0</code> does not compile (an int and a boolean); write the parentheses. An <code>int</code> is 32 bits and wraps on overflow, and a shift count is taken modulo 32, so shifting by 32 does nothing.</td></tr>
+<tr><td>Follow-up</td><td>"This needs every other value to appear exactly twice. If a value may appear three times, I would ask, because the method changes."</td></tr>
+<tr><td>Too big, streaming or online</td><td>The XOR fold reads each value once with O(1) memory, so it already works on a stream or a file read once. Values spread over machines: XOR each machine's part, then XOR the results.</td></tr>
+</tbody></table>
+
+<h2>Pattern 15: shortest paths with weights (Dijkstra, 0-1 BFS, k stops)</h2>
+
+<p><b>Context.</b> Breadth-first search finds the fewest edges, which is the cheapest path only when every edge costs the same. Once edges carry costs (minutes, rupees, effort), the fewest-edge path can be the dearest. Dijkstra's idea is to settle nodes in order of their best known distance: the closest unsettled node cannot be improved, because every other route to it starts from a node that is at least as far. That argument fails as soon as an edge cost is negative.</p>
+
+<p><b>Invariant.</b> When a node comes off the heap with an up-to-date distance, that distance is final.</p>
+
+<figure class="fig sm"><svg viewBox="0 0 560 262" role="img" aria-label="A four-node weighted graph. Node 0 reaches node 1 at cost 4 and node 2 at cost 1; node 2 reaches node 1 at cost 2 and node 3 at cost 5; node 1 reaches node 3 at cost 1. Final shortest distances from node 0 are 0, 3, 1 and 4"><line class="ln" x1="82" y1="96" x2="228" y2="49"/><polygon points="227.6,49.0 222.0,54.5 219.9,47.8" style="fill:#14171f;stroke:none"/><text x="143" y="66" text-anchor="middle">4</text><line class="ln" x1="82" y1="104" x2="228" y2="151"/><polygon points="227.6,151.0 219.9,152.2 222.0,145.5" style="fill:#14171f;stroke:none"/><text x="143" y="136" text-anchor="middle">1</text><line class="ln" x1="240" y1="142" x2="240" y2="58"/><polygon points="240.0,58.0 243.5,65.0 236.5,65.0" style="fill:#14171f;stroke:none"/><text x="252" y="100" text-anchor="middle">2</text><line class="ln" x1="252" y1="49" x2="398" y2="96"/><polygon points="397.6,96.0 389.9,97.2 392.0,90.5" style="fill:#14171f;stroke:none"/><text x="337" y="66" text-anchor="middle">1</text><line class="ln" x1="252" y1="151" x2="398" y2="104"/><polygon points="397.6,104.0 392.0,109.5 389.9,102.8" style="fill:#14171f;stroke:none"/><text x="337" y="136" text-anchor="middle">5</text><circle class="fl" cx="70" cy="100" r="13"/><text x="70" y="104" text-anchor="middle">0</text><text x="70" y="132" text-anchor="middle" style="fill:#1e3bd4">dist 0</text><circle class="fl" cx="240" cy="45" r="13"/><text x="240" y="49" text-anchor="middle">1</text><text x="240" y="77" text-anchor="middle" style="fill:#1e3bd4">dist 3</text><circle class="fl" cx="240" cy="155" r="13"/><text x="240" y="159" text-anchor="middle">2</text><text x="240" y="187" text-anchor="middle" style="fill:#1e3bd4">dist 1</text><circle class="fl" cx="410" cy="100" r="13"/><text x="410" y="104" text-anchor="middle">3</text><text x="410" y="132" text-anchor="middle" style="fill:#1e3bd4">dist 4</text><text x="30" y="200" text-anchor="start">Heap holds (distance, node). Pop (0, 0): push (4, 1) and (1, 2).</text><text x="30" y="215" text-anchor="start">Pop (1, 2): node 1 improves to 3, node 3 gets 6; push (3, 1) and (6, 3).</text><text x="30" y="230" text-anchor="start">Pop (3, 1): node 3 improves to 4; push (4, 3). Pop (4, 1) and (4, 3): the first is stale</text><text x="30" y="245" text-anchor="start">(node 1 is already 3), skip it; (4, 3) is current, settle node 3. Pop (6, 3): stale, skip.</text><text x="30" y="20" text-anchor="start" style="font-weight:700">edge labels are costs; blue is the final shortest distance from node 0</text></svg><figcaption>Figure A6.12. Dijkstra on a four-node graph. The frontier is the heap: the cheapest unsettled node is always popped next, and a popped entry that is larger than the stored distance is stale and skipped.</figcaption></figure>
+
+<p>Figure A6.12 runs it from node 0: node 2 is reached at 1 and improves node 1 from 4 to 3; node 1 then improves node 3 from 6 to 4. The stale heap entries (node 1 at 4, node 3 at 6) are skipped when they come up, because their distance is larger than the stored one. Final distances: 0, 3, 1, 4. The code has three methods: Dijkstra with a lazy-deletion heap, 0-1 BFS, and the fewest-stops variant.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.List;
+import java.util.PriorityQueue;
+
+class Paths {
+  /** Edges are {from, to, weight}, weights &gt;= 0. MAX_VALUE = unreachable. */
+  static long[] dijkstra(int n, int[][] edges, int src) {
+    List&lt;List&lt;int[]&gt;&gt; adj = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; n; i++) adj.add(new ArrayList&lt;&gt;());
+    for (int[] e : edges) adj.get(e[0]).add(new int[] {e[1], e[2]});
+    long[] dist = new long[n];
+    Arrays.fill(dist, Long.MAX_VALUE);
+    dist[src] = 0;
+    PriorityQueue&lt;long[]&gt; pq =
+        new PriorityQueue&lt;&gt;((a, b) -&gt; Long.compare(a[0], b[0]));
+    pq.add(new long[] {0, src});               // {distance, node}
+    while (!pq.isEmpty()) {
+      long[] top = pq.poll();
+      int u = (int) top[1];
+      if (top[0] &gt; dist[u]) continue;          // stale entry: skip
+      for (int[] e : adj.get(u)) {
+        long nd = top[0] + e[1];
+        if (nd &lt; dist[e[0]]) {
+          dist[e[0]] = nd;
+          pq.add(new long[] {nd, e[0]});
+        }
+      }
+    }
+    return dist;
+  }
+
+  /** Weights are only 0 or 1: a deque replaces the heap, O(V + E). */
+  static int[] zeroOne(int n, int[][] edges, int src) {
+    List&lt;List&lt;int[]&gt;&gt; adj = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; n; i++) adj.add(new ArrayList&lt;&gt;());
+    for (int[] e : edges) adj.get(e[0]).add(new int[] {e[1], e[2]});
+    int[] dist = new int[n];
+    Arrays.fill(dist, Integer.MAX_VALUE);
+    dist[src] = 0;
+    Deque&lt;Integer&gt; dq = new ArrayDeque&lt;&gt;();
+    dq.add(src);
+    while (!dq.isEmpty()) {
+      int u = dq.pollFirst();
+      for (int[] e : adj.get(u)) {
+        if (dist[u] + e[1] &lt; dist[e[0]]) {
+          dist[e[0]] = dist[u] + e[1];
+          if (e[1] == 0) dq.addFirst(e[0]);    // free: front
+          else dq.addLast(e[0]);
+        }
+      }
+    }
+    return dist;
+  }
+
+  /** Cheapest price from src to dst with at most k stops (k + 1 edges). */
+  static int cheapest(int n, int[][] edges, int src, int dst, int k) {
+    long inf = Long.MAX_VALUE / 2;
+    long[] dist = new long[n];
+    Arrays.fill(dist, inf);
+    dist[src] = 0;
+    for (int round = 0; round &lt;= k; round++) {
+      long[] next = dist.clone();              // read old, write new
+      for (int[] e : edges)
+        if (dist[e[0]] + e[2] &lt; next[e[1]]) next[e[1]] = dist[e[0]] + e[2];
+      dist = next;
+    }
+    return dist[dst] &gt;= inf ? -1 : (int) dist[dst];
+  }
+}</pre>
+<p><b>0-1 BFS.</b> When every edge costs 0 or 1, a deque replaces the heap: a free edge puts the neighbour at the front of the line, a costly one at the back, so the deque is always ordered by distance and the whole run is O(V + E). On edges 0 to 1 (cost 1), 0 to 2 (cost 0), 2 to 1 (cost 0) and 1 to 3 (cost 1), node 1 is reached free through node 2, and node 3 costs 1.</p>
+
+<p><b>At most k stops.</b> Plain Dijkstra is wrong here: the cheapest route to a node may have used up its stops, and keeping only that route throws away a dearer one that still has stops left. Instead, run k + 1 rounds; in each round every edge is relaxed against the distances from the round before, which is why the code relaxes into a copy. Without the copy, one round could chain several edges and the stop count would be wrong. With flights 0 to 1 (100), 1 to 2 (100) and 0 to 2 (500), the cheapest route from 0 to 2 costs 500 with no stops and 200 with one.</p>
+
+<p><b>Cost.</b> Dijkstra is O((V + E) log V) time and O(V + E) space: each edge pushes at most once. 0-1 BFS is O(V + E). The k-stop rounds cost O(k x E) time and O(V) space. Sums can pass an int, so distances are <code>long</code> in the Dijkstra method.</p>
+
+<h3>Hack sheet: shortest paths</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Cheapest", "fastest", "minimum effort", a weighted graph or grid, "at most k stops", edge costs of only 0 or 1.</td></tr>
+<tr><td>Template</td><td>Dijkstra: distance array at infinity, a heap of <code>{distance, node}</code>, skip an entry whose distance is larger than the stored one, relax each edge. 0-1 BFS: <code>addFirst</code> for cost 0, <code>addLast</code> for cost 1. k stops: <code>k + 1</code> rounds over all edges into a copy.</td></tr>
+<tr><td>Fallback that still scores</td><td>Bellman-Ford: V - 1 passes over every edge, O(V x E), correct and it also handles negative edges. For equal costs, plain BFS.</td></tr>
+<tr><td>Trap</td><td>A negative edge breaks Dijkstra. Forgetting to skip stale entries stays correct but slow. A heap comparator that subtracts overflows; use <code>Long.compare</code>. Applying Dijkstra to a stop limit gives wrong answers (above).</td></tr>
+<tr><td>Follow-up</td><td>"I need the route, not just the cost": store <code>parent[v]</code> whenever a distance improves, and walk back from the target.</td></tr>
+<tr><td>Too big, streaming or online</td><td>A map too large to store is built on the fly and Dijkstra stops the moment the target comes off the heap; A* with a lower-bound guess, or searching from both ends, shrinks the search further (named, not coded). If edge costs change, rerun it; say that plainly.</td></tr>
+</tbody></table>
+
+<h2>Pattern 16: sweep line</h2>
+
+<p><b>Context.</b> "How many meetings are on at once" or "the busiest hour" asks about overlap, not about merging. Comparing every pair is quadratic. The shift is to stop treating an interval as one object: it is two events, a start that adds one and an end that subtracts one. Sort the events, walk them once, and the running count is the number of intervals covering the current point.</p>
+
+<p><b>Invariant.</b> The running count equals the number of intervals that have started and not yet ended.</p>
+
+<p>The first method sorts the starts and the ends separately, which gives the same sweep without building event objects. At each start, every meeting that has already ended is released first, so a meeting that ends at 10 and another that starts at 10 share a room (the <code>&lt;=</code>). Ask the interviewer whether touching meetings overlap; the answer flips that one character. The second class is the online form: bookings arrive one at a time, and a <code>TreeMap</code> of deltas keeps them in time order.</p>
+
+<pre>import java.util.Arrays;
+import java.util.Map;
+import java.util.TreeMap;
+
+class Sweep {
+  /** Most meetings running at once: sort starts and ends separately. */
+  static int minRooms(int[][] meetings) {
+    int n = meetings.length;
+    int[] starts = new int[n], ends = new int[n];
+    for (int i = 0; i &lt; n; i++) {
+      starts[i] = meetings[i][0];
+      ends[i] = meetings[i][1];
+    }
+    Arrays.sort(starts);
+    Arrays.sort(ends);
+    int rooms = 0, best = 0, e = 0;
+    for (int s = 0; s &lt; n; s++) {
+      while (e &lt; n &amp;&amp; ends[e] &lt;= starts[s]) { // free by this start
+        e++;
+        rooms--;
+      }
+      rooms++;
+      best = Math.max(best, rooms);
+    }
+    return best;
+  }
+}
+
+/** Online: bookings arrive one at a time; +1 at a start, -1 at an end. */
+class Calendar {
+  private final TreeMap&lt;Integer, Integer&gt; delta = new TreeMap&lt;&gt;();
+
+  /** End is exclusive; returns the largest overlap so far. */
+  int book(int start, int end) {
+    delta.merge(start, 1, Integer::sum);
+    delta.merge(end, -1, Integer::sum);
+    int running = 0, best = 0;
+    for (Map.Entry&lt;Integer, Integer&gt; e : delta.entrySet()) {
+      running += e.getValue();
+      best = Math.max(best, running);
+    }
+    return best;
+  }
+}</pre>
+<p>A zero-length meeting such as <code>[5, 5]</code> occupies no room, so it adds nothing to the count (without the <code>e &lt; n</code> test the loop would walk off the end of <code>ends</code>). With several zero-length meetings at one time, <code>rooms</code> can dip below zero, because each one's end is consumed before its own start is counted. The maximum is still right: within a run of equal starts the count only rises, and after the last of them it equals the meetings running at that moment (checked against a brute force on 20,000 random sets, zero-length meetings included). For meetings <code>[[0, 30], [5, 10], [15, 20]]</code> the starts are 0, 5, 15 and the ends 10, 20, 30: the count rises to 2 at 5, falls to 1 at 10, and is 2 again at 15, so two rooms. For <code>[[7, 10], [2, 4]]</code> it never passes 1. In <code>Calendar</code>, booking [10, 20), then [15, 25), then [20, 30) returns 1, 2, 2.</p>
+
+<p><b>Cost.</b> The two sorts are O(n log n); the sweep is O(n); space is O(n). <code>Calendar.book</code> rewalks the whole map, so it is O(n) per booking and O(n squared) over n bookings; a segment tree with lazy updates (named, not coded) makes each booking O(log n). If the online question is only yes or no (accept a booking when it overlaps nothing already booked), <code>Booker</code> in chapter 7 answers each one in O(log n) with <code>floorEntry</code> and <code>ceilingEntry</code> (Figure A6.16); a count of overlaps still needs the segment tree.</p>
+
+<h3>Hack sheet: sweep line</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Meeting rooms", "maximum overlap", "busiest time", "skyline", "employees free at the same time", an interval list and a question about how many overlap.</td></tr>
+<tr><td>Template</td><td>Sort the starts and the ends; for each start release every end <code>&lt;=</code> it, then add one and record the maximum. Or build <code>(time, +1/-1)</code> events and sum them in order.</td></tr>
+<tr><td>Fallback that still scores</td><td>For each interval count how many others overlap it, O(n squared). Or a <code>PriorityQueue</code> of end times, popping the earliest end when a new meeting starts.</td></tr>
+<tr><td>Trap</td><td>Tie-breaking at equal times: with an exclusive end, process ends before starts. Sorting the starts and ends together as pairs loses which end belongs to which start, which this method does not need but a later question might.</td></tr>
+<tr><td>Follow-up</td><td>"I also need the time of the maximum": record the point where the count first reaches a new best.</td></tr>
+<tr><td>Too big, streaming or online</td><td>Bookings that arrive online need the <code>TreeMap</code> form, which is exact but O(n) per booking here; when the question is only whether a booking clashes, <code>Booker</code> in chapter 7 does it in O(log n). Too many intervals for memory: sort them externally by start, then sweep with a heap of the current ends.</td></tr>
+</tbody></table>
+
+<h2>Pattern 17: Fenwick tree and segment tree</h2>
+
+<p><b>Context.</b> Prefix sums (pattern 3) answer "sum of a range" in O(1) from a table built once. Change one number and the table is wrong from that position to the end, so a rebuild costs O(n). When updates and queries are mixed, both need to be O(log n). A Fenwick tree does that for sums with very little code. A segment tree does it for any associative combine (minimum, maximum, greatest common divisor) at a little more code.</p>
+
+<p><b>Invariant.</b> Fenwick: <code>tree[i]</code> holds the sum of the <code>i &amp; -i</code> elements that end at position i (counting from 1). Segment tree: each node holds the combine of its two children, and the leaves are the array.</p>
+
+<p>The two listings (<code>Fenwick</code> and <code>MinSegTree</code>), the segment-tree figure and a worked run are in another section of this appendix. This pattern is recognise and explain only, and the hack sheet below carries both templates.</p>
+
+<p><b>Cost.</b> Each update or query is O(log n). Building the segment tree is O(n); building the Fenwick tree with n calls to <code>add</code>, as the appendix listing does, is O(n log n). Space is O(n). A change that touches a whole range (add 5 to positions 3 to 9) needs lazy propagation (named, not coded).</p>
+
+<h3>Hack sheet: Fenwick and segment trees</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"Range sum with updates", "range minimum with updates", many queries mixed with point changes, "count of smaller numbers after self" (a Fenwick tree over compressed values).</td></tr>
+<tr><td>Template</td><td>Fenwick: <code>for (i++; i &lt; size; i += i &amp; -i) tree[i] += delta</code> to update, <code>for (i++; i &gt; 0; i -= i &amp; -i) s += tree[i]</code> to query. Segment tree: leaves at <code>t[n..2n-1]</code>, parents by combine, query by walking the two ends inward.</td></tr>
+<tr><td>Fallback that still scores</td><td>Recompute the range from scratch per query, O(n) each, correct when queries are few. Or the prefix array rebuilt after each update, O(n).</td></tr>
+<tr><td>Trap</td><td>The Fenwick tree is 1-based inside: index 0 would loop forever because <code>0 &amp; -0</code> is 0. The bottom-up segment tree needs an associative combine and a half-open range, so an inclusive right end is converted by adding one. Sums can pass an int, so the appendix listings use <code>long</code>.</td></tr>
+<tr><td>Follow-up</td><td>"Add to a whole range": lazy propagation on the segment tree. "Find the k-th element": descend the tree by sums.</td></tr>
+<tr><td>Too big, streaming or online</td><td>Updates and queries already arrive online. A huge index range (up to 10^9) with few touched positions: compress the coordinates offline, or build nodes only when first touched (a dynamic segment tree, named, not coded).</td></tr>
+</tbody></table>
+
+<h2>Pattern 18: quickselect</h2>
+
+<p><b>Context.</b> Pattern 10 finds the k-th largest in O(n log k) with a heap. If you only need the one value, you can do better on average, by borrowing the partition step of quicksort: choose a pivot, move the smaller values to its left, and see where the pivot lands. If it lands at position k, you are done; if it lands left of k, the answer is in the right part; otherwise in the left. Only one side is ever searched, so the work halves each time on average: n + n/2 + n/4 and so on, about 2n.</p>
+
+<p><b>Invariant.</b> The target position always lies inside <code>[lo, hi]</code>, and everything left of <code>lo</code> is no larger than everything inside.</p>
+
+<p>The code returns the k-th smallest, counting k from 1 (the k-th largest is the (n - k + 1)-th smallest). It works on a copy, because partitioning reorders the array, and it picks a random pivot so that no fixed input is the worst case.</p>
+
+<pre>import java.util.Random;
+
+class Select {
+  private static final java.util.Random RNG = new java.util.Random();
+
+  /** k-th smallest (k from 1), average O(n); works on a copy. */
+  static int kthSmallest(int[] nums, int k) {
+    int[] a = nums.clone();
+    int lo = 0, hi = a.length - 1, target = k - 1;
+    while (lo &lt; hi) {
+      int p = partition(a, lo, hi);
+      if (p == target) return a[p];
+      if (p &lt; target) lo = p + 1;
+      else hi = p - 1;
+    }
+    return a[lo];
+  }
+
+  private static int partition(int[] a, int lo, int hi) {
+    swap(a, lo + RNG.nextInt(hi - lo + 1), hi); // random pivot to the end
+    int pivot = a[hi], store = lo;
+    for (int i = lo; i &lt; hi; i++)
+      if (a[i] &lt; pivot) swap(a, i, store++);
+    swap(a, store, hi);
+    return store;
+  }
+
+  private static void swap(int[] a, int i, int j) {
+    int t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+}</pre>
+<p>On <code>[3, 2, 1, 5, 6, 4]</code>, k = 2 returns 2 and k = 5 returns 5 (the second largest). The Java run compares it with sorting on seeded random arrays.</p>
+
+<p><b>Cost.</b> O(n) on average, O(n squared) in the worst case, and O(n) extra space for the copy. The simple partition used here slows on many equal values: with 60,000 equal values and k = 30,000 it took about 327 ms on the author's laptop against about 1 ms on random data. The cure is a three-way partition (less than, equal to, greater than the pivot), named here and not coded. A worst-case O(n) exists (median of medians) and is rarely worth writing in a round.</p>
+
+<h3>Hack sheet: quickselect</h3>
+<table>
+<thead><tr><th>Item</th><th>What to carry into the round</th></tr></thead>
+<tbody>
+<tr><td>Cue</td><td>"K-th smallest or largest", "median", "without sorting", "average O(n)".</td></tr>
+<tr><td>Template</td><td>Random pivot to the end; one pass moving smaller values left; swap the pivot into place; narrow <code>lo</code> or <code>hi</code> toward the target position.</td></tr>
+<tr><td>Fallback that still scores</td><td>Sort and index, O(n log n); or the size-k heap of pattern 10, O(n log k). Both are correct and easy to defend.</td></tr>
+<tr><td>Trap</td><td>It reorders the caller's array, so copy it or say so. Off-by-one between k from 1 and positions from 0. A fixed first or last pivot degrades to O(n squared) on sorted input. Many equal values slow it (above).</td></tr>
+<tr><td>Follow-up</td><td>"Worst case O(n)?" Median of medians, named. "Top k, not just the k-th?" Quickselect leaves the k smallest on its left, unsorted.</td></tr>
+<tr><td>Too big, streaming or online</td><td>It needs the whole array in memory and random access, so a stream gets the size-k heap instead. If values are bounded, one counting pass finds the k-th. Across machines, have each return counts for value ranges and narrow the range.</td></tr>
+</tbody></table>
+
+<h2>Complexity at a glance</h2>
+
+<p><b>Context.</b> Time and space here are derived by the author from the code above (the standard analysis, not a measurement on a machine). Costs of the chapter's methods:</p>
+
+<table>
+<thead><tr><th>Method</th><th>Time</th><th>Space</th></tr></thead>
+<tbody>
+<tr><td>Two pointers, window, prefix sums, stack, bits</td><td>O(n)</td><td>O(1) to O(n)</td></tr>
+<tr><td>Sort first (intervals, 3Sum after the sort, greedy)</td><td>O(n log n); 3Sum O(n squared)</td><td>O(n)</td></tr>
+<tr><td>BFS, DFS, topological sort, union-find</td><td>O(V + E)</td><td>O(V)</td></tr>
+<tr><td>Dijkstra</td><td>O((V + E) log V)</td><td>O(V)</td></tr>
+<tr><td>Binary search on the answer</td><td>O(n log range)</td><td>O(1)</td></tr>
+<tr><td>Heap of size k; Fenwick tree; trie lookup</td><td>O(n log k); O(log n) per query; O(length)</td><td>O(k); O(n); O(total letters)</td></tr>
+<tr><td>Quickselect</td><td>O(n) average, O(n squared) worst</td><td>O(n)</td></tr>
+<tr><td>Backtracking</td><td>O(n!) or O(2 to the n) outputs</td><td>O(depth)</td></tr>
+<tr><td>DP over a table</td><td>O(states times transitions)</td><td>O(states), or one row</td></tr>
+</tbody></table>
+
+<p><b>Worked arithmetic.</b> For n = 100,000 a quadratic method does 10,000,000,000 basic steps; an n log n method does about 1,660,964 (log2 of 100,000 is about 16.61), roughly 6,000 times fewer; a linear method does 100,000. The author's reading, not a measurement, is that a machine does tens to hundreds of millions of simple operations a second, fewer in an interpreted language: 10 billion steps is out of reach, under two million is comfortable. Factorial growth is a harder cliff: n = 10 gives 3,628,800 permutations, and n = 20 is hopeless. When you state a complexity, derive it loop by loop: the stack and the window both have an inner loop that looks quadratic and is not, because the inner pointer never goes backward.</p>
+
+<h2>Choosing between neighbours</h2>
+
+<p><b>Context.</b> Several patterns answer questions with similar wording. The deciding facts are usually one property of the input or one property of the answer, and you can ask the interviewer about either. The table lists the commonest confusions with the question that separates them. It is the author's own guide, built from the cues above.</p>
+
+<table>
+<thead><tr><th>If you are torn between</th><th>Ask yourself</th><th>Usually</th></tr></thead>
+<tbody>
+<tr><td>Sliding window / prefix sums</td><td>Are values all non-negative, so that growing the window only raises the sum, and shrinking only lowers it?</td><td>Yes: window. No (negatives): prefix sums with a map.</td></tr>
+<tr><td>Two pointers / hash set</td><td>Is the input sorted, or may I sort it and does the order not matter?</td><td>Sorted: two pointers, O(1) space. Unsorted and order matters: hash set.</td></tr>
+<tr><td>BFS / DFS</td><td>Do I need the fewest steps, or only reachability and components?</td><td>Fewest steps: BFS. Reachability, components, tree shape: DFS.</td></tr>
+<tr><td>Backtracking / DP</td><td>Must I list the answers, or only count or optimise, with repeated sub-problems?</td><td>List them: backtracking. Count or best, with repeats: DP.</td></tr>
+<tr><td>Union-find / BFS for components</td><td>Do edges arrive over time, or is it one static graph?</td><td>Arriving or "same group?" queries: union-find. Static: either.</td></tr>
+<tr><td>Heap / sort</td><td>Do I need the whole order, or only the top k?</td><td>Top k with small k: heap. Whole order: sort.</td></tr>
+<tr><td>BFS / Dijkstra</td><td>Do edges have different costs?</td><td>Equal costs: BFS. Different non-negative costs: Dijkstra. Costs only 0 or 1: 0-1 BFS.</td></tr>
+<tr><td>Prefix sums / Fenwick tree</td><td>Does the array change between queries?</td><td>Fixed: prefix sums. Changing: Fenwick or segment tree.</td></tr>
+<tr><td>Heap / quickselect</td><td>One value, or a running answer as items arrive?</td><td>One value from a full array: quickselect. Running or streaming: heap.</td></tr>
+<tr><td>Interval merging / sweep line</td><td>Do I need the merged ranges, or how many overlap at once?</td><td>Merged ranges: intervals. Overlap count: sweep line.</td></tr>
+<tr><td>Binary search on answer / DP</td><td>Is feasibility monotone in one number?</td><td>Yes: binary search on that number.</td></tr>
+</tbody></table>
+
+
+<h2>Closing the gaps: greedy scheduling and a count-min sketch</h2>
+
+<h3>Greedy: interval scheduling and the exchange argument</h3>
+
+<p>A greedy answer is only as good as its proof, and an interviewer will ask. The question: the most meetings one room can host. Sort by end time and take each meeting that starts at or after the last taken end.</p>
+
+<pre>import java.util.Arrays;
+
+class Greedy {
+  /** Most meetings one room can host; touching ends are fine. */
+  static int maxMeetings(int[][] iv) {
+    int[][] s = iv.clone();
+    Arrays.sort(s, (p, q) -&gt; p[1] != q[1]       // earliest end first,
+        ? Integer.compare(p[1], q[1])        // then earliest start
+        : Integer.compare(p[0], q[0]));
+    int count = 0, lastEnd = Integer.MIN_VALUE;
+    for (int[] m : s) {
+      if (m[0] &gt;= lastEnd) {
+        count++;
+        lastEnd = m[1];
+      }
+    }
+    return count;
+  }
+}</pre>
+
+<p><b>Why it is correct (exchange argument).</b> Take any best schedule. Its first meeting ends no earlier than the meeting that ends first overall. Swap that first meeting for the earliest-ending one: it still fits before the second meeting, because it ends no later. The schedule is no worse. Repeat on what remains. So some best schedule begins with the greedy choice. Sorting by start time or by shortest length fails: one long meeting can block many short ones, and a short one can sit in the middle of two others that would both fit. The harness checks the rule against a brute force over every subset of up to eight meetings, 3,000 times. Sorting makes it O(n log n). One consistency note with the sweep in Pattern 16: there a zero-length meeting such as [5, 5] needs no room, so it never raises the room count; here it counts as one meeting you can attend, because it starts at or after the last end and sets the new end to the same time. The two are different questions (rooms needed against meetings attended), and both are right; ask whether a zero-length meeting is a meeting. The tie-break on start matters only for zero-length meetings: with [3, 5] and [5, 5] ending together, taking [5, 5] first would block [3, 5]; start order takes both. The harness checks the rule on touching and zero-length cases too, 5,000 random cases against every subset.</p>
+
+<p>Other greedy questions follow the same two steps: pick the sort key, then give the swap argument in three sentences. Task scheduler and jump game are both of this kind; if you cannot produce the swap, you may have a heuristic, not a greedy.</p>
+
+<h3>Count-min sketch: top-k on a stream you cannot store</h3>
+
+<p>For top-k words on a 50 GB stream, Pattern 10's hack sheet keeps a heap per shard and merges the shard heaps, which still needs each shard's table of counts. When even that table will not fit, a count-min sketch keeps a small grid of counters: <code>depth</code> rows, <code>width</code> columns, one hash per row. Adding a key bumps one counter in each row; the estimate is the smallest of its counters. Collisions only add, so the estimate is never below the true count. The sizing rule, from the author's memory of Cormode and Muthukrishnan (2005), which was not re-read: width about e divided by epsilon and depth about ln of 1 divided by delta give an overcount of at most epsilon times the stream length N with probability at least 1 minus delta. Treat that as secondary: Wikipedia's count-min article gives the same width and depth (read 1 Nov 2026), but the paper itself could not be opened.</p>
+
+<pre>class CMS {
+  private final int[][] t;
+  private final int w;
+  private final long[] seed;
+
+  CMS(int depth, int width) {
+    t = new int[depth][width];
+    w = width;
+    seed = new long[depth];
+    for (int i = 0; i &lt; depth; i++) seed[i] = 0x9E3779B97F4A7C15L * (i + 1);
+  }
+
+  private int slot(String key, int row) {
+    long h = key.hashCode() * 0xFF51AFD7ED558CCDL + seed[row];
+    h ^= h &gt;&gt;&gt; 33; h *= 0xC4CEB9FE1A85EC53L; h ^= h &gt;&gt;&gt; 33;
+    return (int) Math.floorMod(h, (long) w);
+  }
+
+  void add(String key) {
+    for (int i = 0; i &lt; t.length; i++) t[i][slot(key, i)]++;
+  }
+
+  int estimate(String key) {            // never below the true count
+    int m = Integer.MAX_VALUE;
+    for (int i = 0; i &lt; t.length; i++) m = Math.min(m, t[i][slot(key, i)]);
+    return m;
+  }
+}</pre>
+
+<p>The harness builds a skewed 20,000-item stream with 1,157 distinct keys at depth 4 and width 272 (about epsilon 0.01), asserts that no key is ever undercounted, and that fewer than one key in twenty is over by more than 0.01 times N. It printed <code>keys 1157 over eps*N 0</code>. For top-k keep a small heap of k candidates beside the sketch and compare each new estimate with the heap's smallest. Say what it cannot do: it cannot list the keys, delete, or give exact counts.</p>
+
+<h2>Tests, naming, and changing code under a follow-up</h2>
+
+<p>Four habits show in every answer that reads as senior, and each costs under a minute. First, name tests as sentences before writing them: "single task", "cycle", "ties". Second, write the check as a small function that throws, as the harnesses in this chapter do, so you can run it again after each change. Third, when a requirement changes, edit the smallest part and say which invariant still holds; the transcript above did this with the worker cap and the changed duration. Fourth, rename a variable the moment you misread it; <code>from</code> reads better than <code>p</code> and costs five seconds. Interviewers cannot see a plan that was not said, so say it. Figure A6.15 puts the two time budgets of chapter 7 side by side: one problem, and two problems in the same 45 minutes.</p>
+
+<figure class="fig sm"><svg viewBox="0 0 560 196" role="img" aria-label="Two 45 minute bars. One problem: clarify 0 to 4, approach 4 to 9, code 9 to 29, trace 29 to 36, follow-ups 36 to 45. Two problems: introductions 0 to 5, problem A 5 to 16, B clarify 16 to 21, B code 21 to 33, B trace 33 to 38, cost and questions 38 to 45."><text x="40" y="22" text-anchor="start">One problem (the chapter 7 table; the rehearsal card stops you at 29 and 36)</text><rect class="fl" x="40" y="30" width="44" height="30"/><text x="62" y="49" text-anchor="middle">clarify</text><rect class="fl" x="84" y="30" width="55" height="30"/><text x="111.5" y="49" text-anchor="middle">approach</text><rect class="fa" x="139" y="30" width="220" height="30"/><text x="249" y="49" text-anchor="middle" style="fill:#fff">code</text><rect class="fl" x="359" y="30" width="77" height="30"/><text x="397.5" y="49" text-anchor="middle">trace, tests</text><rect class="fl" x="436" y="30" width="99" height="30"/><text x="485.5" y="49" text-anchor="middle">follow-ups</text><text x="40" y="76" text-anchor="start">0</text><text x="84" y="76" text-anchor="middle">4</text><text x="139" y="76" text-anchor="middle">9</text><text x="359" y="76" text-anchor="middle">29</text><text x="436" y="76" text-anchor="middle">36</text><text x="535" y="76" text-anchor="end">45 min</text><text x="40" y="104" text-anchor="start">Two problems (the author's marks)</text><rect class="fl" x="40" y="112" width="55" height="30"/><text x="67.5" y="131" text-anchor="middle">intro</text><rect class="fl" x="95" y="112" width="121" height="30"/><text x="155.5" y="131" text-anchor="middle">A: ask, code, trace</text><rect class="fl" x="216" y="112" width="55" height="30"/><text x="243.5" y="131" text-anchor="middle">B: ask</text><rect class="fa" x="271" y="112" width="132" height="30"/><text x="337" y="131" text-anchor="middle" style="fill:#fff">B: code</text><rect class="fl" x="403" y="112" width="55" height="30"/><text x="430.5" y="131" text-anchor="middle">trace</text><rect class="fl" x="458" y="112" width="77" height="30"/><text x="496.5" y="131" text-anchor="middle">cost, Qs</text><text x="40" y="158" text-anchor="start">0</text><text x="95" y="158" text-anchor="middle">5</text><text x="216" y="158" text-anchor="middle">16</text><text x="271" y="158" text-anchor="middle">21</text><text x="403" y="158" text-anchor="middle">33</text><text x="458" y="158" text-anchor="middle">38</text><text x="535" y="158" text-anchor="end">45 min</text><text x="40" y="184" text-anchor="start">Hard stop on A at 16 (18 at the latest). Author's budgets, not a company standard.</text></svg><figcaption>Figure A6.15. Two time budgets for a 45-minute slot. With one problem the code block is under half the slot; with two, each problem keeps its own trace and the first has a hard stop at minute 16.</figcaption></figure>
+
+<h2>Two follow-ups the earlier parts only named</h2>
+
+<h3>Islands II: land arrives one cell at a time</h3>
+
+<p>Counting islands with a flood fill after each added cell costs the whole grid every time. A new cell is either on already-land (no change), or it starts one island and merges with up to four neighbours. Union-find gives the count directly: add one for the new cell, subtract one for every union that joins two different islands. Pattern 8's union-find, with path halving, is reused.</p>
+<pre>import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+class Islands2 {
+  private static int find(int[] p, int x) {
+    while (p[x] != x) { p[x] = p[p[x]]; x = p[x]; }   // path halving
+    return x;
+  }
+
+  /** Island count after each land cell is added; repeats are harmless. */
+  static List&lt;Integer&gt; counts(int h, int w, int[][] adds) {
+    int[] p = new int[h * w];
+    Arrays.fill(p, -1);                       // -1 means still water
+    int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    int islands = 0;
+    List&lt;Integer&gt; out = new ArrayList&lt;&gt;();
+    for (int[] a : adds) {
+      if (a[0] &lt; 0 || a[0] &gt;= h || a[1] &lt; 0 || a[1] &gt;= w)
+        throw new IllegalArgumentException("cell off the grid");
+      int id = a[0] * w + a[1];
+      if (p[id] == -1) {
+        p[id] = id;
+        islands++;                            // new island, then merge
+        for (int[] d : dirs) {
+          int r = a[0] + d[0], c = a[1] + d[1];
+          if (r &lt; 0 || c &lt; 0 || r &gt;= h || c &gt;= w || p[r * w + c] == -1)
+            continue;
+          int x = find(p, id), y = find(p, r * w + c);
+          if (x != y) { p[x] = y; islands--; }
+        }
+      }
+      out.add(islands);
+    }
+    return out;
+  }
+}</pre>
+<p>The harness replays 2,000 random sequences (with repeated cells) against a fresh flood fill after every step, and checks the sample: on a 3 by 3 grid, adding (0,0), (0,1), (1,2), (2,1), (1,1) gives 1, 1, 2, 3, 1. Cost: m additions in O(m log n) at worst with path halving alone (the bound Pattern 8 states), which is near linear in practice. The follow-up "a cell can turn back into water" breaks the structure, since union-find cannot split a set. The honest answers: if all the operations are known in advance, process them backwards so removals become additions (offline); online, either rebuild from the grid for each removal, or use union-find with rollback when removals undo the latest additions in order. Name these; do not code them unless asked.</p>
+
+<h3>Online booking: a sorted map with floor and ceiling</h3>
+
+<p>Pattern 16 counted overlaps, and its <code>Calendar.book</code> rewalks the whole map, O(n) per booking. A different question: accept a booking only if it overlaps nothing already accepted, and answer each one as it arrives. Keep the accepted bookings in a sorted map keyed by start. A new booking [s, e) can only clash with the booking that starts at or before s (does it run past s?) or the booking that starts at or after s (does it start before e?). Those two neighbours come from <code>floorEntry</code> and <code>ceilingEntry</code>, each O(log n) in the Java documentation's words for <code>TreeMap</code>, so a booking is O(log n) where a list scan is O(n). Figure A6.16 draws the two checks.</p>
+
+<figure class="fig sm"><svg viewBox="0 0 560 150" role="img" aria-label="A time line with bookings 10 to 20 and 30 to 40. The new booking 18 to 25 is rejected because the floor booking ends at 20, after 18. The new booking 20 to 30 is accepted because the floor ends at 20 and the ceiling starts at 30."><line class="ln" x1="40" y1="70" x2="520" y2="70"/><rect class="fl" x="136" y="52" width="96" height="36"/><text x="184" y="74" text-anchor="middle">[10, 20)</text><rect class="fl" x="328" y="52" width="96" height="36"/><text x="376" y="74" text-anchor="middle">[30, 40)</text><rect class="ac" x="216" y="96" width="82" height="16" style="fill:#fff"/><text x="257" y="108" text-anchor="middle">18..25 no</text><rect class="fa" x="232" y="118" width="96" height="16"/><text x="280" y="130" text-anchor="middle" style="fill:#fff">20..30 yes</text><text x="40" y="30" text-anchor="start">floorEntry(s): last start at or before s. ceilingEntry(s): first at or after s.</text></svg><figcaption>Figure A6.16. Two neighbour checks decide a booking. [18, 25) fails the floor test (the booking before it ends at 20, after 18); [20, 30) passes both tests because touching ends are allowed.</figcaption></figure>
+<pre>import java.util.TreeMap;
+
+class Booker {
+  private final TreeMap&lt;Integer, Integer&gt; byStart = new TreeMap&lt;&gt;();
+
+  /** Half-open [s, e). True and stored if it overlaps nothing booked. */
+  boolean book(int s, int e) {
+    if (s &gt;= e) return false;                    // empty or backwards
+    var before = byStart.floorEntry(s);          // last start &lt;= s
+    if (before != null &amp;&amp; before.getValue() &gt; s) return false;
+    var after = byStart.ceilingEntry(s);         // first start &gt;= s
+    if (after != null &amp;&amp; after.getKey() &lt; e) return false;
+    byStart.put(s, e);
+    return true;
+  }
+}</pre>
+<p>The harness compares 3,000 random sequences of twelve bookings with a linear scan, and checks the touching case (10 to 20, then 20 to 30 is accepted; the one in between is not) and the empty booking. The rule on empty and backwards bookings (rejected here) is a question for the interviewer, as the zero-length note under Greedy says. Do not confuse this with the sweep: the sweep tells you how many rooms a known list needs; this decides yes or no online.</p>
+
+<h2>A vague prompt and parsing</h2>
+
+<div class="callout"><span class="tag">In this section</span>
+<p>How to turn "write a calculator" into numbers you can build to; a tokenizer and a recursive-descent calculator with unary minus and brackets; and a no-execution dry-run drill. Matrices in place and wildcard matching are in another section of this appendix. Every listing was compiled and run on OpenJDK 25 in Java 21 source mode (<code>java --source 21</code>), with explicit <code>AssertionError</code> checks against a brute force or an oracle.</p></div>
+
+<h3>When the prompt is vague: five numbers and the assumptions you state</h3>
+
+<p>Parsing prompts arrive short. The senior move is to convert the sentence into limits before any code, and to say the assumptions aloud so a wrong one can be corrected in ten seconds rather than twenty minutes.</p>
+
+<p>Asked to "write a calculator", ask five things in one breath: which operators, brackets and nesting, whole numbers or decimals and how big, what bad input should do, and how long the input is. Then state your assumptions before any code (here: division truncates toward zero; overflow and division by zero are errors; spaces allowed) and the design they lead to: a tokenizer, then one parsing function per precedence level. Asking takes about a minute; a wrong guess costs a rewrite. An invented dialogue of this exchange is in another section of this appendix.</p>
+
+<h3>Tokenizer and recursive-descent calculator</h3>
+
+<p>Brute force here is not a loop; it is the wrong shape. Scanning for the lowest-precedence operator and splitting works but rescans the string at every level, O(n squared) on deep nesting, and handles unary minus badly. The shape that works is a grammar with one function per level: <code>expr</code> calls <code>term</code>, <code>term</code> calls <code>unary</code>, and <code>unary</code> calls <code>expr</code> again inside brackets. Each function reads the level below it and loops on its own operators, which gives left-to-right grouping: <code>10-4-3</code> is 3, not 9.</p>
+
+<p>The tokens carry their position, so an error can say where. Every arithmetic step uses the <code>Exact</code> methods, which throw <code>ArithmeticException</code> on overflow instead of wrapping (Oracle, Java SE 21 API, opened 2 Nov 2026). The one trap in the lexer is a number such as 99999999999999999999, which overflows while it is being read, so the digit loop uses them too. Division needs its own: <code>v / r</code> does not throw on <code>Long.MIN_VALUE</code> divided by -1, it returns <code>Long.MIN_VALUE</code>, and the Math page says so in those words, so plain <code>v / r</code> would break the overflow rule; <code>Math.divideExact</code>, which the page marks "Since: 18", throws instead. The lexer also tests digits with a plain '0' to '9' range: <code>Character.isDigit</code> accepts digits from other scripts, and for the Arabic-Indic one <code>c - '0'</code> is 1585, so a lexer using it reads that character as the number 1585 instead of rejecting it as a bad character (checked in the run on 2 Nov 2026).</p>
+
+<pre>import java.util.ArrayList;
+import java.util.List;
+
+class Calc {
+  enum Kind { NUM, PLUS, MINUS, STAR, SLASH, LP, RP }
+  record Tok(Kind kind, long value, int pos) {}
+
+  static boolean digit(char c) { return c &gt;= '0' &amp;&amp; c &lt;= '9'; } // ASCII
+
+  static List&lt;Tok&gt; lex(String s) {
+    List&lt;Tok&gt; out = new ArrayList&lt;&gt;();
+    int i = 0;
+    while (i &lt; s.length()) {
+      char c = s.charAt(i);
+      if (c == ' ') { i++; continue; }
+      if (digit(c)) {
+        int start = i;
+        long v = 0;
+        while (i &lt; s.length() &amp;&amp; digit(s.charAt(i))) {
+          v = Math.addExact(Math.multiplyExact(v, 10L), s.charAt(i++) - '0');
+        }
+        out.add(new Tok(Kind.NUM, v, start));
+        continue;
+      }
+      Kind k = switch (c) {
+        case '+' -&gt; Kind.PLUS;
+        case '-' -&gt; Kind.MINUS;
+        case '*' -&gt; Kind.STAR;
+        case '/' -&gt; Kind.SLASH;
+        case '(' -&gt; Kind.LP;
+        case ')' -&gt; Kind.RP;
+        default -&gt; throw new IllegalArgumentException("bad char at " + i);
+      };
+      out.add(new Tok(k, 0, i++));
+    }
+    return out;
+  }
+
+  // expr = term (('+'|'-') term)*   term = unary (('*'|'/') unary)*
+  // unary = '-' unary | '(' expr ')' | NUM
+  private final List&lt;Tok&gt; t;
+  private int p = 0;
+  private Calc(List&lt;Tok&gt; t) { this.t = t; }
+
+  static long eval(String s) {
+    Calc c = new Calc(lex(s));
+    long v = c.expr();
+    if (c.p != c.t.size())
+      throw new IllegalArgumentException("junk at token " + c.p);
+    return v;
+  }
+
+  private boolean at(Kind k) { return p &lt; t.size() &amp;&amp; t.get(p).kind() == k; }
+
+  private long expr() {
+    long v = term();
+    while (at(Kind.PLUS) || at(Kind.MINUS)) {
+      boolean plus = t.get(p++).kind() == Kind.PLUS;
+      long r = term();
+      v = plus ? Math.addExact(v, r) : Math.subtractExact(v, r);
+    }
+    return v;
+  }
+
+  private long term() {
+    long v = unary();
+    while (at(Kind.STAR) || at(Kind.SLASH)) {
+      boolean mul = t.get(p++).kind() == Kind.STAR;
+      long r = unary();
+      if (!mul &amp;&amp; r == 0) throw new ArithmeticException("divide by zero");
+      // divideExact (Java 18+) throws on Long.MIN_VALUE / -1; v / r wraps
+      v = mul ? Math.multiplyExact(v, r) : Math.divideExact(v, r);
+    }
+    return v;
+  }
+
+  private long unary() {
+    if (at(Kind.MINUS)) { p++; return Math.negateExact(unary()); }
+    if (at(Kind.LP)) {
+      p++;
+      long v = expr();
+      if (!at(Kind.RP)) throw new IllegalArgumentException("missing )");
+      p++;
+      return v;
+    }
+    if (at(Kind.NUM)) return t.get(p++).value();
+    throw new IllegalArgumentException("expected a number at token " + p);
+  }
+  // main and the test helpers are in the file that was run
+}</pre>
+
+<p>Results from the file that was run: <code>1+2*3</code> is 7; <code>(1+2)*3</code> is 9; <code>-(2+3)*-4</code> is 20; <code>10-4-3</code> is 3; <code>100/7/2</code> is 7; <code>--5</code> is 5; <code>7/-2</code> is -3. Eleven malformed inputs are rejected: nine ordinary ones (empty, <code>1+</code>, <code>(1</code>, <code>1)</code>, <code>2 3</code>, <code>1/0</code>, a letter, a leading star, and the 20-digit number), plus <code>(0-9223372036854775807-1)/-1</code>, which is <code>Long.MIN_VALUE</code> divided by -1, and an Arabic-Indic digit one followed by <code>+1</code>. The bracket <code>(0-9223372036854775807-1)</code> on its own still evaluates to <code>Long.MIN_VALUE</code>. A further 20,000 random expressions were checked against a <code>BigInteger</code> evaluator (details in this appendix).</p>
+
+<p><b>Cost.</b> Lexing and parsing are one pass each, O(n) time. Space is O(n) for the token list, plus recursion depth equal to the bracket nesting; a line of 100,000 open brackets would overflow the stack, which is one sentence to say aloud and a reason to ask "short lines". An explicit-stack version (shunting-yard) removes that limit.</p>
+
+<h3>A dry run with no execution</h3>
+
+<p>Some rounds score a dry run: trace the code by hand without executing it. The habit is cheap. Drill: write your list reverse (drill 1) on paper, trace it on 1, 2, 3 with a column of three values per step (prev, head, next) and say the final list before you type. Do the same for your window maximum (drill 9) on [1, 3, -1, -3, 5] with k = 3: the deque of indexes after each step is [0], [1], [1, 2], [1, 2, 3], [4], and the output is 3, 3, 5. If your trace and your code disagree, the code is wrong about half the time and the trace the rest, which is why you do it twice.</p>
+
+<h2>A question bank: common types the patterns did not solve</h2>
+
+<p>Eleven common question types were named earlier in this chapter, or asked often enough to need one, but not solved by a pattern section. Two are worked here: grid paths, and reservoir sampling after it. The other nine are worked in full in another section of this appendix, each with a listing compiled and run with <code>java --source 21</code> on 2 Nov 2026 against a brute force on random inputs; the table keeps the idea and the trap of each. An LRU cache is in the next section (and with threads in chapter 9), and partition into equal subsets is Pattern 12's knapsack asking whether half the total is reachable.</p>
+
+<table>
+<thead><tr><th>Type</th><th>Idea and cost</th><th>Trap</th></tr></thead>
+<tbody>
+<tr><td>Search in a rotated sorted array</td><td>Binary search: one side of mid is always sorted, so test whether the target lies in it. O(log n).</td><td>The test is <code>a[lo] &lt;= a[mid]</code>, not <code>&lt;</code>: when lo equals mid the one-element half is sorted.</td></tr>
+<tr><td>Trapping rain water</td><td>Two pointers: whichever end is lower, the highest bar seen on that side is the binding wall. O(n), O(1) space.</td><td>Moving the higher end; an <code>int</code> total.</td></tr>
+<tr><td>Bracket matching</td><td>A stack: each closer must match the latest unmatched opener. O(n).</td><td>Popping an empty stack when a closer comes first: test <code>isEmpty</code> before <code>pop</code>.</td></tr>
+<tr><td>Grouping anagrams</td><td>Key each word by its 26 letter counts. O(total letters).</td><td>An <code>int[]</code> key compares by identity; turn it into a string.</td></tr>
+<tr><td>String matching (KMP)</td><td>A failure table of longest proper prefix that is also a suffix; the text pointer never moves back. O(n + m).</td><td>Forgetting <code>k = fail[k - 1]</code> after a full match, which loses overlapping hits.</td></tr>
+<tr><td>Minimum window, at most k distinct</td><td>A window with a count of characters still owed; grow until valid, shrink while valid (or while broken, for k distinct). O(|s| + |t|).</td><td>Recording the minimum after the shrink has made the window invalid.</td></tr>
+<tr><td>Largest rectangle in a histogram</td><td>Pattern 5's stack of rising heights; a popped bar's walls are i and the new top. O(n).</td><td>Leaving out the 0 bar at the end: [1, 2, 3] then gives 0, not 4.</td></tr>
+<tr><td>Tree diameter, maximum path sum</td><td>Return the height (or best downward sum) and keep the best answer through each node in a field. O(n).</td><td>Answering at the root only; starting the best sum at 0.</td></tr>
+<tr><td>Copy a list with random pointers, clone a graph</td><td>A map from original to copy, filled before recursing. O(n), or O(V + E).</td><td>Adding the copy to the map after its neighbours, which recurses for ever on a cycle.</td></tr>
+</tbody></table>
+
+<h3>Grid paths: minimum sum and counting</h3>
+
+<p><b>Cue.</b> A grid, moves only right or down, and "minimum path sum", "number of paths" or "with obstacles". <b>Idea.</b> A cell's best cost is its own cost plus the better of the cell above and the cell to its left. Row i needs only row i - 1 and the cell just filled to its left, so one row of the table is enough, as in <code>Lcs.rolled</code>.</p>
+
+<pre>class GridPath {
+  /** Cheapest top-left to bottom-right path, moving right or down.
+   *  One row of the table is kept; grid is non-empty. */
+  static long minPathSum(int[][] g) {
+    int n = g[0].length;
+    long[] row = new long[n];             // row[j]: best cost into (i, j)
+    for (int i = 0; i &lt; g.length; i++) {
+      for (int j = 0; j &lt; n; j++) {
+        long best;
+        if (i == 0 &amp;&amp; j == 0) best = 0;
+        else if (i == 0) best = row[j - 1];        // only from the left
+        else if (j == 0) best = row[j];            // only from above
+        else best = Math.min(row[j], row[j - 1]);  // above or left
+        row[j] = best + g[i][j];
+      }
+    }
+    return row[n - 1];
+  }
+
+  /** Paths through an m by n grid, right or down; exact to 34 x 34. */
+  static long uniquePaths(int m, int n) {
+    long[] row = new long[n];
+    java.util.Arrays.fill(row, 1);       // the first row: one way each
+    for (int i = 1; i &lt; m; i++)
+      for (int j = 1; j &lt; n; j++)
+        row[j] = Math.addExact(row[j], row[j - 1]);  // throws, no wrap
+    return row[n - 1];
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>For the grid [[1, 4, 2], [2, 8, 1], [5, 1, 3]], the row after each pass is 1, 5, 7; then 3, 11, 8; then 8, 9, 11. The answer is 11, along 1, 4, 2, 1, 3. <code>uniquePaths(3, 3)</code> is 6.</p></div>
+
+<p><b>Cost.</b> O(R x C) time, O(C) space. The harness compared both methods with plain recursion on 3,000 random grids up to 4 by 4, and checked <code>uniquePaths(34, 34)</code> as 7,219,428,434,016,265,740, which still fits in a <code>long</code>. From 35 by 35 the count passes <code>Long.MAX_VALUE</code>, and <code>Math.addExact</code> throws <code>ArithmeticException</code> instead of wrapping to a wrong number, the chapter's overflow rule; the harness checks that 35 by 35 is the first square that throws. <b>Fallback:</b> the full table, or the memoised recursion of Pattern 12. <b>Trap:</b> the first row and first column have one neighbour each; with obstacles, a blocked cell sets <code>row[j] = 0</code> when counting; and an <code>int</code> count overflows from 18 by 18 on (2,333,606,220 paths, in the same run).</p>
+
+<p><b>Gave up / revisit when / signal (grid paths).</b> Gave up: moves in all four directions, where cycles remove any fill order and the problem becomes Dijkstra (Pattern 15). Revisit when: diagonal or four-way moves, or negative cells. Signal: the candidate named the fill order and why one row is enough.</p>
+
+<h3>Reservoir sampling: k items from a stream of unknown length</h3>
+
+<p><b>Cue.</b> "Pick k at random", "uniformly", and a stream or a list too long to store or count first. <b>Idea.</b> Keep the first k items. For item i (counting from 1) with i &gt; k, draw j uniformly from 0 to i - 1; if j &lt; k, item i replaces slot j. <b>Why it is uniform, in two lines.</b> Item i enters with chance k/i, and a later step j evicts it only by landing on its slot, chance (k/j)(1/k) = 1/j. So it ends in the sample with chance (k/i) x (i/(i + 1)) x ... x ((n - 1)/n) = k/n; the first k items enter with chance 1 and the product from k + 1 gives k/n too.</p>
+
+<pre>import java.util.Iterator;
+import java.util.Random;
+
+class Reservoir {
+  /** k items, uniform over a stream of unknown length n &gt;= k. */
+  static int[] sample(Iterator&lt;Integer&gt; stream, int k, Random rnd) {
+    int[] keep = new int[k];
+    int seen = 0;
+    while (stream.hasNext()) {
+      int x = stream.next();
+      seen++;
+      if (seen &lt;= k) {
+        keep[seen - 1] = x;                // the first k go in
+      } else {
+        int j = rnd.nextInt(seen);         // 0 to seen - 1
+        if (j &lt; k) keep[j] = x;            // in with chance k / seen
+      }
+    }
+    if (seen &lt; k) throw new IllegalArgumentException("fewer than k");
+    return keep;
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>Stream 0 to 9, k = 3, 200,000 runs with <code>new Random(42)</code>: each value should be picked 3/10 of the time, 60,000 times. The harness requires every count within 2 per cent of that; the worst gap was 0.55 per cent. It also checks k = 1 over five items (each count within 400 of 20,000 in 100,000 runs), a stream exactly k long, and that a shorter one throws.</p></div>
+
+<p><b>Cost.</b> O(n) time, one random draw per item after the first k; O(k) space. <b>Trap.</b> Drawing one short, from 0 to i - 2 (<code>nextInt(seen - 1)</code>): in the same 200,000 seeded runs the first three values were picked about 44,000 to 44,600 times each instead of 60,000 (a mutant, run on 2 Nov 2026). <b>Fallback that still scores:</b> give each item a random key and keep the k smallest keys in a heap of size k (Pattern 10): O(n log k), also uniform. <b>If stuck:</b> do k = 1 aloud on three items: keep item i with chance 1/i, so the first survives 1 x 1/2 x 2/3 = 1/3, the second 1/2 x 2/3 = 1/3, and the third 1/3.</p>
+
+<h2>Small classes: an LRU cache, a time-keyed store and an iterator</h2>
+
+<p><b>Context.</b> Chapter 9 builds caches and queues with threads. Inside a DSA round the same objects arrive as plain coding problems, "design a class whose methods each run in O(1)", often followed by "now make it thread-safe" (<b>author's reading</b> of the chapter 7 and chapter 9; no company publishes how often). They test something the pattern problems do not: whether you choose an invariant before typing and keep it true in every method. The LRU cache and the time-keyed store were compiled and run in one file with <code>java --source 21</code> on OpenJDK 25 on 2 Nov 2026, each checked against a plain list model on 3,000 random runs of 30 to 40 operations and against the invented traces here; a hand-rolled LRU cache and a min stack from the same file are in another section of this appendix. The iterator was run on its own.</p>
+
+<h3>LRU cache, with the library</h3>
+
+<p><b>Cue.</b> "Least recently used", "capacity", "get and put in O(1)". <b>Idea.</b> A hash map gives O(1) lookup but no order; a doubly linked list gives O(1) move-to-front and drop-from-the-back but no lookup. Keep both, pointing at the same nodes. Java's library already joins them: in Oracle's words, a <code>LinkedHashMap</code> built in access order is "well-suited to building LRU caches", and its <code>removeEldestEntry</code> hook "may be overridden to impose a policy for removing stale mappings automatically when new mappings are added" (Java SE 21 API, opened 2 Nov 2026). Say the library version first, in two lines, then offer to write the list yourself; the hand-rolled one is the version an interviewer usually asks to see (<b>author's reading</b>), and it is in another section of this appendix.</p>
+
+<pre>import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Library version: access order plus an eviction hook. */
+class LruMap&lt;K, V&gt; extends LinkedHashMap&lt;K, V&gt; {
+  private final int cap;
+
+  LruMap(int cap) {
+    super(16, 0.75f, true);   // true: access order, not insertion
+    this.cap = cap;
+  }
+
+  @Override
+  protected boolean removeEldestEntry(Map.Entry&lt;K, V&gt; eldest) {
+    return size() &gt; cap;      // asked after every insert
+  }
+}</pre>
+
+<p><b>Cost.</b> O(1) average per get and put, from the hash map; O(capacity) space. <b>Trap.</b> The two-argument constructor keeps insertion order, so a get is not a use and the wrong entry is evicted; access order needs the third argument, <code>true</code> (checked in a run on 2 Nov 2026). A put to a key already present is a use too. By hand, the node must store its key: eviction starts from the list end and must also remove the map entry. <b>Fallback that still scores:</b> this version, with the two lines that matter said aloud (access order true; evict when <code>size() &gt; cap</code>).</p>
+
+<p><b>The follow-up: make it thread-safe.</b> Which lock: one lock around the whole cache, either a <code>synchronized</code> wrapper or <code>Collections.synchronizedMap</code>, which Oracle names because the class "is not synchronized". A read-write lock does not help here, and saying why is the senior signal: every get reorders the list. Oracle puts it plainly: "In access-ordered linked hash maps, merely querying the map with get is a structural modification." So a get needs the write lock too, and a read-write lock becomes a slower mutex. To scale, split the keys into stripes, each a smaller cache with its own lock, chosen by the key's hash. The price is that eviction happens per stripe, so the cache is no longer exactly least recently used across all keys. Chapter 9 tests locked caches under real threads.</p>
+
+<p>What contention costs was measured crudely on 2 Nov 2026 on an Apple M2 with 8 cores and OpenJDK 25: the hand-rolled cache (this appendix), capacity 10,000, keys drawn from 0 to 19,999, 80% gets, 4 million operations in all, three runs after a warm-up, timed with <code>System.nanoTime</code> rather than a benchmark harness such as JMH. The table gives total throughput across all threads, in million operations a second:</p>
+
+<table>
+<thead><tr><th>Set-up</th><th>Run 1</th><th>Run 2</th><th>Run 3</th></tr></thead>
+<tbody>
+<tr><td>1 thread, one lock</td><td class="num">11.5</td><td class="num">8.4</td><td class="num">14.2</td></tr>
+<tr><td>4 threads, one lock</td><td class="num">5.0</td><td class="num">6.2</td><td class="num">4.9</td></tr>
+<tr><td>4 threads, 8 stripes</td><td class="num">7.8</td><td class="num">8.2</td><td class="num">7.4</td></tr>
+</tbody>
+</table>
+
+<p>On this machine, four threads sharing one lock did less work in total than one thread alone: each operation is so short that passing the lock between cores costs more than the work. Striping won back part of the loss but did not beat one thread. The spread between runs is wide (8.4 to 14.2 for the same set-up), so read the order, not the numbers; they say nothing about other hardware. The sentence for the round: "One lock is correct. Under contention it serialises everything, and for work this cheap the handoff dominates, so I would measure before striping, and I would say that striping gives up exact LRU."</p>
+
+<p><b>Gave up / revisit when / signal (LRU).</b> Gave up: LFU (least frequently used, a map from frequency to list), expiry by time (the TTL cache in chapter 9's this appendix) and lock-free designs. Revisit when: the prompt says "frequency" or "expires". Signal: the map-plus-list invariant stated before typing, and the reason a read-write lock fails.</p>
+
+<h3>A time-keyed store</h3>
+
+<p><b>Cue.</b> "set(key, value, time)", "get(key, time) returns the value set at the latest time at or before it", "a snapshot". <b>Idea.</b> Per key, a sorted map from time to value; get is a floor lookup. Oracle's <code>TreeMap</code> gives "worst-case log(n) time cost for the containsKey, get, put and remove operations", and its <code>floorEntry</code> "Returns a key-value mapping associated with the greatest key less than or equal to the given key, or null if there is no such key" (Java SE 21 API, opened 2 Nov 2026).</p>
+
+<pre>import java.util.HashMap;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** set(k, v, t); get(k, t) is the value set at the latest t' &lt;= t. */
+class TimeMap {
+  private final Map&lt;String, TreeMap&lt;Integer, String&gt;&gt; m = new HashMap&lt;&gt;();
+
+  void set(String key, String value, int t) {
+    m.computeIfAbsent(key, k -&gt; new TreeMap&lt;&gt;()).put(t, value);
+  }
+
+  /** Returns "" when nothing was set for key at or before t. */
+  String get(String key, int t) {
+    TreeMap&lt;Integer, String&gt; h = m.get(key);
+    if (h == null) return "";
+    Map.Entry&lt;Integer, String&gt; e = h.floorEntry(t);
+    return e == null ? "" : e.getValue();
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>set("price", "100", 5) and set("price", "120", 9). get("price", 4) returns "", since nothing was set yet; get at 5 returns "100"; get at 8 returns "100"; get at 30 returns "120"; get("cost", 30) returns "". The harness checks this trace and 3,000 random runs against a scan of every (key, time, value) ever set, where a second set at the same time replaces the first.</p></div>
+
+<p><b>Cost.</b> O(log n) per set and get, for n entries under the key; space for every entry ever set. If the prompt says times arrive in increasing order for each key, an array list with a binary search gives O(1) amortised set, the same O(log n) get and less memory per entry; ask before choosing. <b>Trap.</b> Two questions decide the code, so ask them: what get returns when nothing is set (here "", not null), and whether a second set at the same time replaces the first (here it does). <b>Thread safety:</b> a <code>ConcurrentHashMap</code> of <code>ConcurrentSkipListMap</code>. Oracle documents that on <code>ConcurrentHashMap</code> the "entire method invocation is performed atomically" for <code>computeIfAbsent</code>, so two threads cannot create two histories for one key, and that the skip list has "expected average log(n) time cost for the containsKey, get, put and remove operations", runs them "safely" across threads, and keeps <code>floorEntry</code> (Java SE 21 API, opened 2 Nov 2026). That version was not run under threads in this chapter. <b>Fallback that still scores:</b> a list of (time, value) pairs per key and a linear scan on get, O(n), stated as such.</p>
+
+<p><b>Gave up / revisit when / signal (time-keyed store).</b> Gave up: the snapshot array, which is the same idea with snapshot ids for times (per index, a sorted map from snapshot id to value), and trimming old history. Revisit when: values must expire or memory is capped. Signal: the floor lookup named as the reason for the sorted map, before any code.</p>
+
+<h3>An iterator: flatten a nested list, and the hasNext contract</h3>
+
+<p><b>Cue.</b> "Design an iterator", "implement next and hasNext", "flatten", "peek". <b>The contract.</b> Oracle's Java SE 21 <code>Iterator</code> page says <code>hasNext</code> "Returns true if the iteration has more elements. (In other words, returns true if next() would return an element rather than throwing an exception.)", and that <code>next</code> throws <code>NoSuchElementException</code> "if the iteration has no more elements" (opened 2 Nov 2026). So hasNext may be called any number of times without losing an element, and next must work when hasNext was never called. <b>Idea.</b> A stack of iterators, one per open list. hasNext does the searching: it steps into lists and pops finished ones until it holds the next integer, then caches it. next hands the cached integer over once.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.List;
+import java.util.NoSuchElementException;
+
+/** The integers of a nested list, in order. Elements are Integer or
+ *  List; hasNext finds the next integer and may be called repeatedly. */
+class Flatten implements Iterator&lt;Integer&gt; {
+  private final Deque&lt;Iterator&lt;?&gt;&gt; stack = new ArrayDeque&lt;&gt;();
+  private Integer next;                    // found, not yet returned
+
+  Flatten(List&lt;?&gt; root) {
+    stack.push(root.iterator());
+  }
+
+  @Override
+  public boolean hasNext() {
+    while (next == null &amp;&amp; !stack.isEmpty()) {
+      Iterator&lt;?&gt; top = stack.peek();
+      if (!top.hasNext()) {
+        stack.pop();                       // this list is used up
+        continue;
+      }
+      Object o = top.next();
+      if (o instanceof Integer v) next = v;
+      else stack.push(((List&lt;?&gt;) o).iterator());  // one level down
+    }
+    return next != null;
+  }
+
+  @Override
+  public Integer next() {
+    if (!hasNext()) throw new NoSuchElementException();
+    Integer v = next;
+    next = null;                           // hand it over once
+    return v;
+  }
+}</pre>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE</span>
+<p>[1, [], [2, [3, []]], [[]], 4] yields 1, 2, 3, 4. After 1, hasNext steps into [] and out again, then into [2, [3, []]], and caches 2. After 3 it pops the finished lists, walks into [[]] and back out, and caches 4 from the top level. [[], [[]]] holds no integer, so hasNext is false at once.</p></div>
+
+<p><b>Cost.</b> O(1) amortised per call, since over the whole walk each list is pushed and popped once and each element read once; O(d) space for nesting depth d. <b>Trap.</b> A hasNext that only asks "is the stack non-empty?" says true for [[]], and next then has nothing to give. Another is a hasNext that moves past an element on every call, so asking twice skips one; the harness calls hasNext zero, one or two times before each next, on 5,000 random nested lists against a recursive walk, and checks that hasNext stays false after the end and that next then throws. <b>The peeking variant</b> (named, not coded) is the same cache: peek fills it if empty and returns it without clearing; next returns and clears it. <b>Fallback that still scores:</b> flatten everything into an <code>ArrayList</code> in the constructor and walk an index: O(n) memory instead of O(d), and say so. <b>If stuck:</b> "I will make hasNext do all the searching and cache what it finds; then next is three lines."</p>
+
+<h2>Two hard ones, in outline: an interval DP and the median of two sorted arrays</h2>
+
+<p><b>Context.</b> Senior rounds reach a hard problem often enough that the partial-credit path needs rehearsing as well as the full answer (<b>author's reading</b>). Each item below gives the problem in the author's words, the idea, the cost, the trap and the sentence to say if the clock runs out before the code works. The listings, figures and traces are in another section of this appendix, where both classes were compiled and run in one file with <code>java --source 21</code> on 2 Nov 2026.</p>
+
+<h3>Burst balloons: interval DP, choosing the last move</h3>
+
+<p><b>Problem.</b> Balloons in a row carry numbers. Bursting balloon i earns left &#215; i &#215; right, using its neighbours at that moment, with a 1 beyond either end. Burst them all, in the order that earns the most. Limits (invented): up to 300 balloons, values 0 to 100. <b>Cue.</b> The order of removals matters, and each removal's value depends on what is next to it at the time. <b>Idea.</b> Choosing which balloon to burst first splits nothing, because its neighbours then become neighbours of each other. Choose instead the balloon k that bursts last inside an open interval (l, r): at that moment its neighbours are exactly l and r, and the balloons on each side were burst independently inside (l, k) and (k, r). Pad a 1 at each end; then dp[l][r] is the maximum over k of dp[l][k] + a[l]&middot;a[k]&middot;a[r] + dp[k][r], filled by growing the interval's length.</p>
+
+<p><b>Cost.</b> O(n<sup>3</sup>) time and O(n<sup>2</sup>) space. At n = 300 the inner step runs 4,545,100 times (arithmetic, counted by script). An int is safe: the total is at most n &#215; 100<sup>3</sup> = 3 &#215; 10<sup>8</sup>, under 2<sup>31</sup> (arithmetic). <b>Trap.</b> Thinking about the first balloon to burst: the two sides are not independent, because they become neighbours. A second trap: the loop must grow by length, so that dp[l][k] and dp[k][r] are filled before dp[l][r] reads them.</p>
+
+<p><b>What I would say if I could not finish.</b> "I would memoise on the set of balloons still standing, as a bitmask: for each standing balloon, burst it now, find its nearest standing neighbours and recurse. With the neighbour scan that is O(2<sup>n</sup> &middot; n<sup>2</sup>), fine up to about n = 15 and hopeless at 300. The fix is to think about the last balloon instead of the first, because that makes the two sides independent intervals." The run file holds that fallback and checks the DP against it.</p>
+
+<p><b>Gave up / revisit when / signal (interval DP).</b> Gave up: palindrome partitioning with fewest cuts and matrix-chain order, which fill the same (l, r) table. Revisit when: a prompt merges or splits a sequence and the cost depends on both ends. Signal: the word "last" said before any code.</p>
+
+<h3>Median of two sorted arrays: binary search on the cut</h3>
+
+<p><b>Problem.</b> Two sorted int arrays of sizes m and n, not both empty; return the median of all m + n values in O(log(min(m, n))) time. <b>Cue.</b> "Two sorted arrays", "median" or "k-th smallest", and a limit that rules out a linear merge. <b>Idea.</b> The median splits the merged values into a left half of (m + n + 1) / 2 values and the rest. Take i values from a and j = half &#8722; i from b. The cut is right when every left value is at most every right value, and because each array is sorted, two cross checks are enough: a[i&#8722;1] &#8804; b[j] and b[j&#8722;1] &#8804; a[i]. Binary search on i over the shorter array, with sentinels standing in for a missing side.</p>
+
+<p><b>Cost.</b> O(log(min(m, n))) time, O(1) space. <b>Traps.</b> Searching the longer array lets j go negative. hi starts at m, not m &#8722; 1, because the cut can fall after a's last value. The sum of the two middle values can overflow an int, so the average is taken in a long: the harness checks <code>MAX_VALUE</code> with <code>MAX_VALUE</code>, and <code>MIN_VALUE</code> with <code>MAX_VALUE</code>, which gives &#8722;0.5.</p>
+
+<p><b>What I would say if I could not finish.</b> "A merge walk gets the answer: two pointers advance (m + n) / 2 + 1 steps, keeping the last two values, O(m + n) time and O(1) space. The log version does better by searching where the cut falls in the shorter array instead of walking to it." Say it, and code the walk if the binary search does not work by minute 25 of the round.</p>
+
+<p><b>Gave up / revisit when / signal (median).</b> Gave up: the k-th smallest of two arrays by discarding k/2 values a step, and the median of k sorted arrays. Revisit when: the prompt asks for the k-th value, not the median. Signal: the two cross checks stated before any code.</p>
+
+<h2>The striped LRU cache, with measurements</h2>
+<pre>import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
+/** Keys split by hash into n stripes, each an LRU with its own lock. */
+class StripedLru&lt;K, V&gt; {
+  private final Map&lt;K, V&gt;[] stripes;
+
+  @SuppressWarnings("unchecked")
+  StripedLru(int cap, int n) {
+    stripes = new Map[n];
+    for (int i = 0; i &lt; n; i++) {
+      int c = cap / n + (i &lt; cap % n ? 1 : 0);    // stripes sum to cap
+      stripes[i] = new LinkedHashMap&lt;&gt;(16, 0.75f, true) {
+        protected boolean removeEldestEntry(Map.Entry&lt;K, V&gt; e) {
+          return size() &gt; c;
+        }
+      };
+    }
+  }
+  private Map&lt;K, V&gt; stripe(K k) {
+    return stripes[Math.floorMod(k.hashCode(), stripes.length)];
+  }
+  V get(K k) {
+    Map&lt;K, V&gt; s = stripe(k);
+    synchronized (s) { return s.get(k); }       // a get moves: a write
+  }
+  void put(K k, V v) {
+    Map&lt;K, V&gt; s = stripe(k);
+    synchronized (s) { s.put(k, v); }
+  }
+
+  /** 16,000,000 gets in parallel, keys 0 to 4095, capacity 1,024. */
+  public static void main(String[] a) {
+    for (int n : new int[] {16, 1}) {
+      var lru = new StripedLru&lt;Integer, Integer&gt;(1024, n);
+      var wrong = new AtomicInteger();
+      long t0 = System.nanoTime();
+      IntStream.range(0, 16_000_000).parallel().forEach(i -&gt; {
+        int k = ThreadLocalRandom.current().nextInt(4096);
+        Integer v = lru.get(k);
+        if (v == null) lru.put(k, 3 * k);          // a miss: load it
+        else if (v != 3 * k) wrong.incrementAndGet();
+      });
+      int size = 0;
+      for (var s : lru.stripes) size += s.size();
+      System.out.printf("%d lock(s): %d ms, size %d, %d wrong%n", n,
+          (System.nanoTime() - t0) / 1_000_000, size, wrong.get());
+    }
+  }
+}</pre>
+<p>Run on OpenJDK 25, six runs, one session, 8 threads on a shared laptop: size 1,024 and 0 wrong every time; 16 stripes took 3.3 to 5.5 s, one lock 3.0 to 4.0 s. Striping did not win here: measure first. Delete both <code>synchronized</code> and none of five runs finished, each still going at 30 s. <b>Striping's price:</b> eviction is per stripe. Capacity 4 in 2 stripes: keys 0, 2 and 4 all land in stripe 0, so put(4) evicts 0 while stripe 1 is empty.</p>
+
+<h2>Eight common types the selector rows do not name</h2>
+
+<table>
+<thead><tr><th>Type</th><th>Idea and cost</th><th>Trap</th></tr></thead>
+<tbody>
+<tr><td>Search in a rotated sorted array</td><td>Binary search: one side of mid is always sorted; is the target in it? O(log n).</td><td>Test <code>a[lo] &lt;= a[mid]</code>, not <code>&lt;</code>: when lo equals mid that half is sorted.</td></tr>
+<tr><td>Trapping rain water</td><td>Two pointers: at the lower end, the highest bar seen on that side is the wall. O(n), O(1) space.</td><td>Moving the higher end; an <code>int</code> total.</td></tr>
+<tr><td>Bracket matching</td><td>A stack: each closer matches the latest unclosed opener. O(n).</td><td>A closer first pops an empty stack: test <code>isEmpty</code>.</td></tr>
+<tr><td>Grouping anagrams</td><td>Key each word by its 26 letter counts. O(total letters).</td><td>An <code>int[]</code> key compares by identity; make it a string.</td></tr>
+<tr><td>Minimum window, at most k distinct</td><td>A window counting what is still owed; grow until valid, shrink while valid (while broken, for k distinct). O(|s| + |t|).</td><td>Recording the minimum after the shrink broke the window.</td></tr>
+<tr><td>Largest rectangle in a histogram</td><td>Row 7's stack of rising heights; a popped bar's walls are i and the new top. O(n).</td><td>No 0 bar at the end: [1, 2, 3] gives 0, not 4.</td></tr>
+<tr><td>Maximum path sum in a tree</td><td>Row 9's template, returning the best downward sum. O(n).</td><td>A best of 0 fails when every value is negative.</td></tr>
+<tr><td>Copy a list with random pointers, clone a graph</td><td>A map from original to copy, filled before recursing. O(n), or O(V + E).</td><td>Mapping the copy after its neighbours recurses for ever on a cycle.</td></tr>
+</tbody></table>
+
+<h2>Two follow-ups worked to the end</h2>
+<p class="for">For: SDE-3, Staff.</p>
+
+<p>At SDE-3 the follow-up often decides the round (author's reading).</p>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; streaming top k (row 13)</span>
+<p><b>I:</b> Now the log never ends: report the k largest response times so far.</p>
+<p><b>C:</b> How large is k? One machine? [Asks what sets the memory.]</p>
+<p><b>I:</b> Up to 100; one.</p>
+<p><b>C:</b> A min-heap of the k largest; a value beating the top replaces it. O(log k) an update, about 7 steps at k = 100; memory k values, however long the stream. [Says cost and memory aloud.]</p>
+<p><b>I:</b> Ten machines?</p>
+<p><b>C:</b> Each sends its top k; the merge is exact. Not for "the k most frequent users": one can be eleventh everywhere and first in total. [Knows where the merge breaks.]</p></div>
+<pre>import java.util.Comparator;
+import java.util.List;
+import java.util.PriorityQueue;
+
+class TopK {
+  private final int k;
+  private final PriorityQueue&lt;Long&gt; heap = new PriorityQueue&lt;&gt;();
+
+  TopK(int k) {
+    if (k &lt; 1) throw new IllegalArgumentException("k &lt; 1");
+    this.k = k;
+  }
+
+  void add(long x) {                 // O(log k); memory: k values
+    if (heap.size() &lt; k) heap.add(x);
+    else if (x &gt; heap.peek()) {      // beats the smallest kept
+      heap.poll();
+      heap.add(x);
+    }
+  }
+
+  List&lt;Long&gt; top() {                 // O(k log k), largest first
+    return heap.stream().sorted(Comparator.reverseOrder()).toList();
+  }
+
+  public static void main(String[] args) {
+    TopK t = new TopK(3);
+    for (long ms : new long[] {120, 45, 300, 300, 80, 210}) t.add(ms);
+    System.out.println(t.top());
+  }
+}</pre>
+<p>It prints <code>[300, 300, 210]</code>; checked against a full sort on 3,000 random streams, merge included.</p>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; LRU with expiry</span>
+<p><b>I:</b> Add expiry to the LRU cache ("A design-a-class problem: the LRU cache" below): an entry dies ttl ms after its put.</p>
+<p><b>C:</b> Does a get extend it? One ttl? May I pass the time in, for tests? [Fixes the meaning; makes time testable.]</p>
+<p><b>I:</b> No, yes, yes.</p>
+<p><b>C:</b> Then get treats a dead entry as a miss and drops it: lazy expiry, no timer thread.</p>
+<p><b>I:</b> Full cache: the least recent key is alive, a newer one dead. Which goes?</p>
+<p><b>C:</b> The dead one; plain LRU would evict a live key and keep a dead one. Scanning is O(n) a put. With one ttl, keys die in put order, so a second map in put order yields them oldest first: O(1) amortised. A ttl per key needs a heap, O(log n). [Answers eviction order with each option's cost.]</p></div>
+<pre>import java.util.LinkedHashMap;
+
+class TtlLru&lt;K, V&gt; {
+  private final int cap;
+  private final long ttl;
+  private final LinkedHashMap&lt;K, V&gt; byUse =
+      new LinkedHashMap&lt;&gt;(16, 0.75f, true);  // least recent first
+  private final LinkedHashMap&lt;K, Long&gt; dies =
+      new LinkedHashMap&lt;&gt;();                 // oldest put first
+
+  TtlLru(int cap, long ttl) {
+    if (cap &lt; 1 || ttl &lt; 1) throw new IllegalArgumentException();
+    this.cap = cap;
+    this.ttl = ttl;
+  }
+
+  V get(K key, long now) {
+    Long t = dies.get(key);
+    if (t == null) return null;
+    if (t &gt; now) return byUse.get(key);      // a use: most recent
+    drop(key);                               // lazy expiry
+    return null;
+  }
+
+  void put(K key, V value, long now) {
+    drop(key);                               // a new ttl
+    while (!dies.isEmpty() &amp;&amp; dies.firstEntry().getValue() &lt;= now)
+      byUse.remove(dies.pollFirstEntry().getKey());  // dead go first
+    if (byUse.size() == cap) drop(byUse.firstEntry().getKey());
+    byUse.put(key, value);
+    dies.put(key, now + ttl);
+  }
+
+  private void drop(K key) {
+    byUse.remove(key);
+    dies.remove(key);
+  }
+
+  public static void main(String[] args) {
+    var c = new TtlLru&lt;String, Integer&gt;(2, 100);
+    c.put("a", 1, 0);
+    c.put("b", 2, 50);
+    c.get("a", 60);
+    c.put("c", 3, 120);                      // a died at 100; b is LRU
+    for (String k : new String[] {"a", "b", "c"})
+      System.out.println(k + " at 130: " + c.get(k, 130));
+  }
+}</pre>
+<p>It prints:</p>
+<pre>a at 130: null
+b at 130: 2
+c at 130: 3</pre>
+<p>Without the loop in <code>put</code>, b prints null: live b evicted, dead a kept. Brute-force model check: 180,000 random operations, 0 mismatches.</p>
+
+

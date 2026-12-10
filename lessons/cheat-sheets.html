@@ -1,0 +1,235 @@
+<!-- title: Cheat sheets | blurb: Four sheets, one per core round: the page you write before it, five moves, a paper drill and a box-by-box rubric. -->
+
+<p class="lede">A cheat sheet here is a page you write yourself and carry into the round, not a page to memorise. Each sheet gives the page to write by hand in the last ten minutes before the round, five moves in the order they are done, a drill you can run with a friend and a phone timer, and a rubric with one box per line to score a practice run. Times and counts come from the chapter named in each heading; where a number is the author's reading, the chapter says so.</p>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>These sheets are general study aids for a book. They do not predict what any company will ask or score, and companies differ in rules on notes and on AI during a round. If a round does not say what you may bring or use, assume nothing and ask in writing. Rules as read on 31 October 2026.</p></div>
+
+<div class="callout"><span class="tag">In this pack</span>
+<ul><li>C1 Recruiter call. C2 Coding. C3 System design. C4 Behavioural. Machine coding, hiring manager, offer and the AI round have no sheet here; their chapters' figures and tables serve instead.</li><li>Staff and Principal, no sheet: chapter 9's broker build and two review drills, chapter 14's rehearsal pass mark, chapter 17's review rubric and vision talk.</li></ul></div>
+<h2 style="break-before:page">C1. Recruiter call (chapter 4)</h2>
+<h3>The page you write</h3>
+<pre>Current: fixed ___  variable ___ (paid ___%)  PF ___  gratuity ___
+Expected fixed: ___ to ___      Notice: ___ days, buyout ___
+Level: ___    Why change: ______________________________
+Pitch (under a minute, my resume's words): ______________________
+Other processes: ____________    Office days: ____
+Stock: granted ___  vested ___  to vest ___  next vest ___
+Ask: levels, rounds and dates, who decides
+Staff, Principal: client, approved seat, reports to, who decides
+Stock ask: fixed ___ + grant ___ over 4 years = 4-yr total ___</pre>
+<h3>Five moves</h3>
+<ol>
+<li>Answer the nine questions in the order asked: background, as a pitch under a minute; current CTC; expected; notice; relocation and office days; other processes; why change; level; process and timeline. At expected (3rd), ask the level (8th) yourself first.</li>
+<li>State CTC by component, fixed first. Never round the variable up.</li>
+<li>Give expected pay as a fixed number with a range, after you know the level.</li>
+<li>Say your notice as your letter states it; mention a buyout only if the letter allows one.</li>
+<li>Close by asking the process, the timeline and who decides.</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Have a friend ask the nine questions and probes 10 and 11 in chapter 4's table, under a minute each, with a phone timer. Answer from the page, then repeat with the page face down while the friend pushes three times: a budget below your ask, a 30-day cut-off, a 30% cap on current pay. Score both runs; redo any line left empty.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Pitch: under a minute, in my resume's words</td><td class="box"></td></tr>
+<tr><td>Current CTC by component, and I said I will document it</td><td class="box"></td></tr>
+<tr><td>Level asked before naming expected pay</td><td class="box"></td></tr>
+<tr><td>Expected pay: a range for fixed pay</td><td class="box"></td></tr>
+<tr><td>Notice: what the letter says, and a question about the joining date</td><td class="box"></td></tr>
+<tr><td>Other processes: real stage and date, no invented offer; an offer stated as level and fixed pay, letter at offer stage</td><td class="box"></td></tr>
+<tr><td>Location: my real limit in one sentence</td><td class="box"></td></tr>
+<tr><td>Why change: one forward-looking fact, nothing bitter</td><td class="box"></td></tr>
+<tr><td>Close: process, timeline and who decides</td><td class="box"></td></tr>
+<tr><td>Rating probe: years from my resume's dates, then the scale, one piece of evidence, one limit</td><td class="box"></td></tr>
+<tr><td>Why us: one fact I checked in the posting, one fact about me that meets it; not pay, not brand</td><td class="box"></td></tr>
+</tbody></table>
+<p><b>Staff and Principal:</b> chapter 4's worked search-firm call; chapter 3's "The Staff and Principal resume" for the scope line.</p>
+<h2 style="break-before:page">C2. Coding round (chapter 7)</h2>
+<h3>The page you write</h3>
+<pre>My round is ___ minutes. Author's split of a 45-minute round, not a rule:
+Clock: 0-4 clarify | 4-9 brute force + pattern + go-ahead
+       9-29 code | 29-36 trace | 36-45 cost + follow-up
+Meta's 35 min, author's split: 0-3 | 3-7 | 7-24 code | 24-30 trace | 30-35
+Two problems in 35: stop the first at 17, whatever its state
+Nineteen patterns (chapter 7, "The pattern selector"): 1 two pointers,
+2 fast and slow pointers, 3 list relinking, 4 sliding window, 5 prefix
+sums and a map, 6 intervals and sweep line, 7 monotonic stack, 8 BFS and
+DFS, 9 tree recursion, 10 topological sort, 11 union-find, 12 binary
+search on the answer, 13 heap / top k / k-way merge, 14 backtracking,
+15 DP, 16 Dijkstra, 17 trie, 18 recognise only: bits, Fenwick,
+quickselect, 19 greedy. Also chapter 7: the LRU cache and "Java details
+that cost marks".
+n = 100,000: n squared = 10^10; n log n is about 1,660,964
+Problem: ____________  Pattern: ____________  Brute force cost: ________
+Edge cases: ______________________   Final time ____  space ____</pre>
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="The coding round as five segments from 0 to 45 minutes with boundaries at 4, 9, 29 and 36">
+<text x="20" y="18">Coding round, 45 minutes (the author's split)</text>
+<rect class="fl" x="20.0" y="30" width="46.2" height="34"/>
+<text x="43.1" y="52" text-anchor="middle">0-4</text>
+<line class="ln" x1="43.1" y1="64" x2="43.1" y2="73"/>
+<text x="43.1" y="84" text-anchor="middle">Clarify</text>
+<rect class="fl" x="66.2" y="30" width="57.8" height="34"/>
+<text x="95.1" y="52" text-anchor="middle">4-9</text>
+<line class="ln" x1="95.1" y1="64" x2="95.1" y2="89"/>
+<text x="95.1" y="100" text-anchor="middle">Brute + pattern</text>
+<rect class="fl" x="124.0" y="30" width="231.1" height="34"/>
+<text x="239.6" y="52" text-anchor="middle">9-29</text>
+<line class="ln" x1="239.6" y1="64" x2="239.6" y2="73"/>
+<text x="239.6" y="84" text-anchor="middle">Code</text>
+<rect class="fl" x="355.1" y="30" width="80.9" height="34"/>
+<text x="395.6" y="52" text-anchor="middle">29-36</text>
+<line class="ln" x1="395.6" y1="64" x2="395.6" y2="89"/>
+<text x="395.6" y="100" text-anchor="middle">Trace</text>
+<rect class="fa" x="436.0" y="30" width="104.0" height="34"/>
+<text x="488.0" y="52" text-anchor="middle" fill="#fff">36-45</text>
+<line class="ln" x1="488.0" y1="64" x2="488.0" y2="73"/>
+<text x="540.0" y="84" text-anchor="end">Cost + follow-up</text>
+</svg><figcaption>Figure C.1. The author's split of a 45-minute coding round (chapter 7; no source gives a split). Write the five boundaries on your page and glance at them at minutes 9, 29 and 36.</figcaption></figure>
+<h3>Five moves</h3>
+<ol>
+<li>Clarify inputs, limits and examples in minutes 0 to 4, before touching code.</li>
+<li>State the brute force and its cost, then name the pattern by minute 9.</li>
+<li>Agree the plan out loud before you write.</li>
+<li>Code from minute 9 to 29, then trace one example and two edge cases by hand.</li>
+<li>State time and space, then take the follow-up; for each pattern the first one is "what if it does not fit, or arrives as a stream" (chapter 7, "Follow-ups after each solved problem").</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Pick a problem from the chapter 7 list. Cover the solution, set a 45-minute timer and say every step aloud to a friend or an empty chair. Score with the rubric; repeat the weakest box in two days.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Problem solving: clarified and chose a pattern</td><td class="box"></td></tr>
+<tr><td>Coding: clean, ran without edits</td><td class="box"></td></tr>
+<tr><td>Verification: traced an example and an edge case</td><td class="box"></td></tr>
+<tr><td>Follow-up: said what changes when the input is too big, streaming or online</td><td class="box"></td></tr>
+<tr><td>Communication: talked the plan before the code</td><td class="box"></td></tr>
+</tbody></table>
+<p><b>Staff and Principal:</b> chapter 7, "Coding at Staff and Principal": the timed medium (five of five inside 35 minutes, its three tests run) and the code-reading screen.</p>
+<h2 style="break-before:page">C3. System design (chapter 11)</h2>
+<h3>The page you write</h3>
+<pre>Clock: 0-5 clarify | 5-10 estimate | 10-15 API + data
+       15-28 design | 28-40 deep dives | 40-45 wrap up
+Seconds a day: 86,400    Peak factor: 3 (say it is yours)
+Retries: 3 tries in each of 5 layers = 3^5 = 243; budget 10%
+Quorum N,R,W = 3,2,2     Majority of five = 3
+Writes/s ___ peak ___  Reads/s ___ peak ___  Storage a year ___ so ____
+Per node (author's estimate, not measured): app server 1,000 real
+requests/s; cache 50,000 ops/s; database 1,000 write transactions or
+2,000 missed reads/s; log node 10,000 writes/s; hot row 500/s (16/s
+with a 62 ms sync commit). Size at 1.5 x peak / budget.
+Add-ons: chapter 11, "Recovery, SLOs and migrations: one table" and
+"Overload: retry budgets, deadlines, shedding, breakers".
+Behind? Cut API detail, fold the data model into labels,
+shorten the estimate.</pre>
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="The system design interview as six segments from 0 to 45 minutes with boundaries at 5, 10, 15, 28 and 40">
+<text x="20" y="18">System design, 45 minutes</text>
+<rect class="fl" x="20.0" y="30" width="57.8" height="34"/>
+<text x="48.9" y="52" text-anchor="middle">0-5</text>
+<line class="ln" x1="48.9" y1="64" x2="48.9" y2="73"/>
+<text x="60.0" y="84" text-anchor="middle">Clarify</text>
+<rect class="fl" x="77.8" y="30" width="57.8" height="34"/>
+<text x="106.7" y="52" text-anchor="middle">5-10</text>
+<line class="ln" x1="106.7" y1="64" x2="106.7" y2="89"/>
+<text x="106.7" y="100" text-anchor="middle">Estimate</text>
+<rect class="fl" x="135.6" y="30" width="57.8" height="34"/>
+<text x="164.4" y="52" text-anchor="middle">10-15</text>
+<line class="ln" x1="164.4" y1="64" x2="164.4" y2="105"/>
+<text x="164.4" y="116" text-anchor="middle">API + data</text>
+<rect class="fl" x="193.3" y="30" width="150.2" height="34"/>
+<text x="268.4" y="52" text-anchor="middle">15-28</text>
+<line class="ln" x1="268.4" y1="64" x2="268.4" y2="73"/>
+<text x="268.4" y="84" text-anchor="middle">Design</text>
+<rect class="fl" x="343.6" y="30" width="138.7" height="34"/>
+<text x="412.9" y="52" text-anchor="middle">28-40</text>
+<line class="ln" x1="412.9" y1="64" x2="412.9" y2="89"/>
+<text x="412.9" y="100" text-anchor="middle">Deep dives</text>
+<rect class="fa" x="482.2" y="30" width="57.8" height="34"/>
+<text x="511.1" y="52" text-anchor="middle" fill="#fff">40-45</text>
+<line class="ln" x1="511.1" y1="64" x2="511.1" y2="105"/>
+<text x="500.0" y="116" text-anchor="middle">Wrap</text>
+</svg><figcaption>Figure C.2. The 45-minute system-design clock. Put the boundaries in the margin of your page.</figcaption></figure>
+<h3>Five moves</h3>
+<ol>
+<li>Spend five minutes on clarifying scope and the one thing the system must do well.</li>
+<li>Estimate load: writes and reads a second, peak at 3x, storage a year; end each with "so".</li>
+<li>Sketch the API and the data model, then the main blocks.</li>
+<li>Go deep on two failure or scale problems, with the mechanism named.</li>
+<li>Wrap with the decisions you would defend, the main risk and what breaks first at ten times.</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Blank page, phone timer, friend. Design a URL shortener (100 million links a month, 100 reads per write, 30-day month). Check against about 38.6 writes a second, 116 peak, 3,858 reads a second, 11,574 peak. Stop at each boundary.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Scope: in-list and out-list agreed, targets as numbers</td><td class="box"></td></tr>
+<tr><td>Numbers: exact day, every estimate ends in "so"</td><td class="box"></td></tr>
+<tr><td>Blocks: each box justified by a number or a requirement</td><td class="box"></td></tr>
+<tr><td>Mechanism: why this key, cache or quorum, in a sentence</td><td class="box"></td></tr>
+<tr><td>Failure: a component dies, a step half-completes, overload, each with the user-visible effect</td><td class="box"></td></tr>
+<tr><td>Depth: two deep dives, each with a decision and its cost</td><td class="box"></td></tr>
+<tr><td>Staff signals: cost, migration, owner and the out-list, unprompted</td><td class="box"></td></tr>
+<tr><td>Delivery: decisions summarised aloud; recovered cleanly when redirected</td><td class="box"></td></tr>
+</tbody></table>
+<p><b>Staff and Principal:</b> chapter 11's worked Staff product round, its Staff cost prompt, its two handed-over pages and its three questions for an unfamiliar page; score a review on chapter 17's "The review rubric". Staff gate (chapter 5, part C): one recorded 45-minute review of a doc you have not read, 5 of 6 rows, "Found the load-bearing flaw" among them.</p>
+<h2 style="break-before:page">C4. Behavioural (chapter 15)</h2>
+<h3>The page you write</h3>
+<pre>Story = 120 seconds at most. Action beat = about 60 seconds (50%).
+Author's plan.
+Stories: S1 design ___ S2 incident ___ S3 lost ___ S4 won ___
+         S5 led ___ S6 not built ___ S7 grew ___ S8 my fault ___
+Beats: 0:00 situation | 0:15 task | 0:25 action (60 s) | 1:25 result
+       1:45 reflection | stop at 2:00
+Competencies: scope, ownership, conflict and disagreement, ambiguity, growth,
+collaboration and leadership, judgement
+Follow-up ladder: what did I do; what did others do; where is the
+number from; what else did I consider; who disagreed; six months later;
+what I would change; what if the other team said no</pre>
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="One behavioural story across 120 seconds with boundaries at 15, 25, 85 and 105 seconds; the action takes 60 seconds">
+<text x="20" y="18">One story, 120 seconds</text>
+<rect class="fl" x="20.0" y="30" width="65.0" height="34"/>
+<text x="52.5" y="52" text-anchor="middle">0-15</text>
+<line class="ln" x1="52.5" y1="64" x2="52.5" y2="73"/>
+<text x="52.5" y="84" text-anchor="middle">Situation + stake</text>
+<rect class="fl" x="85.0" y="30" width="43.3" height="34"/>
+<text x="106.7" y="52" text-anchor="middle">15-25</text>
+<line class="ln" x1="106.7" y1="64" x2="106.7" y2="89"/>
+<text x="106.7" y="100" text-anchor="middle">Task</text>
+<rect class="fl" x="128.3" y="30" width="260.0" height="34"/>
+<text x="258.3" y="52" text-anchor="middle">25-85</text>
+<line class="ln" x1="258.3" y1="64" x2="258.3" y2="105"/>
+<text x="258.3" y="116" text-anchor="middle">Action</text>
+<rect class="fl" x="388.3" y="30" width="86.7" height="34"/>
+<text x="431.7" y="52" text-anchor="middle">85-105</text>
+<line class="ln" x1="431.7" y1="64" x2="431.7" y2="73"/>
+<text x="431.7" y="84" text-anchor="middle">Result + number</text>
+<rect class="fa" x="475.0" y="30" width="65.0" height="34"/>
+<text x="507.5" y="52" text-anchor="middle" fill="#fff">105-120</text>
+<line class="ln" x1="507.5" y1="64" x2="507.5" y2="89"/>
+<text x="540.0" y="100" text-anchor="end">Reflection</text>
+</svg><figcaption>Figure C.3. The 120-second story budget (the author's plan, not a company rule); the action segment takes 60 seconds, 50%.</figcaption></figure>
+<h3>Five moves</h3>
+<ol>
+<li>Open with the headline and the stakes in the first two sentences.</li>
+<li>Say "I" for the actions, and name the option you rejected and its cost.</li>
+<li>Give one number against a baseline, and say how it was measured.</li>
+<li>Close with what you changed afterwards.</li>
+<li>Expect follow-ups such as "what exactly did you do?" and "how did you know?"; know both answers before you start.</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Time each story with a phone and stop at 2:00. A friend asks the eight follow-up rungs in order; mark the rung where you said "we". A story goes back to the bank until it is solid on all seven rows.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Headline and stakes in the first two sentences</td><td class="box"></td></tr>
+<tr><td>"I" for the main action</td><td class="box"></td></tr>
+<tr><td>Option rejected and cost named</td><td class="box"></td></tr>
+<tr><td>A number against a baseline, with how it was measured</td><td class="box"></td></tr>
+<tr><td>Reflection I acted on</td><td class="box"></td></tr>
+<tr><td>Survived two follow-ups</td><td class="box"></td></tr>
+<tr><td>Scope matches my target level's row</td><td class="box"></td></tr>
+</tbody></table>
+<p><b>Staff and Principal:</b> chapter 15, "Stories at Staff and Principal scope". Staff: Farhan's seven-team story (S5) under three probes, and his S3, S6, S7 and failed bet (S8), each inside one organisation and told to a director. Principal: Lakshmi's rewrite (S5) and Devika story (S7) in chapter 17; Nisha's S3 and S6 at company scope; her failed bet (S8) is in chapter 17.</p>
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Chapters 4, 6, 8 and 10 of this book, each of which lists the primary sources for its own times and counts.</li>
+</ol></div>

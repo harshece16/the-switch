@@ -1,0 +1,586 @@
+<!-- title: System design: more (web) | blurb: Material moved out of the PDF in edition 6, kept for the website: Designs 1, 2, 4, 5 and 7 in full, leases and fencing, leader election, the orchestrated saga, idempotency keys and the outbox. -->
+
+<p>Chapter 11 keeps the payments ledger (Design 3) and notifications (Design 6) in full. These five designs moved here whole, with their figures, code and Operate-it blocks; a one-page card for each is in "Design cards". Section names such as "consistency" and "rate limiter" refer to chapter 11. Every volume, price and count is invented.</p>
+
+<h2>Design 1: a URL shortener</h2>
+
+<p><b>Goal.</b> By the end of this section you can design a service that turns a long URL into a short code and redirects the code, justify each box with a number, and name the one product decision (301 or 302) that changes what the service can measure.</p>
+
+<p><b>Requirements (agreed in the first five minutes).</b> Create a short code for a long URL; redirect a code to its URL; optionally take a custom alias and an expiry; delete a link. A code, once issued, is never reused for another URL. Redirect p99 under 100 ms is an assumption and is said as one. Out of scope, said aloud: click analytics, abuse scanning, login.</p>
+
+<p><b>Estimate.</b> Assumption: 100 million new links a month and a hundred reads per write. Computed: 38.6 writes a second average, 116 at peak (factor three); 3,858 reads a second average, 11,574 at peak. Five years of links is 6.0 billion rows; at an assumed 500 bytes a row that is 3.0 TB. So: reads dominate by a hundred to one, a cache in front pays for itself, and the data is small enough for a few shards.</p>
+
+<p><b>Interface and data.</b> <code>POST /v1/urls</code> takes the long URL and optional alias and expiry and returns 201 with the code; a client that retries sends an idempotency key. <code>GET /{code}</code> returns a redirect with a Location header. <code>DELETE /v1/urls/{code}</code> returns 204. One table, <code>urls(code, long_url, owner_id, created_at, expires_at)</code>, keyed and sharded by <code>code</code>.</p>
+
+<p>The architecture figure shows every box. The CDN, the rate limiter and the expiry sweeper are dashed because they are optional extensions, not needed to meet the numbers.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 292" role="img" aria-label="Architecture of the URL shortener: client, load balancer, app tier, cache, sharded key-value store, ID block service, optional rate limiter, CDN and expiry sweeper"><defs><marker id="ah14" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><rect class="fl" x="10" y="125" width="70" height="44" rx="3"/><text x="45" y="151" text-anchor="middle">Client</text><rect class="fl" x="115" y="125" width="50" height="44" rx="3"/><text x="140" y="151" text-anchor="middle">LB</text><rect class="fl" x="200" y="115" width="100" height="64" rx="3"/><text x="250" y="144.5" text-anchor="middle">App tier</text><text x="250" y="157.5" text-anchor="middle">stateless</text><rect class="fl" x="200" y="28" width="100" height="40" rx="3" stroke-dasharray="4 3"/><text x="250" y="52" text-anchor="middle">Rate limiter</text><rect class="fl" x="200" y="222" width="100" height="44" rx="3"/><text x="250" y="241.5" text-anchor="middle">ID block</text><text x="250" y="254.5" text-anchor="middle">service</text><rect class="fl" x="345" y="32" width="115" height="56" rx="3"/><text x="402.5" y="57.5" text-anchor="middle">Cache (Redis)</text><text x="402.5" y="70.5" text-anchor="middle">key = code</text><rect class="fl" x="345" y="172" width="115" height="64" rx="3"/><text x="402.5" y="195" text-anchor="middle">KV store</text><text x="402.5" y="208" text-anchor="middle">sharded by code</text><text x="402.5" y="221" text-anchor="middle">replicated</text><rect class="fl" x="500" y="172" width="55" height="44" rx="3" stroke-dasharray="4 3"/><text x="527.5" y="191.5" text-anchor="middle">Expiry</text><text x="527.5" y="204.5" text-anchor="middle">sweeper</text><rect class="fl" x="115" y="32" width="60" height="40" rx="3" stroke-dasharray="4 3"/><text x="145" y="56" text-anchor="middle">CDN</text><polyline class="ln" points="80,147 115,147" marker-end="url(#ah14)"/><polyline class="ln" points="165,147 200,147" marker-end="url(#ah14)"/><polyline class="ln" points="250,115 250,68" stroke-dasharray="4 3" marker-end="url(#ah14)"/><text x="256" y="95" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">check</text><polyline class="ln" points="300,130 345,70" marker-end="url(#ah14)"/><text x="322" y="114" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">get/fill/del</text><polyline class="ln" points="300,165 345,195" marker-end="url(#ah14)"/><text x="305" y="186" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">miss, write</text><polyline class="ln" points="250,179 250,222" marker-end="url(#ah14)"/><text x="256" y="204" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">block</text><polyline class="ln" points="500,196 460,196" marker-end="url(#ah14)"/><text x="478" y="190" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">drop</text><polyline class="ln" points="45,125 45,52 115,52" stroke-dasharray="4 3" marker-end="url(#ah14)"/><text x="38" y="44" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">301 only</text><text x="280" y="284" text-anchor="middle">Dashed boxes are optional. Reads (3,858/s average) go cache first, store on a miss.</text></svg><figcaption>Figure A8.1. URL shortener, boxes and arrows. Reads go to the cache and fall to the sharded store; creates take an ID from a block service and write the store, then fill the cache.</figcaption></figure>
+
+<p><b>The code.</b> Take a number from a counter and write it in base 62 (digits and upper and lower case letters). Python gives the key space: 6 characters hold 56.8 billion codes, 7 hold 3.52 trillion, 8 hold 218 trillion. At 6.0 billion links in five years, six characters would be about 11% full and seven are very comfortable. Sequential codes can be enumerated: anyone can walk the codes in order and read every link, including private ones. If links must not be guessable, use random 7-character codes from a secure random source with an insert-if-absent check (at 6.0 billion links out of 3.52 trillion codes, one random guess hits a live link with probability 0.17%, so rate-limit repeated misses), or pass the counter through a keyed permutation so consecutive IDs look unrelated and still never collide. Either costs the plain ordering of IDs. Do not hash the long URL to make the code: two users shortening the same address would share a code, and any collision needs a retry path. Nor hand out one number per request from one counter: an ID block service gives each app server a block, say 1,000 numbers, so a short outage of it does not stop creates.</p>
+
+<p><b>The redirect, step by step.</b> The next figure follows one redirect. The row is checked for expiry on every read, not only by a sweeper, so an expired link cannot be served in the gap before the sweep.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 310" role="img" aria-label="Sequence of a redirect: client request, cache lookup, store read on a miss, cache fill, 302 response"><defs><marker id="ah15" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="aha15" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="24" y="6" width="92" height="26" rx="3"/><text x="70" y="23" text-anchor="middle">Client</text><line class="ln" x1="70" y1="32" x2="70" y2="264" stroke-dasharray="3 3"/><rect class="fl" x="169" y="6" width="92" height="26" rx="3"/><text x="215" y="23" text-anchor="middle">App (behind LB)</text><line class="ln" x1="215" y1="32" x2="215" y2="264" stroke-dasharray="3 3"/><rect class="fl" x="314" y="6" width="92" height="26" rx="3"/><text x="360" y="23" text-anchor="middle">Cache</text><line class="ln" x1="360" y1="32" x2="360" y2="264" stroke-dasharray="3 3"/><rect class="fl" x="449" y="6" width="92" height="26" rx="3"/><text x="495" y="23" text-anchor="middle">KV store</text><line class="ln" x1="495" y1="32" x2="495" y2="264" stroke-dasharray="3 3"/><polyline class="ln" points="70,62 215,62" marker-end="url(#ah15)"/><text x="142.5" y="57" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">1 GET /abc</text><polyline class="ln" points="215,92 360,92" marker-end="url(#ah15)"/><text x="287.5" y="87" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">2 get(abc)</text><polyline class="ln" points="360,122 215,122" stroke-dasharray="4 3" marker-end="url(#ah15)"/><text x="287.5" y="117" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">3 URL (hit) or miss</text><polyline class="ln" points="215,152 495,152" marker-end="url(#ah15)"/><text x="355" y="147" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">4 read(abc), on miss</text><polyline class="ln" points="495,182 215,182" stroke-dasharray="4 3" marker-end="url(#ah15)"/><text x="355" y="177" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">5 row, or none</text><polyline class="ln" points="215,212 360,212" marker-end="url(#ah15)"/><text x="287.5" y="207" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">6 set(abc), on miss</text><polyline class="ac" points="215,242 70,242" stroke-dasharray="4 3" marker-end="url(#aha15)"/><text x="142.5" y="237" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">7 302 Location: URL</text><text x="20" y="284" text-anchor="start">No row, or expires_at already past: 404 or 410, never a redirect.</text><text x="20" y="302" text-anchor="start">Steps 4 to 6 happen on a miss only; a hit is steps 1, 2, 3 and 7.</text></svg><figcaption>Figure A8.2. The redirect path. A hit is four messages; a miss adds a store read and a cache fill. The row is checked for expiry on every read.</figcaption></figure>
+
+<p><b>Components and failures (SDE-2).</b> A stateless app tier behind the load balancer; a Redis cache keyed by code, with a time-to-live of the lesser of a day and the link's expiry; a key-value store sharded by code on a consistent-hash ring, replicated. Cache down: every read goes to the store, and the cache can die at the peak, so size the store for 11,574 a second, not the 3,858 average, and say so; the six shards below are sized for exactly that. ID service down: creates fail, redirects keep working, and prefetched blocks cover a short outage. A viral link: one code takes most reads, the cache absorbs it, and a small in-process cache on each app server stops that one key from loading the cache node. Delete: the app deletes the row, then the cache key; a reader that misses just after reads a replica that still has the row. The mitigation is a short TTL and writing the delete as a tombstone, a marker that replicas honour.</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>At minute 12 an invented candidate is asked: "Should the redirect be 301 or 302?" They answer: "A 301 says permanent, so browsers and CDNs may keep it and reuse it without asking us again. That is cheap, and it means I lose those clicks for analytics and cannot change or delete the target for people who already cached it. A 302 is not reused unless I add explicit cache headers, in which case I choose how long. Caching behaviour varies by client, so either way I set Cache-Control myself. Since analytics is out of scope today I would pick 302 with a short max-age, and say that a 301 is the cost saving if we later decide not to count." (This is the author's simplified reading of HTTP caching, in which a 301 is cacheable by default and a 302 only with explicit freshness headers; the standards text was not opened for this chapter.)</p></div>
+
+<p><b>Senior depth (adds).</b> Consistency: a create must be visible to the next redirect in the same region. R + W &gt; N does not give that (chapter 11, consistency), so return the code only after the shard's primary has committed it, and when a replica read misses, check the primary before answering 404; cache a 404 for a few seconds at most. A stale replica then costs one extra primary read and never a wrong "not found". Abuse: a token bucket on creates per user (chapter 11, rate limiter) and a blocklist check on create. Capacity: if one shard serves 2,000 reads a second (an assumption, not a measured figure), the 11,574 peak needs 11,574 / 2,000 = 5.8, so six shards, each a primary and two replicas: 18 nodes. At ten times the traffic, reads reach 115,741 a second at peak; the cache has to hold the working set, and the ID block service is the next bottleneck.</p>
+
+<div class="callout"><span class="tag">Operate it · Design 1: URL shortener</span>
+<ul>
+<li><b>Roll out and roll back.</b> Deploy the app tier to 1% of instances, compare redirect error rate and p99 with the rest for 15 minutes (the canary compares against a control), then 25%, then all. A schema or key-space change goes behind a flag. Roll back by re-pointing the load balancer at the previous image: minutes, no data change.</li>
+<li><b>Blast radius.</b> The code counter is the dangerous part: hand each app instance a block of 1,000 codes, so a bad counter deploy can burn at most one block per instance and never reuses a code. One shard lost takes 1/N of the codes, not all of them; the cache absorbs reads for popular links meanwhile.</li>
+<li><b>Watch.</b> Page on redirect error rate above 1% for 5 minutes. Ticket on cache hit rate under 90% (a cold cache doubles store reads) and on create failures. Black-box probe: a synthetic link fetched every 30 seconds from outside.</li>
+<li><b>Monthly cost line.</b> Assumed: 18 store nodes, six shards of three copies (Rs 7.2 lakh), 8 app servers (Rs 96,000), 3 cache nodes (Rs 48,000), redirect egress at an assumed 500 bytes a redirect (headers plus a small body): 3,858 a second x 2,592,000 seconds = 10.0 billion redirects x 500 B = 5.0 TB at Rs 6.4 per GB (Rs 32,000). Total about Rs 8.96 lakh a month; the store nodes dominate. Two copies instead of three is about Rs 6.56 lakh, and gives up surviving a second loss during a repair. Storage is inside the node price: 9 TB with copies over 18 nodes is 0.5 TB a node, under the 1 TB the price includes.</li>
+</ul></div>
+
+<h2>Design 2: a news feed</h2>
+
+<p><b>Goal.</b> By the end of this section you can design a feed, compute why pushing every post to every follower is the bottleneck, and explain the push/pull split that follows from the numbers.</p>
+
+<p><b>Requirements.</b> Authors post text and media; followers see posts newest first (ranking is out of scope, said aloud). Feed read p99 under 300 ms is an assumption; the Dynamo paper's 300 ms at the 99.9th percentile is its own service target, not a rule. A user's own post shows in their feed at once (read-your-writes). Delivery to followers within seconds is acceptable.</p>
+
+<p><b>Estimate.</b> Assumptions: 300 million daily users, five feed reads each, 50 million posts a day, 200 followers per author on average. Computed: feed reads 17,361 a second average, 52,083 at peak; post writes 578.7 a second (50,000,000 / 86,400); if every post is pushed to every follower, 578.7 x 200 = 115,741 writes a second on the mean and 347,222 at a peak factor of three. Both are too kind. Posting peaks harder than three times (events and time zones bunch it): 578,704 a second at 5 times, 1,157,407 at 10 (the author's what-ifs). And the mean hides the tail, because follower counts are heavy-tailed. In an invented split the top 1% of authors hold 60% of follow edges: 12,000 followers each (0.6 x 200 / 0.01), everyone else about 81 (0.4 x 200 / 0.99 = 80.8). Pushing only the 99% costs 578.7 x 0.99 x 80.8 = 46,296 writes a second on the mean (the same as 578.7 x 200 x 0.4, since the 99% hold 40% of the edges), 138,889 at three times and 462,963 at ten times, while one post by a 20-million-follower account would be 20,000,000 writes, 1,000 seconds at 20,000 a second. Timeline memory: 800 post IDs at 8 bytes is 6.4 KB a user, 1.92 TB for 300 million users, but that is raw payload only. In-memory lists carry per-element overhead, taken here as 1.5 to 2.5 times the payload, and 2 to 3 copies are kept for failover, so 1.92 x 1.5 x 2 = 5.8 TB at the low end and 1.92 x 2.5 x 3 = 14.4 TB at the high end: about 6 to 15 TB, an author's estimate. At an assumed 64 GB of usable memory per node that is 90 to 225 nodes, and keeping lists only for users active in the last 30 days (state it) shrinks it in proportion. So: the bottleneck is the fan-out write under peak and skew, not the post write, and the timeline cache is a real cost line, not a footnote.</p>
+
+<p><b>The decision the numbers force.</b> Push (fan-out on write) for ordinary authors: when they post, a worker adds the post ID to each follower's timeline list, so a read is one list fetch. Pull (fan-out on read) for accounts with very many followers: their posts stay in their own list and are merged in when a follower reads. The threshold, for example 10,000 followers, is an assumption and can move. Workers also read the follower list a page at a time, so one large author does not hold a worker for minutes (the author's reading of the design, not a published figure).</p>
+
+<p><b>Interface and data.</b> <code>POST /v1/posts</code> returns 201 and a post_id. <code>GET /v1/feed?cursor=...&amp;limit=20</code> returns items and a next cursor. The cursor is an opaque position (post ID, or time plus ID), never an offset, so a new post arriving mid-scroll does not shift pages. <code>PUT</code> and <code>DELETE /v1/follows/{user_id}</code> manage follows. Tables: <code>posts(post_id, author_id, created_at, text, media_key)</code> sharded by post_id; <code>follows(follower_id, followee_id)</code> with a second index on followee for fan-out; and the timeline, a list of at most 800 post IDs per user in Redis (the cap is an assumption).</p>
+
+<p>The architecture figure draws both paths. The write path is the top chain, ending in the timeline cache; the read path is the bottom chain; media goes around both, direct to blob storage, and is read through a CDN.</p>
+
+<figure class="fig" style="max-width:68%;margin-left:auto;margin-right:auto"><svg viewBox="0 0 560 396" role="img" aria-label="Architecture of the news feed: write path through post service, queue and fan-out workers into a timeline cache; read path through the feed service; media through blob store and CDN"><defs><marker id="ah16" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><rect class="fl" x="10" y="150" width="55" height="44" rx="3"/><text x="37.5" y="176" text-anchor="middle">Client</text><rect class="fl" x="85" y="150" width="45" height="44" rx="3"/><text x="107.5" y="176" text-anchor="middle">LB</text><rect class="fl" x="165" y="30" width="100" height="44" rx="3"/><text x="215" y="56" text-anchor="middle">Post service</text><rect class="fl" x="165" y="100" width="100" height="38" rx="3"/><text x="215" y="123" text-anchor="middle">Queue</text><rect class="fl" x="165" y="164" width="100" height="44" rx="3"/><text x="215" y="183.5" text-anchor="middle">Fan-out</text><text x="215" y="196.5" text-anchor="middle">workers</text><rect class="fl" x="310" y="164" width="100" height="44" rx="3"/><text x="360" y="190" text-anchor="middle">Follow store</text><rect class="fl" x="310" y="236" width="110" height="44" rx="3"/><text x="365" y="255.5" text-anchor="middle">Timeline cache</text><text x="365" y="268.5" text-anchor="middle">800 IDs a user</text><rect class="fl" x="165" y="300" width="100" height="44" rx="3"/><text x="215" y="326" text-anchor="middle">Feed service</text><rect class="fl" x="310" y="296" width="100" height="30" rx="3" stroke-dasharray="4 3"/><text x="360" y="315" text-anchor="middle">Ranking</text><rect class="fl" x="470" y="30" width="85" height="314" rx="3"/><text x="512.5" y="184.5" text-anchor="middle">Post store</text><text x="512.5" y="197.5" text-anchor="middle">by post_id</text><rect class="fl" x="165" y="358" width="100" height="32" rx="3"/><text x="215" y="378" text-anchor="middle">Blob store</text><rect class="fl" x="310" y="358" width="100" height="32" rx="3"/><text x="360" y="378" text-anchor="middle">CDN</text><polyline class="ln" points="130,172 147,172 147,52 165,52" marker-end="url(#ah16)"/><polyline class="ln" points="147,172 147,322 165,322" marker-end="url(#ah16)"/><polyline class="ln" points="265,52 470,52" marker-end="url(#ah16)"/><text x="370" y="46" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">write post</text><polyline class="ln" points="215,74 215,100" marker-end="url(#ah16)"/><text x="221" y="92" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">post.created</text><polyline class="ln" points="215,138 215,164" marker-end="url(#ah16)"/><polyline class="ln" points="265,186 310,186" marker-end="url(#ah16)"/><text x="288" y="180" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">read</text><polyline class="ln" points="265,200 280,200 280,250 310,250" marker-end="url(#ah16)"/><text x="240" y="226" text-anchor="start">push ID</text><polyline class="ln" points="265,306 290,306 290,268 310,268" marker-end="url(#ah16)"/><polyline class="ln" points="265,318 310,318" stroke-dasharray="4 3" marker-end="url(#ah16)"/><polyline class="ln" points="265,338 470,338" marker-end="url(#ah16)"/><text x="370" y="352" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">hydrate by ID</text><polyline class="ln" points="37,194 37,374 165,374" marker-end="url(#ah16)"/><text x="44" y="368" text-anchor="start">signed-URL upload</text><polyline class="ln" points="310,374 265,374" marker-end="url(#ah16)"/></svg><figcaption>Figure A8.3. News feed, boxes and arrows. The write path ends in per-user timeline lists; the read path reads a list and fetches post bodies by ID. Dashed boxes are optional.</figcaption></figure>
+
+<p><b>Failures (SDE-2).</b> Fan-out lag: a follower sees a post late. The requirements allow seconds; measure the lag as the SLO. A duplicate from the queue pushes the same post ID twice; the timeline list dedupes by post ID. A deleted post still in timelines: the read path hydrates by ID and filters what no longer exists. Loss of the timeline cache: rebuild a user's list by pulling, expensive once, then pushed again. The author's own post is written to the author's list synchronously, which is how read-your-writes holds without waiting for the queue.</p>
+
+<p>The next figure shows the decision itself, and the read path that makes it work.</p>
+
+<figure class="fig" style="max-width:68%;margin-left:auto;margin-right:auto"><svg viewBox="0 0 560 340" role="img" aria-label="Flow of a new post: stored, queued, fan-out worker decides push or skip by follower count; the read path merges the user timeline with celebrity lists"><defs><marker id="ah17" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><text x="10" y="14" text-anchor="start" style="fill:#1e3bd4;">Write path</text><rect class="fl" x="10" y="24" width="110" height="44" rx="3"/><text x="65" y="50" text-anchor="middle">Author posts</text><rect class="fl" x="165" y="24" width="130" height="44" rx="3"/><text x="230" y="43.5" text-anchor="middle">Post store</text><text x="230" y="56.5" text-anchor="middle">+ queue message</text><rect class="fl" x="340" y="24" width="120" height="44" rx="3"/><text x="400" y="50" text-anchor="middle">Fan-out worker</text><polyline class="ln" points="120,46 165,46" marker-end="url(#ah17)"/><polyline class="ln" points="295,46 340,46" marker-end="url(#ah17)"/><rect class="fa" x="330" y="100" width="140" height="44" rx="3"/><text style="fill:#fff" x="400" y="126" text-anchor="middle">followers &gt; 10,000?</text><polyline class="ln" points="400,68 400,100" marker-end="url(#ah17)"/><rect class="fl" x="120" y="176" width="190" height="48" rx="3"/><text x="215" y="197.5" text-anchor="middle">Push post ID into each</text><text x="215" y="210.5" text-anchor="middle">follower timeline list</text><rect class="fl" x="370" y="176" width="180" height="48" rx="3"/><text x="460" y="197.5" text-anchor="middle">Skip the push; the post</text><text x="460" y="210.5" text-anchor="middle">stays in author list</text><polyline class="ln" points="330,122 215,122 215,176" marker-end="url(#ah17)"/><text x="270" y="116" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">no</text><polyline class="ln" points="470,122 520,122 520,176" marker-end="url(#ah17)"/><text x="500" y="116" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">yes</text><text x="10" y="252" text-anchor="start" style="fill:#1e3bd4;">Read path</text><rect class="fl" x="10" y="262" width="100" height="44" rx="3"/><text x="60" y="288" text-anchor="middle">Feed request</text><rect class="fl" x="150" y="262" width="200" height="44" rx="3"/><text x="250" y="281.5" text-anchor="middle">Read my list, add the lists</text><text x="250" y="294.5" text-anchor="middle">of celebrities I follow</text><rect class="fl" x="390" y="262" width="160" height="44" rx="3"/><text x="470" y="281.5" text-anchor="middle">Merge, sort, hydrate</text><text x="470" y="294.5" text-anchor="middle">bodies by ID</text><polyline class="ln" points="110,284 150,284" marker-end="url(#ah17)"/><polyline class="ln" points="350,284 390,284" marker-end="url(#ah17)"/><text x="280" y="330" text-anchor="middle">Push for all: 115,741 writes/s on average; one 20M-follower post is 20,000,000 writes.</text></svg><figcaption>Figure A8.4. News feed data flow. Ordinary authors are pushed into follower timelines when they post; accounts above the threshold are merged in at read time. The 10,000 threshold is an assumption.</figcaption></figure>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>An invented candidate sets the threshold at 10,000 followers, then says: "If it is set too low I do a read-time merge with many lists for every feed read, which costs latency; too high and one post floods the queue. I will start at 10,000, watch the queue lag and the merge latency, and move it. I would also build a switch, because a user who crosses the line must move from push to pull without losing items."</p></div>
+
+<p><b>Senior depth (adds).</b> The deep dive is the threshold, as in the example. Consistency: a cursor must survive a new post landing mid-scroll, and a timestamp tie is broken by post ID so the sort is stable. A celebrity's post body is read by millions, so cache bodies by post ID and serve media through the CDN. At ten times the load, peak feed reads reach 520,833 a second; the timeline cache is the scaling question, and fan-out workers scale by partitioning the queue. A ranking service, if added, is a separate call from the feed service; say what happens when it is down (fall back to newest first).</p>
+
+<div class="callout"><span class="tag">Operate it · Design 2: news feed</span>
+<ul>
+<li><b>Roll out and roll back.</b> The ranking or merge logic ships behind a flag per user cohort (1%, then 10%), because a feed that is subtly wrong does not throw an error. Compare feed read p99 and the share of sessions that scroll past item 5. Roll back by turning the flag off; the timeline cache is unchanged so nothing needs rebuilding.</li>
+<li><b>Blast radius.</b> Fan-out workers are the wall: a stuck worker delays pushes for the authors on its partitions, not reads for everyone. A celebrity post never fans out (pull path), so one account cannot flood the queue. A bad cache node loses the timelines it holds and those users fall back to a rebuild from the post store.</li>
+<li><b>Watch.</b> Page on queue lag above 30 seconds (the promise is "within seconds"). Ticket on merge latency p99 and on timeline cache hit rate. Count "own post missing from own feed": it is read-your-writes failing, and users notice at once.</li>
+<li><b>Monthly cost line.</b> From the estimate above: the timeline cache is 6 to 15 TB once overhead and copies are counted (1.9 TB is the raw payload only), so 90 to 225 nodes of 64 GB at an assumed Rs 32,000, Rs 28.8 lakh to Rs 72 lakh; plus 100 app and worker servers (Rs 12 lakh), 20 store nodes (Rs 8 lakh) and the queue (Rs 2.4 lakh). About Rs 51.2 lakh to Rs 94.4 lakh a month before media egress, which is the CDN bill and is quoted separately. The timeline cache dominates; keeping lists only for users active in the last 30 days shrinks it in proportion, and that is the first cost lever to pull.</li>
+</ul></div>
+
+<h2>Design 4: a chat service</h2>
+
+<p><b>Goal.</b> By the end of this section you can design one-to-one and group chat with delivery states, per-conversation ordering, presence and offline sync, and say why the hard parts are the connection tier and the sequence number, not the message store.</p>
+
+<p><b>Requirements.</b> Send text to a person or to a group of up to 256 members (an assumption). Each message shows sent, delivered and read. Everyone sees one conversation in the same order. A user who was offline gets what they missed on reconnect. Presence shows online or last seen. Out of scope, said aloud: media (a message that carries a blob key), end-to-end encryption, search, voice.</p>
+
+<p><b>Estimate.</b> Assumptions, all invented: 500 million daily users, 40 messages sent each a day, 20% of messages go to groups averaging 10 members, and 20% of users connected at the busiest hour. Computed: 20 billion messages a day is 231,481 a second on average and 694,444 at a peak factor of three. A one-to-one message is one delivery and a group message nine, so the mean is 0.8 x 1 + 0.2 x 9 = 2.6 deliveries a message: 52 billion a day, 601,852 a second on average, 1,805,556 at peak. Connected sockets at peak: 100 million. At an assumed 100,000 sockets and about 10 KB of memory each, a gateway holds 1 GB for sockets, so 1,000 gateways. At an assumed 200 bytes a message (body and metadata) storage is 4 TB a day, 120 TB for 30 days kept on the server and 360 TB with three copies. If every delivery produced a delivered event and a read event, that would add 1.2 million events a second on average. So: the load is 100 million open connections and 1.8 million deliveries a second, not the store (139 MB a second inbound at peak); receipts must be cumulative and batched, and order must be settled without a global lock.</p>
+
+<p><b>Interface and data.</b> Over a WebSocket: <code>send(conversation_id, client_msg_id, body)</code>, <code>ack(conversation_id, kind, up_to_seq)</code> with kind delivered or read, and <code>sync(conversation_id, last_seq)</code>. Plain HTTP is for login and paging old history. Tables: <code>messages(conversation_id, seq, sender, client_msg_id, body, sent_at)</code>, partitioned by conversation_id (plus a month bucket for very busy groups) and sorted by seq; <code>members(conversation_id, user_id)</code>; <code>cursors(conversation_id, user_id, delivered_seq, read_seq)</code>. A registry maps user to gateway, with an expiry.</p>
+
+<p>The architecture figure shows where each job lives. The gateway only holds sockets; the chat service is stateless and does the appending; the registry tells it which gateway to push through.</p>
+
+<figure class="fig sm"><svg viewBox="0 0 560 300" role="img" aria-label="Architecture of the chat service: devices, load balancer, gateway tier, connection registry, chat service, conversation log, fan-out queue and push service"><defs><marker id="ah20" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><rect class="fl" x="10" y="110" width="70" height="60" rx="3"/><text x="45" y="137.5" text-anchor="middle">Devices</text><text x="45" y="150.5" text-anchor="middle">WebSocket</text><rect class="fl" x="105" y="125" width="45" height="30" rx="3"/><text x="127.5" y="144" text-anchor="middle">LB</text><rect class="fl" x="180" y="95" width="100" height="90" rx="3"/><text x="230" y="131" text-anchor="middle">Gateway tier</text><text x="230" y="144" text-anchor="middle">100,000</text><text x="230" y="157" text-anchor="middle">sockets each</text><rect class="fl" x="180" y="10" width="100" height="52" rx="3"/><text x="230" y="27" text-anchor="middle">Connection</text><text x="230" y="40" text-anchor="middle">registry</text><text x="230" y="53" text-anchor="middle">user to gateway</text><rect class="fl" x="330" y="95" width="100" height="56" rx="3"/><text x="380" y="120.5" text-anchor="middle">Chat service</text><text x="380" y="133.5" text-anchor="middle">stateless</text><rect class="fl" x="465" y="95" width="90" height="66" rx="3"/><text x="510" y="119" text-anchor="middle">Conversation</text><text x="510" y="132" text-anchor="middle">log, by</text><text x="510" y="145" text-anchor="middle">conversation_id</text><rect class="fl" x="330" y="200" width="100" height="40" rx="3" stroke-dasharray="4 3"/><text x="380" y="224" text-anchor="middle">Fan-out queue</text><rect class="fl" x="465" y="200" width="90" height="44" rx="3"/><text x="510" y="219.5" text-anchor="middle">Push service</text><text x="510" y="232.5" text-anchor="middle">offline devices</text><polyline class="ln" points="80,140 105,140" marker-end="url(#ah20)"/><polyline class="ln" points="150,140 180,140" marker-end="url(#ah20)"/><polyline class="ln" points="230,95 230,62" marker-end="url(#ah20)"/><text x="236" y="82" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">register</text><polyline class="ln" points="280,125 330,125" marker-end="url(#ah20)"/><text x="292" y="118" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">send</text><polyline class="ln" points="430,123 465,123" marker-end="url(#ah20)"/><text x="440" y="116" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">log</text><polyline class="ln" points="340,95 280,45" marker-end="url(#ah20)"/><text x="318" y="66" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">lookup</text><polyline class="ln" points="380,151 380,200" stroke-dasharray="4 3" marker-end="url(#ah20)"/><text x="386" y="180" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">groups</text><polyline class="ln" points="330,220 250,185" marker-end="url(#ah20)"/><text x="270" y="215" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">deliver</text><polyline class="ln" points="430,222 465,222" marker-end="url(#ah20)"/><text x="438" y="214" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">push</text><text x="280" y="280" text-anchor="middle">Peak (assumptions): 100 million sockets, 1.8 million deliveries a second.</text></svg><figcaption>Figure A8.5. Chat, boxes and arrows. A gateway holds the sockets; the registry says which gateway holds a user; the conversation log assigns the order; offline users get a push and sync later.</figcaption></figure>
+
+<p><b>One message, and its states.</b> Figure A8.6 follows a message. The chat service appends it to the conversation log and assigns the next sequence number (step 2), then tells the sender "sent" (step 3). Pushing to the receiver is separate: if the registry shows a gateway, the frame goes there (steps 4 and 5); if not, a push notification wakes the device and it syncs later. The state words are cursors: "delivered up to 41" covers every message up to 41. Group state is then cheap: a message is delivered to all when the smallest recipient cursor has passed it. For a 256-member group with 100 messages a day, per-message per-member rows would be 25,600 rows a day; cursors are 256 x 2 numbers in total.</p>
+<p>The ordering rule is one writer per conversation: the partition that owns the conversation assigns the next number, and client clocks are never used. A client that sees 40 and then 42 asks for the gap with <code>sync</code>. A retry carries the same <code>client_msg_id</code> and receives the same number. The block below is that logic, run with <code>java --source 21 ConversationLog.java</code> with checks for a retry, a late old acknowledgement, the slowest-cursor rule and gap sync.</p>
+<figure class="fig sm"><svg viewBox="0 0 560 340" role="img" aria-label="Sequence of one message: send, append with sequence 41, sent ack, push, delivered ack, read ack"><defs><marker id="ah21" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="aha21" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="15" y="6" width="90" height="32" rx="3"/><text x="60" y="26" text-anchor="middle">Sender</text><polyline class="ln" points="60,38 60,332" stroke-dasharray="4 3"/><rect class="fl" x="155" y="6" width="90" height="32" rx="3"/><text x="200" y="19.5" text-anchor="middle">Chat service</text><text x="200" y="32.5" text-anchor="middle">and log</text><polyline class="ln" points="200,38 200,332" stroke-dasharray="4 3"/><rect class="fl" x="305" y="6" width="90" height="32" rx="3"/><text x="350" y="19.5" text-anchor="middle">Receiver</text><text x="350" y="32.5" text-anchor="middle">gateway</text><polyline class="ln" points="350,38 350,332" stroke-dasharray="4 3"/><rect class="fl" x="445" y="6" width="90" height="32" rx="3"/><text x="490" y="26" text-anchor="middle">Receiver</text><polyline class="ln" points="490,38 490,332" stroke-dasharray="4 3"/><polyline class="ln" points="60,64 200,64" marker-end="url(#ah21)"/><text x="70" y="58" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">1 send(client_id)</text><text x="212" y="92" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">2 append, seq = 41</text><polyline class="ac" points="200,114 60,114" marker-end="url(#aha21)"/><text x="92" y="108" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">3 ack: sent</text><polyline class="ln" points="200,144 350,144" marker-end="url(#ah21)"/><text x="222" y="138" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">4 push seq 41</text><polyline class="ln" points="350,174 490,174" marker-end="url(#ah21)"/><text x="385" y="168" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">5 frame 41</text><polyline class="ac" points="490,204 200,204" marker-end="url(#aha21)"/><text x="270" y="198" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">6 ack: delivered up to 41</text><polyline class="ac" points="200,234 60,234" marker-end="url(#aha21)"/><text x="72" y="228" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">7 delivered (two ticks)</text><polyline class="ac" points="490,264 200,264" marker-end="url(#aha21)"/><text x="300" y="258" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">8 read up to 41</text><polyline class="ac" points="200,294 60,294" marker-end="url(#aha21)"/><text x="78" y="288" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">9 read (blue ticks)</text></svg><figcaption>Figure A8.6. One message through the chat service. The order is assigned at step 2; delivered and read are cursors the receiver moves forward (steps 6 and 8), not flags on single messages.</figcaption></figure>
+
+
+<pre>import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+class ConversationLog {
+  record Message(long seq, String clientMsgId, String sender, String body) {}
+
+  private final List&lt;Message&gt; log = new ArrayList&lt;&gt;();
+  private final Map&lt;String, Long&gt; seqByClientId = new HashMap&lt;&gt;();
+  // member -&gt; highest seq acknowledged
+  private final Map&lt;String, Long&gt; delivered = new HashMap&lt;&gt;();
+  private final Map&lt;String, Long&gt; read = new HashMap&lt;&gt;();
+
+  // One writer per conversation: the partition owner assigns seq.
+  synchronized long append(String clientMsgId, String sender, String body) {
+    Long seen = seqByClientId.get(clientMsgId);
+    if (seen != null) return seen;             // a retry gets the same seq
+    long seq = log.size() + 1;
+    log.add(new Message(seq, clientMsgId, sender, body));
+    seqByClientId.put(clientMsgId, seq);
+    return seq;
+  }
+
+  // A cursor only moves forward: "delivered up to seq n" covers 1..n.
+  synchronized void ack(Map&lt;String, Long&gt; cursors, String member, long seq) {
+    cursors.merge(member, seq, Math::max);
+  }
+  synchronized void delivered(String m, long seq) { ack(delivered, m, seq); }
+  synchronized void read(String m, long seq) { ack(read, m, seq); }
+
+  // A reconnecting device sends its last seq and gets the gap.
+  synchronized List&lt;Message&gt; after(long lastSeq) {
+    return List.copyOf(log.subList((int) lastSeq, log.size()));
+  }
+
+  // The sender sees "delivered to all" when the slowest cursor passes seq.
+  synchronized boolean deliveredToAll(List&lt;String&gt; members, long seq) {
+    return members.stream()
+        .allMatch(m -&gt; delivered.getOrDefault(m, 0L) &gt;= seq);
+  }
+
+  public static void main(String[] args) {
+    var c = new ConversationLog();
+    long a = c.append("c1", "ann", "hi");
+    long b = c.append("c2", "ann", "yo");
+    check(a == 1 &amp;&amp; b == 2, "seq assigned in order");
+    check(c.append("c1", "ann", "hi") == 1, "retry gets same seq");
+    check(c.after(0).size() == 2, "log has two messages");
+    c.delivered("bob", 2);
+    c.delivered("bob", 1);               // late old ack
+    check(c.delivered.get("bob") == 2, "cursor never moves back");
+    var members = List.of("bob", "cy");
+    check(!c.deliveredToAll(members, 2), "slowest cursor blocks");
+    c.delivered("cy", 2);
+    check(c.deliveredToAll(members, 2), "all passed seq 2");
+    check(c.after(1).size() == 1 &amp;&amp; c.after(1).get(0).seq() == 2,
+        "gap sync returns the missing message");
+    System.out.println("conversation ok: log=" + c.after(0).size());
+  }
+
+  static void check(boolean ok, String what) {
+    if (!ok) throw new AssertionError(what);
+  }
+}</pre>
+
+<p><b>Presence.</b> Heartbeats from 100 million sockets every 30 seconds would be 3.3 million writes a second. Do not store heartbeats. The gateway writes the registry only when a socket connects or disconnects: at an assumed 30-minute session, 100 million sockets give about 111,000 transitions a second, 30 times fewer. The gateway refreshes its sockets' expiry in batches (1,000 gateways, one batch each every 30 seconds, is about 33 calls a second). "Last seen" is a timestamp written on disconnect. Send presence changes only to people who have that conversation open, not to every contact.</p>
+
+<p><b>Failures (SDE-2).</b> A gateway dies: its 100,000 clients reconnect. Without jitter that is 100,000 connects at once; spread over 30 seconds it is 3,333 a second. Each reconnect runs <code>sync</code>, so nothing is lost, because the append happens before any delivery. The registry points at a dead gateway: the push times out, the recipient is treated as offline, and the message waits in the log. The chat service crashes after the append and before the "sent": the client retries and gets the same number. A very busy group is a hot partition: add the month bucket and cache its last page.</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>An invented interviewer asks: "Two phones send to the same group in the same millisecond. How does everyone see the same order?" The candidate says: "The group lives on one partition, and its owner hands out the next number, so one of them is 41 and the other is 42 for everybody. I never order by phone clocks. If the owner fails over, the new owner first reads the highest number from the store before it hands out another, and it is fenced so the old owner cannot append. That read must be a quorum or leader read: from an asynchronously replicated follower it can return a stale number, and the new owner would reuse a seq."</p></div>
+
+<p><b>Senior depth (adds).</b> The deep dives are sequence assignment through an owner failover (the example above, fenced as in chapter 11's consistency section), cursors instead of per-message flags, and the connection tier: sticky load balancing by connection, reconnect storms, and draining a gateway before a deploy. Multi-device: each device has its own delivered cursor and the user has one read cursor. A group above a few hundred members becomes a fan-out problem like the feed's, so cap its size or push through a queue.</p>
+
+<div class="callout"><span class="tag">Operate it · Design 4: chat service</span>
+<ul>
+<li><b>Roll out and roll back.</b> Gateways are the risky tier: deploy by draining a few at a time, which makes clients reconnect with jitter (3,333 a second over 30 seconds for a 100,000-socket gateway). Never restart a zone at once. A new protocol version ships behind a client flag and the server speaks both for a release. Roll back by redeploying the old gateway; the log is untouched.</li>
+<li><b>Blast radius.</b> One gateway holds 100,000 sockets, so it is 0.1% of connections at 1,000 gateways. One group partition is one hot conversation, not the service. The append happens before delivery, so a gateway failure delays pushes and loses no message.</li>
+<li><b>Watch.</b> Page on send-to-delivered p99 above 2 seconds and on the age of the oldest undelivered message in the log. Ticket on reconnect rate (a spike means a bad deploy or a network event) and on sequence gaps, which should be zero.</li>
+<li><b>Monthly cost line.</b> Assumed: 1,000 gateways (Rs 1.2 crore) for 100 million sockets at 100,000 each; 150 log-store nodes (Rs 60 lakh), because 694,444 appends a second at peak over an assumed 15,000 batched appends a node is 47 shards, rounded to 50, with three copies each; 360 TB for 30 days with three copies is 2.4 TB a node, more than the 1 TB a node's price includes, so it is a data volume at Rs 8 per GB (Rs 28.8 lakh). About Rs 2.08 crore a month (the lines sum to Rs 2.09 crore); the gateways are more than half, because sockets cost memory.</li>
+</ul></div>
+
+<h2>Design 5: ride-hailing matching</h2>
+
+<p><b>Goal.</b> By the end of this section you can design the matching core of a ride-hailing service: take driver locations at a high rate, find nearby drivers fast with a grid index, and assign each driver to at most one ride at a time.</p>
+
+<p><b>Requirements.</b> A driver app sends its position every 4 seconds while online. A rider requests a ride at a point. The system offers the ride to a good nearby available driver, who has 10 seconds to accept; if not, the next one. A driver is never on two rides, and a ride is never matched twice. The rider sees the driver approach. Out of scope, said aloud: pricing and surge, road routing and ETA (a separate service; this design uses straight-line distance as a first filter), payments.</p>
+
+<p><b>Estimate.</b> Assumptions, invented: 1 million drivers online at peak, one update per 4 seconds, 100 bytes an update, 20 million rides a day. Computed: 250,000 updates a second, 25 MB a second; storing every update would be 2.16 TB a day. The latest position of every driver is 1 million x 100 bytes = 100 MB. Rides are 231 a second on average, 694 at peak, and each match reads about nine cells. So: the write rate is the problem and the match rate is not. Keep the latest positions in memory, and write a sampled trail to cold storage.</p>
+
+<p><b>The grid.</b> A geohash names a rectangle by interleaving longitude and latitude bits and writing them in base 32. Length 6 is 30 bits, 15 for each axis, so a cell is 360 / 2^15 degrees wide and 180 / 2^15 high: 1.22 km by 0.61 km at the equator (the author's arithmetic from the bit layout; cells get narrower in width away from the equator). Length 5 is 4.89 km by 4.89 km, length 7 is about 153 m square. Two traps. Nearby points can sit in different cells, so a query reads the rider's cell and its eight neighbours, never the cell alone. And fixed cells ignore density: a stadium cell can hold thousands of drivers and a rural cell none. A quadtree, or the S2 library (cells on a space-filling curve in many sizes; the author's reading, its documentation was not opened for this chapter), adapts cell size to density. The code below is a simplified row-major grid with the same cell size, standing in for geohash cells; real geohash neighbour handling differs (neighbours need de-interleaving or a lookup table, and the +1 and -1 arithmetic used here does not apply to geohash strings). Choose the fixed grid when it is enough and say what you would change if one cell becomes too hot.</p>
+
+<p>The next figure shows the query: the rider, a driver just across a border, and the ring read only if too few drivers are found.</p>
+<p><b>Write path.</b> Store the latest location by <code>driver_id</code>, so the 250,000 writes a second spread evenly and no city can make one shard hot. Keep a second, in-memory index from cell to drivers, and change it only when a driver crosses a cell border. At 30 km/h a driver moves 33 m in 4 seconds. A Java random-walk run (2 million trials, <code>java --source 21 Cross.java</code>) found 5.16% of steps change cell, matching the formula 33.3 x (2 / pi) x (1/1,223 + 1/611) = 5.2%. So the cell index takes about 13,000 writes a second, 19 times fewer than the location store. If an index node loses its memory, rebuild it from the next round of driver updates, about four seconds, with matching degraded in that time; nothing in the index needs to be durable.</p>
+<figure class="fig sm"><svg viewBox="0 0 560 262" role="img" aria-label="A five by five grid of geohash cells with the rider in the centre cell; the three by three block around it is searched, the outer ring only if too few drivers are found"><rect class="ln" x="20" y="16" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="20" y="60" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="20" y="104" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="20" y="148" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="20" y="192" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="64" y="16" width="44" height="44" stroke-dasharray="4 3"/><rect class="fl" x="64" y="60" width="44" height="44"/><rect class="fl" x="64" y="104" width="44" height="44"/><rect class="fl" x="64" y="148" width="44" height="44"/><rect class="ln" x="64" y="192" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="108" y="16" width="44" height="44" stroke-dasharray="4 3"/><rect class="fl" x="108" y="60" width="44" height="44"/><rect class="fl" x="108" y="104" width="44" height="44"/><rect class="fl" x="108" y="148" width="44" height="44"/><rect class="ln" x="108" y="192" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="152" y="16" width="44" height="44" stroke-dasharray="4 3"/><rect class="fl" x="152" y="60" width="44" height="44"/><rect class="fl" x="152" y="104" width="44" height="44"/><rect class="fl" x="152" y="148" width="44" height="44"/><rect class="ln" x="152" y="192" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="196" y="16" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="196" y="60" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="196" y="104" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="196" y="148" width="44" height="44" stroke-dasharray="4 3"/><rect class="ln" x="196" y="192" width="44" height="44" stroke-dasharray="4 3"/><circle cx="144" cy="126" r="5" class="fa"/><text x="116" y="118" text-anchor="start">rider</text><circle cx="118" cy="136" r="4" class="fl"/><circle cx="160" cy="118" r="4" class="fl"/><circle cx="88" cy="168" r="4" class="fl"/><circle cx="216" cy="128" r="4" class="fl"/><circle cx="42" cy="38" r="4" class="fl"/><text x="124" y="140" text-anchor="start">d1</text><text x="166" y="122" text-anchor="start">d2</text><text x="94" y="172" text-anchor="start">d3</text><text x="222" y="132" text-anchor="start">d4</text><text x="48" y="42" text-anchor="start">d5</text><text x="260" y="34" text-anchor="start" style="fill:#1e3bd4;">Cell = geohash length 6: 1.22 km wide, 0.61 km high</text><text x="260" y="50" text-anchor="start">(at the equator; narrower in width farther north).</text><text x="260" y="76" text-anchor="start">Query the rider's cell and its 8 neighbours:</text><text x="260" y="92" text-anchor="start">3 x 3 cells = 3.67 km x 1.83 km. d2 is a few metres</text><text x="260" y="108" text-anchor="start">away but in the next cell, so one cell is not enough.</text><text x="260" y="134" text-anchor="start">Fewer than 5 available drivers? Widen to the</text><text x="260" y="150" text-anchor="start">5 x 5 ring (dashed), up to a radius cap.</text><text x="260" y="176" text-anchor="start">d4 is in the ring, d5 far away: neither is read</text><text x="260" y="192" text-anchor="start">in the first pass.</text><text x="260" y="226" text-anchor="start">A prefix shared is not a distance: always read</text><text x="260" y="242" text-anchor="start">the neighbours, never the prefix alone.</text></svg><figcaption>Figure A8.7. A geohash grid. The rider's cell and its eight neighbours are read first because a near driver can sit just across a cell border; the outer ring is read only when too few are found.</figcaption></figure>
+
+
+<p><b>Matching and the lock.</b> The service reads the nine cells, widens to the 25-cell ring if it finds fewer than five available drivers (up to a radius cap), keeps the drivers marked available, ranks the nearest ten by straight-line distance, and makes an offer to the best. The claim must be atomic per driver, so it lives with the driver (the key <code>driver_id</code>), not with the cell: a compare-and-set from available to offered, with a lease that expires, so a driver who never answers returns to the pool. When two rides race for one driver, exactly one claim succeeds and the other moves to its next driver. An accept carries the ride id and succeeds only while the hold still names that ride; that check is the fencing token of chapter 11's consistency section. The block below is the cell grid and the hold, with checks: a driver in the next cell is found, a same-cell move writes nothing, eight threads race for one driver and exactly one wins, and the hold expires.</p>
+
+<pre>import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+class DriverIndex {
+  record Hold(String rideId, long expiresAt) {}
+
+  // Simplified grid standing in for geohash cells: 15 bits of x and
+  // 15 of y, row-major. Not bit-interleaved, so not a real geohash.
+  static long cell(double lat, double lon) {
+    long y = (long) ((lat + 90) / 180 * 32768);
+    long x = (long) ((lon + 180) / 360 * 32768);
+    return (y &lt;&lt; 15) | x;
+  }
+
+  private final Map&lt;Long, Set&lt;String&gt;&gt; cells = new ConcurrentHashMap&lt;&gt;();
+  private final Map&lt;String, Long&gt; where = new ConcurrentHashMap&lt;&gt;();
+  private final Map&lt;String, Hold&gt; holds = new ConcurrentHashMap&lt;&gt;();
+
+  // Most updates stay in the same cell and leave the index untouched.
+  boolean move(String driver, double lat, double lon) {
+    long c = cell(lat, lon);
+    Long old = where.put(driver, c);
+    if (old != null &amp;&amp; old == c) return false;
+    if (old != null) cells.get(old).remove(driver);
+    cells.computeIfAbsent(c, k -&gt; ConcurrentHashMap.newKeySet()).add(driver);
+    return true;
+  }
+
+  Set&lt;String&gt; nearby(double lat, double lon) {
+    // No wrap at the date line: within one cell of lon 180, also
+    // read the cells on the other side.
+    long c = cell(lat, lon);
+    var found = new HashSet&lt;String&gt;();
+    for (int dy = -1; dy &lt;= 1; dy++)
+      for (int dx = -1; dx &lt;= 1; dx++)
+        found.addAll(cells.getOrDefault(
+            c + ((long) dy &lt;&lt; 15) + dx, Set.of()));
+    return found;
+  }
+
+  // One driver, one ride: an atomic claim that expires if never accepted.
+  boolean hold(String driver, String rideId, long now, long ttlMs) {
+    Hold h = holds.compute(driver, (k, old) -&gt;
+        old == null || old.expiresAt() &lt;= now
+            ? new Hold(rideId, now + ttlMs) : old);
+    return h.rideId().equals(rideId);
+  }
+
+  public static void main(String[] args) throws Exception {
+    var ix = new DriverIndex();
+    double lat = 12.9716, lon = 77.5946;
+    check(ix.move("d1", lat, lon), "first move writes the index");
+    check(!ix.move("d1", lat + 1e-6, lon), "same-cell move writes nothing");
+    ix.move("d2", lat, lon + 0.0125);    // about 1.4 km east: next cell
+    var near = ix.nearby(lat, lon);
+    check(near.contains("d1") &amp;&amp; near.contains("d2"), "next cell found");
+    ix.move("d3", lat, lon + 0.5);       // far away
+    check(!ix.nearby(lat, lon).contains("d3"), "far driver not found");
+    var wins = new java.util.concurrent.atomic.AtomicInteger();
+    var ts = new ArrayList&lt;Thread&gt;();
+    for (int i = 0; i &lt; 8; i++) {
+      String ride = "r" + i;
+      Thread t = new Thread(() -&gt; {
+        if (ix.hold("d1", ride, 0, 10_000)) wins.incrementAndGet();
+      });
+      ts.add(t);
+      t.start();
+    }
+    for (Thread t : ts) t.join();
+    check(wins.get() == 1, "exactly one ride wins the driver");
+    check(!ix.hold("d1", "late", 9_999, 10_000), "hold still valid");
+    check(ix.hold("d1", "late", 10_000, 10_000), "hold expired");
+    System.out.println("index ok: winners=" + wins.get());
+  }
+
+  static void check(boolean ok, String what) {
+    if (!ok) throw new AssertionError(what);
+  }
+}</pre>
+
+<p><b>Components and failures (SDE-2).</b> A stale driver: no update for three intervals (12 seconds) removes them from the index. A rider who taps twice: the request id makes the second a no-op. The matcher crashes mid-offer: the hold expires in 10 seconds and the driver is available again. If the state shard for a driver is down, treat the driver as unavailable (fail closed): an offer you cannot lock is an offer you must not make. GPS jitter can flip a stationary driver between two cells; ignore moves under a few metres.</p>
+
+<figure class="fig" style="max-width:68%;margin-left:auto;margin-right:auto"><svg viewBox="0 0 560 310" role="img" aria-label="Architecture of the ride-hailing matcher: driver app, location gateway, location store, cell index, rider API, matching service, driver state and trip store"><defs><marker id="ah22" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><rect class="fl" x="10" y="36" width="75" height="44" rx="3"/><text x="47.5" y="62" text-anchor="middle">Driver app</text><rect class="fl" x="115" y="36" width="90" height="44" rx="3"/><text x="160" y="55.5" text-anchor="middle">Location</text><text x="160" y="68.5" text-anchor="middle">gateway</text><rect class="fl" x="250" y="8" width="120" height="48" rx="3"/><text x="310" y="29.5" text-anchor="middle">Latest location</text><text x="310" y="42.5" text-anchor="middle">by driver_id</text><rect class="fl" x="410" y="36" width="140" height="56" rx="3"/><text x="480" y="55" text-anchor="middle">Cell index (memory)</text><text x="480" y="68" text-anchor="middle">cell to drivers</text><text x="480" y="81" text-anchor="middle">by cell prefix</text><rect class="fl" x="10" y="200" width="75" height="44" rx="3"/><text x="47.5" y="226" text-anchor="middle">Rider app</text><rect class="fl" x="115" y="200" width="90" height="44" rx="3"/><text x="160" y="226" text-anchor="middle">Rider API</text><rect class="fl" x="250" y="192" width="110" height="56" rx="3"/><text x="305" y="217.5" text-anchor="middle">Matching</text><text x="305" y="230.5" text-anchor="middle">service</text><rect class="fl" x="410" y="192" width="140" height="56" rx="3"/><text x="480" y="211" text-anchor="middle">Driver state</text><text x="480" y="224" text-anchor="middle">AVAILABLE / OFFERED</text><text x="480" y="237" text-anchor="middle">compare-and-set, lease</text><rect class="fl" x="410" y="262" width="140" height="34" rx="3"/><text x="480" y="283" text-anchor="middle">Trip store</text><polyline class="ln" points="85,58 115,58" marker-end="url(#ah22)"/><text x="72" y="100" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">every 4 s</text><polyline class="ln" points="205,48 250,34" marker-end="url(#ah22)"/><text x="212" y="30" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">upsert</text><polyline class="ln" points="205,68 410,68" marker-end="url(#ah22)"/><text x="268" y="84" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">cell change only</text><polyline class="ln" points="85,222 115,222" marker-end="url(#ah22)"/><polyline class="ln" points="205,222 250,222" marker-end="url(#ah22)"/><polyline class="ln" points="340,192 450,92" marker-end="url(#ah22)"/><text x="404" y="150" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">9 cells</text><polyline class="ln" points="360,222 410,222" marker-end="url(#ah22)"/><text x="366" y="214" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">hold</text><polyline class="ln" points="330,248 430,262" marker-end="url(#ah22)"/><text x="322" y="270" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">accepted</text><text x="10" y="290" text-anchor="start">The offer is pushed to the driver app; 10 s to accept.</text></svg><figcaption>Figure A8.8. Ride-hailing matcher, boxes and arrows. Location writes go to a store keyed by driver; the cell index changes only when a driver crosses a cell border; the one-driver-one-ride claim lives with the driver.</figcaption></figure>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>An invented candidate is asked what happens after a stadium match, when 8,000 riders and 3,000 drivers are in three cells. They say: "That cell is hot twice over: index writes and match reads. I would split its shard to a finer prefix, cap the candidates read per request at 200 chosen by distance, and widen the offer time rather than the radius, so I do not pull in drivers from far away. The cost is some riders wait longer, which I would show in the app."</p></div>
+
+<p><b>Senior depth (adds).</b> Sharding the cell index: a geohash prefix of length 4 is a cell of about 39 km by 20 km, so a whole city is one shard and one hot spot; use length 5 or 6 for big cities and spread the prefixes over nodes with consistent hashing. A request then fans out to up to nine cells on several shards in parallel, and its latency is the slowest of them. Greedy versus batch matching: matching each request at once is simple; collecting requests for about 2 seconds and assigning drivers together lowers total pickup time but adds up to 2 seconds of waiting (the author's reading; state it as a trade).</p>
+
+<div class="callout"><span class="tag">Operate it · Design 5: ride-hailing matching</span>
+<ul>
+<li><b>Roll out and roll back.</b> Matching changes ship to one city first, because a matching bug is local by nature. Compare pickup time and offer-accept rate to a control city of similar size, not to last week. Roll back by flag per city, in seconds. Keep the old greedy matcher as the fallback code path.</li>
+<li><b>Blast radius.</b> The geohash cell is the wall: a bad index shard hurts the cells it owns. A matcher bug can offer one driver two rides, which the single driver-state transition (free to offered) prevents. One city down leaves the others.</li>
+<li><b>Watch.</b> Page on match-found rate below its normal band for the city and hour, and on location update lag above 10 seconds (a stale index offers a driver who has moved). Ticket on offer-timeout rate, a sign of bad candidate quality.</li>
+<li><b>Monthly cost line.</b> Assumed: 25 location gateways for 250,000 updates a second at 10,000 each (Rs 3 lakh); the latest-location store, 250,000 upserts a second over an assumed 50,000 a memory node, so 5 shards with one replica each (10 cache nodes, Rs 1.6 lakh; the positions are only 100 MB, so the write rate sets the count); 6 index nodes (Rs 1.92 lakh), 10 matcher servers (Rs 1.2 lakh), a 1-in-5 trail to cold storage at an assumed Rs 1.6 per GB-month (13 TB after a month, Rs 20,800). About Rs 8 lakh a month (the lines sum to Rs 7.93 lakh); the update stream, gateways and store together, not the matches, is the bill.</li>
+</ul></div>
+
+<h2>Design 7: e-commerce checkout and a flash sale</h2>
+
+<p><b>Goal.</b> By the end of this section you can design checkout for a shop that puts 1,000 units of one phone on sale at noon in front of 2 million people, never sell a unit it does not have, hand payment to the ledger's saga and outbox, and say what a buyer sees when payment fails or arrives late.</p>
+
+<p><b>Context.</b> Ticket booking holds a numbered seat. This design differs in one way that changes the answer: a unit has no identity, so the guard is a counter, and the counter's row becomes the hot spot.</p>
+
+<p><b>Requirements.</b> Browse and cart are ordinary: a cached catalogue and a cart per user. The hard path is "Buy now" on a sale item: reserve one unit for 10 minutes, take payment, confirm on success, release on failure or expiry. One unit per buyer for this sale. Never oversell. A buyer whose payment lands after the unit is gone gets an automatic refund. Out of scope, said aloud: search, recommendations, coupons and pricing, delivery slots, and the payment provider's internals; money belongs to the ledger in Design 3 (chapter 11).</p>
+
+<p><b>Estimate.</b> Assumptions, all invented: 1,000 units; 2 million people on the page at noon, each pressing Buy once in the first 10 seconds; an ordinary day's checkout of 3 orders a second. Computed: 200,000 attempts a second at noon against 1,000 units, so 199,000 of every 200,000 answers are "no", and the design is mostly about saying no cheaply. The stock row is the second number. Its lock is held until commit, and the commit waits for a synchronous standby; at an assumed 2 ms a transaction, one row serves about 500 holds a second. Even 2,000 admitted buyers on one row is 4 seconds of queue, with 2,000 database connections held while they wait. Split into 20 rows of 50 units the same 2,000 clear in 0.2 seconds, with room for ten times the sale. Payments are about 1,000 in 10 minutes, under 2 a second, nothing for the ledger. So: stop the crowd at the edge, admit about twice the stock, and spread the stock over rows.</p>
+
+<p><b>Where to take the unit.</b> There are three places, and the interviewer wants the trade said. At add-to-cart: carts are abandoned far more often than bought, so window-shoppers would hold the whole sale. At payment success: nothing is held, so all 2,000 admitted buyers pay and 1,000 are refunded; the oversell becomes a refund queue. At Buy now, with a hold that expires: the middle, at the price of a sweeper and a late-payment path. Take the third, and say on the cart page that a sale item is not reserved until Buy now.</p>
+
+<p>Read the figure top to bottom: the crowd stops at the edge, the gate admits a few thousand, one transaction does the work, and every hold is ended by exactly one of two things.</p>
+
+<figure class="fig" style="max-width:68%;margin-left:auto;margin-right:auto"><svg viewBox="0 0 560 330" role="img" aria-label="Two million buyers meet a CDN waiting page with a sold-out flag; a gate admits 2,000 into checkout; one database transaction takes a unit from one of 20 stock rows and writes a hold, an order and an outbox row; an outbox relay starts the payment saga, which confirms or releases the hold; a sweeper releases expired holds"><defs><marker id="ah39" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="aha39" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="16" width="100" height="48" rx="3"/><text x="60" y="37" text-anchor="middle">Buyers</text><text x="60" y="51" text-anchor="middle">2,000,000</text><polyline class="ln" points="110,40 140,40" marker-end="url(#ah39)"/><rect class="fa" x="140" y="16" width="120" height="48" rx="3"/><text x="200" y="37" text-anchor="middle" style="fill:#fff;">CDN waiting page</text><text x="200" y="51" text-anchor="middle" style="fill:#fff;">sold-out flag, 2 s</text><polyline class="ln" points="260,40 290,40" marker-end="url(#ah39)"/><rect class="fl" x="290" y="16" width="110" height="48" rx="3"/><text x="345" y="37" text-anchor="middle">Admission gate</text><text x="345" y="51" text-anchor="middle">2,000 tokens</text><text x="345" y="82" text-anchor="middle">the rest wait at the edge</text><polyline class="ln" points="400,40 430,40" marker-end="url(#ah39)"/><rect class="fl" x="430" y="16" width="120" height="48" rx="3"/><text x="490" y="37" text-anchor="middle">Checkout service</text><text x="490" y="51" text-anchor="middle">idempotency key</text><polyline class="ln" points="490,64 490,100" marker-end="url(#ah39)"/><rect class="ln" x="250" y="100" width="300" height="108" rx="4"/><text x="260" y="118" text-anchor="start">One transaction, inventory database</text><rect class="fl" x="262" y="128" width="276" height="20" rx="3"/><text x="400" y="142" text-anchor="middle">stock: 20 rows of 50, avail &gt;= 1</text><rect class="fl" x="262" y="152" width="276" height="20" rx="3"/><text x="400" y="166" text-anchor="middle">hold: RESERVED, expires in 10 min</text><rect class="fl" x="262" y="178" width="276" height="20" rx="3"/><text x="400" y="192" text-anchor="middle">order PENDING and an outbox row</text><polyline class="ac" points="250,112 200,112 200,64" marker-end="url(#aha39)"/><text x="194" y="96" text-anchor="end" style="fill:#1e3bd4;">all rows at 0: set flag</text><rect class="fl" x="10" y="168" width="110" height="40" rx="3"/><text x="65" y="192" text-anchor="middle">Outbox relay</text><polyline class="ln" points="250,188 120,188" marker-end="url(#ah39)"/><polyline class="ln" points="65,208 65,236" marker-end="url(#ah39)"/><rect class="fl" x="10" y="236" width="150" height="44" rx="3"/><text x="85" y="255" text-anchor="middle">Payment saga</text><text x="85" y="270" text-anchor="middle">the ledger, Design 3</text><polyline class="ac" points="160,258 340,258 340,208" marker-end="url(#aha39)"/><text x="172" y="250" text-anchor="start" style="fill:#1e3bd4;">confirm or release: one wins</text><rect class="fl" x="400" y="236" width="150" height="44" rx="3"/><text x="475" y="255" text-anchor="middle">Sweeper, every 10 s</text><text x="475" y="270" text-anchor="middle">releases expired holds</text><polyline class="ln" points="475,236 475,208" marker-end="url(#ah39)"/><text x="280" y="304" text-anchor="middle">avail &gt;= 1 is checked again after a lock wait, so no row goes below 0.</text><text x="280" y="322" text-anchor="middle">A payment that lands after its hold is gone is refunded, never sold.</text></svg><figcaption>Figure A8.9. Flash-sale checkout. The edge and the gate keep the crowd off the database; one transaction takes a unit from one of 20 stock rows and records the hold, the order and the outbox row; the payment saga or the sweeper ends every hold, and only one of them can.</figcaption></figure>
+
+<p><b>The guard.</b> One transaction does four writes: the conditional decrement <code>UPDATE stock SET avail = avail - 1 WHERE sku = ? AND bucket = ? AND avail &gt;= 1</code>; the hold row with its expiry; the order as PENDING; and the outbox row that asks for payment, keyed by the order id. Zero rows updated means this bucket is empty; try the next. The decrement is safe without a read first, even at Read Committed. PostgreSQL 18's documentation (section 13.2.1, re-read 2 Nov 2026) says a second updater waits for the first to commit, and then "The search condition of the command (the WHERE clause) is re-evaluated to see if the updated version of the row still matches the search condition." So two buyers racing for the last unit cannot both see <code>avail &gt;= 1</code> pass. A <code>CHECK (avail &gt;= 0)</code> on the column is a second wall (author's practice). One unit per buyer is a row keyed by sale and buyer, inserted in the same transaction and deleted on release.</p>
+
+<p>The listing is an excerpt of a 169-line file and models the guard and the hold's life in memory: a compare-and-set loop stands in for the conditional UPDATE, and the comment above it gives the SQL. Its fields are an array of <code>AtomicInteger</code> stock rows (<code>buckets</code>), the hold lifetime (<code>ttlMs</code>), an <code>AtomicLong</code> id counter (<code>ids</code>), and three <code>ConcurrentHashMap</code>s: idempotency key to hold (<code>byKey</code>), buyer to hold id (<code>buyer</code>) and hold id to state (<code>state</code>).</p>
+
+<pre>enum State { RESERVED, CONFIRMED, RELEASED }
+record Hold(long id, String user, int bucket, long expiresMs) {}
+
+// UPDATE stock SET avail = avail - 1
+//   WHERE sku = ? AND bucket = ? AND avail &gt;= 1
+boolean take(int b) {
+  while (true) {
+    int a = buckets[b].get();
+    if (a &lt; 1) return false;
+    if (buckets[b].compareAndSet(a, a - 1)) return true;
+  }
+}
+
+// Same key twice returns the same hold: the retry is free.
+Hold reserve(String key, String user, long now) {
+  return byKey.computeIfAbsent(key, k -&gt; fresh(user, now));
+}
+
+private Hold fresh(String user, long now) {
+  long id = ids.incrementAndGet();
+  if (buyer.putIfAbsent(user, id) != null) return null; // 1 each
+  int n = buckets.length, home = Math.floorMod(user.hashCode(), n);
+  for (int i = 0; i &lt; n; i++) {
+    int b = (home + i) % n;                 // home row, then next
+    if (take(b)) {
+      state.put(id, new AtomicReference&lt;&gt;(State.RESERVED));
+      return new Hold(id, user, b, now + ttlMs);
+    }
+  }
+  buyer.remove(user, id);                   // sold out
+  return null;
+}
+
+// Payment callback. False means: refund, the hold is gone.
+boolean confirm(Hold h, long now) {
+  return now &lt; h.expiresMs() &amp;&amp; state.get(h.id())
+      .compareAndSet(State.RESERVED, State.CONFIRMED);
+}
+
+// Payment failed, or the sweeper found the hold expired.
+boolean release(Hold h) {
+  if (!state.get(h.id())
+      .compareAndSet(State.RESERVED, State.RELEASED)) return false;
+  buckets[h.bucket()].incrementAndGet();    // unit goes back
+  buyer.remove(h.user(), h.id());
+  return true;
+}</pre>
+
+<p>Run with <code>java --source 21 FlashSale.java</code> on 2 Nov 2026 (OpenJDK 25), three times; each run printed <code>flash ok: sold=1000 released=300 oversold=0</code>, and the line prints only after every check has passed. The full file is 169 lines; the test around the excerpt sends 20,000 buyers on 8 threads at 1,000 units in 20 rows, each buyer retrying its key once and trying a second key; pays 7 holds in 10 and releases the rest; sends a second crowd that must buy exactly the 300 released units; refuses a payment after the sweeper has released its hold, and one on an expired hold the sweeper has not reached yet; and races confirm against release on 2,000 holds, requiring exactly one winner each. A check that fails inside a worker thread is caught there and rethrown on the main thread after the join, so it fails the run. Four mutants were run to check that the test can fail, and each threw its own <code>AssertionError</code>: without the stock guard, "stock left after a 20x crowd"; without the expiry check in confirm, "expired hold confirmed"; with an unconditional release, "confirm and release both won"; without one unit per buyer, "two holds for one user".</p>
+
+<p><b>Failures (SDE-2).</b> The checkout server dies after the commit and before the reply: the client retries with the same idempotency key and gets the same hold, which is the listing's first check. The payment provider times out: the hold stays RESERVED and the saga asks the provider for the order's status by its idempotency key before deciding; if the hold expires first, the sweeper releases it and a later success is refunded, never fulfilled. The outbox relay stops: holds wait unpaid and start to expire, so page on relay lag long before the 10 minutes run out. The inventory primary dies: a synchronous standby takes over with every committed decrement, the gate pauses admission for the seconds that takes, and no unit is sold twice. The edge flag is stale for up to 2 seconds: buyers in that window reach the gate and hear "sold out" from the database, which is the truth.</p>
+
+<p><b>Senior depth (adds).</b> Expect "why not a Redis counter?". A Lua script is atomic, so a Redis decrement cannot race. The trouble is failover: the Redis Cluster specification (read 2 Nov 2026) says "asynchronous replication is used" and "Usually there are small windows where acknowledged writes can be lost." A lost decrement is a unit sold twice. So Redis may say no early (the gate's tokens, the sold-out flag) and only the database says yes. Next, the rows: 20 rows of 50 drain unevenly, so the last units sit in scattered rows, and a buyer whose home row is empty scans the others; "sold out" means all 20 rows at zero, checked by summing them at most once a second. At ten times the crowd nothing inside changes: the edge absorbs it and the gate still admits 2,000, because tokens scale with stock, not with people. At ten times the stock, 10,000 units, admit 20,000 over 40 rows; 40 rows at about 500 holds a second clear them in about a second. One number I would not invent: the payment provider's rate limit. 1,000 payments in 10 minutes is far below any limit I would expect, but a 100,000-unit sale is not, so I would ask.</p>
+
+<div class="example"><span class="tag">INVENTED example · the cart said in stock</span>
+<p>The interviewer says: "A buyer put the phone in the cart at 11:58, the cart said in stock, and at noon checkout said sold out. They are angry. Fix it." The candidate says: "The cart never reserved, by design, because most carts are never bought and they would hold the whole sale. I would fix the words, not the promise: on a sale item the cart says 'not reserved until Buy now', and the badge says 'selling fast' from the cached count, never 'in stock'. If the business wants carts to reserve, I would offer a 2-minute cart hold for this sale and show what it costs: units held by people who never pay, released late, sold to whoever is still waiting."</p></div>
+
+<div class="callout"><span class="tag">Operate it · Design 7: checkout and a flash sale</span>
+<ul>
+<li><b>Roll out and roll back.</b> Never first-deploy on a sale day. Ship ahead to a small real sale, then rehearse with a load test at the gate's real admission count. During the sale the levers are config: lower the admission rate, pause admission, or force the sold-out flag. Roll code back only between sales.</li>
+<li><b>Blast radius.</b> The gate is the wall: at most 2,000 buyers are inside whatever fails. One sale's stock is its own rows, so a hot SKU cannot lock another. An oversell bug has no wall, which is why the conditional decrement and the <code>CHECK (avail &gt;= 0)</code> both live in the database, where no application release can skip them.</li>
+<li><b>Watch.</b> Page on units sold above stock (target: never), on the oldest expired hold above 1 minute (the sweeper is stuck), on outbox relay lag above 30 seconds, and on checkout p99. Ticket on the share of holds that expire unpaid and on late-payment refunds.</li>
+<li><b>Monthly cost line.</b> Using the chapter's invented prices: 30 app servers for the whole shop's browse, cart and checkout (assumed), Rs 3.6 lakh; 3 database nodes on local SSD at Rs 64,000, Rs 1.92 lakh; 6 cache nodes at Rs 16,000 for the gate and the flag (the 2,000 tokens split over 6 shards, since one key at 200,000 a second is four times one node's 50,000), Rs 96,000: about Rs 6.48 lakh a month. Each sale adds CDN requests: 200,000 a second for 10 minutes is 120 million, about Rs 9,600 at an invented Rs 80 per million requests. The app tier dominates, and the hot row costs nothing extra; it costs design.</li>
+</ul></div>
+
+<div class="callout"><span class="tag">Gave up · revisit when · signal</span>
+<ul>
+<li><b>What I gave up.</b> Speed at the counter: every unit goes through a database transaction instead of an in-memory decrement, to keep durability. A cart reservation. Strict fairness for released units: a unit freed 10 minutes after noon goes to whoever is still on the page, not to the next person in the original queue.</li>
+<li><b>Revisit when.</b> Stock per sale passes about 50,000 units or the transaction p99 on the stock rows passes 20 ms (add rows, then consider a stock service that holds counters in memory behind a replicated log); or buyers complain of "sold out, then available" (a waitlist that offers released units in queue order).</li>
+<li><b>Signal that tells me.</b> Lock-wait time on the stock rows rising across sales, the share of holds that expire unpaid, and support tickets that quote the sold-out page.</li>
+</ul></div>
+
+<h2>Leases and fencing tokens</h2>
+
+<p><b>Context.</b> A lease is a lock that expires, so a holder that dies cannot block everyone for ever. Expiry creates the opposite problem. Martin Kleppmann's essay "How to do distributed locking" (8 Feb 2016, read 1 Nov 2026) lists ways a holder can stop without knowing it: a garbage-collection pause, a page fault, slow disk, a delayed network packet (he cites a GitHub incident with packets delayed for about 90 seconds). The holder wakes after its lease has expired and another client holds the lock, then writes as if it still held it. Checking the clock before writing does not help, because the pause can fall between the check and the write.</p>
+
+<p><b>The fix.</b> The lock service hands out a fencing token, a number that increases with every grant. The client sends it with every write, and the storage remembers the highest token it has accepted and rejects a lower one. The protection lives in the resource, not in the client's sense of time. The essay notes that a ZooKeeper zxid or znode version can serve as the token, and that Redlock produces none. Figure A8.10 shows the race with tokens 7 and 8.</p>
+<p><b>Worked example.</b> The demonstration uses explicit times in milliseconds instead of sleeping, so every run is the same. Run with <code>java --source 21 FencingDemo.java</code> on 1 Nov 2026: it printed <code>fencing ok: A=7 B=8</code> and passed every check, and with the token comparison removed the "stale A rejected" check fails.</p>
+<figure class="fig"><svg viewBox="0 0 560 326" role="img" aria-label="Client A gets token 7 and pauses past its lease; client B gets token 8 and writes; A's late write with token 7 is rejected by storage"><defs><marker id="ah11" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="aha11" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="20" y="6" width="100" height="26" rx="3"/><text x="70" y="23" text-anchor="middle">Client A</text><line class="ln" x1="70" y1="32" x2="70" y2="288" stroke-dasharray="3 3"/><rect class="fl" x="160" y="6" width="100" height="26" rx="3"/><text x="210" y="23" text-anchor="middle">Lock service</text><line class="ln" x1="210" y1="32" x2="210" y2="288" stroke-dasharray="3 3"/><rect class="fl" x="300" y="6" width="100" height="26" rx="3"/><text x="350" y="23" text-anchor="middle">Client B</text><line class="ln" x1="350" y1="32" x2="350" y2="288" stroke-dasharray="3 3"/><rect class="fl" x="440" y="6" width="100" height="26" rx="3"/><text x="490" y="23" text-anchor="middle">Storage</text><line class="ln" x1="490" y1="32" x2="490" y2="288" stroke-dasharray="3 3"/><polyline class="ln" points="70,56 210,56" marker-end="url(#ah11)"/><text x="140" y="51" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">acquire</text><polyline class="ln" points="210,80 70,80" stroke-dasharray="4 3" marker-end="url(#ah11)"/><text x="140" y="75" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">token 7, 10 s lease</text><rect class="fa" x="64" y="92" width="12" height="148"/><text x="84" y="150" text-anchor="start">A paused</text><text x="84" y="164" text-anchor="start">(GC), 12 s</text><text x="218" y="116" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">10 s: lease expires</text><polyline class="ln" points="350,140 210,140" marker-end="url(#ah11)"/><text x="280" y="135" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">acquire</text><polyline class="ln" points="210,164 350,164" stroke-dasharray="4 3" marker-end="url(#ah11)"/><text x="280" y="159" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">token 8</text><polyline class="ln" points="350,192 490,192" marker-end="url(#ah11)"/><text x="420" y="187" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">write, token 8</text><polyline class="ln" points="490,216 350,216" stroke-dasharray="4 3" marker-end="url(#ah11)"/><text x="420" y="211" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ok; highest = 8</text><polyline class="ac" points="70,252 490,252" marker-end="url(#aha11)"/><text x="280" y="247" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">write, token 7 (A still thinks it holds the lock)</text><polyline class="ac" points="490,276 70,276" stroke-dasharray="4 3" marker-end="url(#aha11)"/><text x="280" y="271" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">rejected: 7 &lt; 8</text><text x="280" y="312" text-anchor="middle">Storage keeps the highest token it has accepted and refuses a lower one.</text></svg><figcaption>Figure A8.10. A fencing token stops a stale lock holder. A pauses past its lease, B is granted token 8 and writes, and A's late write with token 7 is refused by the storage, not by A.</figcaption></figure>
+
+
+<pre>import java.util.Optional;
+
+public class FencingDemo {
+  record Lease(String holder, long token, long expiresAtMs) {}
+
+  static final class LockService {
+    private long nextToken = 7;          // six grants happened earlier
+    private Lease current;
+
+    Optional&lt;Lease&gt; acquire(String who, long nowMs, long ttlMs) {
+      if (current != null &amp;&amp; nowMs &lt; current.expiresAtMs()) {
+        return Optional.empty();         // a live lease exists
+      }
+      current = new Lease(who, nextToken++, nowMs + ttlMs);
+      return Optional.of(current);
+    }
+  }
+
+  static final class Storage {
+    private long highestToken = 0;
+    private String value = "";
+
+    boolean write(long token, String v) {
+      if (token &lt; highestToken) return false;   // stale holder
+      highestToken = token;
+      value = v;
+      return true;
+    }
+
+    String value() { return value; }
+  }
+
+  public static void main(String[] args) {
+    LockService locks = new LockService();
+    Storage disk = new Storage();
+    Lease a = locks.acquire("A", 0, 10_000).orElseThrow();
+    check(locks.acquire("B", 5_000, 10_000).isEmpty(), "lease is live");
+    // A stops (GC pause) past its TTL; B is granted the next token.
+    Lease b = locks.acquire("B", 12_000, 10_000).orElseThrow();
+    check(b.token() &gt; a.token(), "tokens increase");
+    check(disk.write(b.token(), "B wrote"), "B accepted");
+    // A wakes, still believes it holds the lock, and writes.
+    check(!disk.write(a.token(), "A wrote"), "stale A rejected");
+    check(disk.value().equals("B wrote"), "B's write survives");
+    System.out.println("fencing ok: A=" + a.token() + " B=" + b.token());
+  }
+
+  static void check(boolean ok, String what) {
+    if (!ok) throw new AssertionError(what);
+  }
+}</pre>
+
+<p><b>Constraints.</b> The token protects only resources that check it; a write path that skips the check is unprotected. Where the storage cannot compare tokens, a conditional write on a version column does the same job. This is the check in Design 4's owner failover and Design 5's driver hold.</p>
+
+<h2>Leader election and split brain</h2>
+
+<p><b>Context.</b> Many stores send every write through one leader so that writes have one order. When the leader goes quiet the others elect a new one, and they can judge "quiet" only by a timeout, which cannot tell a dead leader from a slow or cut-off one. If the old leader is alive on the far side of a partition, two nodes believe they lead. That is split brain: both accept writes and the histories diverge.</p>
+
+<p><b>How consensus prevents it.</b> The Raft paper (read 31 Oct 2026) numbers time in terms. A candidate needs votes from a majority to lead and a node votes once per term, so there is at most one leader per term. A message carrying an older term is rejected, and a leader that sees a newer term steps down. A leader commits an entry only once a majority has stored it, so an old leader on the minority side keeps its title but commits nothing; for reads, the paper has the leader confirm with a majority before answering. The term is a fencing token built into the protocol. Figure A8.11 shows five nodes split two and three.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 246" role="img" aria-label="Five nodes split two and three; the old leader in term 4 on the two-node side cannot commit; the new leader in term 5 on the three-node side commits"><defs><marker id="ah12" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker></defs><line class="ac" x1="250" y1="26" x2="250" y2="196" stroke-dasharray="5 4"/><text x="250" y="18" text-anchor="middle" style="fill:#1e3bd4;">network split</text><rect class="fl" x="40" y="36" width="140" height="44" rx="3" stroke-dasharray="4 3"/><text x="110" y="55" text-anchor="middle">N1: old leader</text><text x="110" y="69" text-anchor="middle">term 4</text><rect class="fl" x="40" y="116" width="140" height="32" rx="3"/><text x="110" y="136" text-anchor="middle">N2: follower</text><polyline class="ln" points="110,80 110,116" marker-end="url(#ah12)"/><rect class="fa" x="300" y="36" width="140" height="44" rx="3"/><text x="370" y="55" text-anchor="middle" style="fill:#fff">N3: new leader</text><text x="370" y="69" text-anchor="middle" style="fill:#fff">term 5</text><rect class="fl" x="300" y="116" width="110" height="32" rx="3"/><text x="355" y="136" text-anchor="middle">N4: follower</text><rect class="fl" x="430" y="116" width="110" height="32" rx="3"/><text x="485" y="136" text-anchor="middle">N5: follower</text><polyline class="ln" points="355,80 355,116" marker-end="url(#ah12)"/><polyline class="ln" points="440,66 485,116" marker-end="url(#ah12)"/><text x="125" y="174" text-anchor="middle">2 of 5: no majority,</text><text x="125" y="188" text-anchor="middle">nothing commits</text><text x="420" y="174" text-anchor="middle">3 of 5: a majority,</text><text x="420" y="188" text-anchor="middle">commits in term 5</text><text x="280" y="218" text-anchor="middle">After the split heals, N1 sees term 5 and steps down.</text><text x="280" y="234" text-anchor="middle">A write stamped term 4 is rejected: the term is the fencing token.</text></svg><figcaption>Figure A8.11. Split brain prevented by majority and term. Both sides may have a node that calls itself leader, but only the side with three of five votes can commit.</figcaption></figure>
+
+<p><b>Constraints.</b> A majority needs an odd number of voters spread over at least three failure domains. With voters in only two data centres, losing the one that holds the majority stops writes. The usual answers are a small witness voter in a third zone, or fencing the old leader through an outside channel, such as cutting its power, before promoting another; practitioners call that STONITH, "shoot the other node in the head" (author's reading of common practice). Storage and clients should still check the term or epoch, because a deposed leader's messages can be in flight. This is the step "fence the old primary" in chapter 11's recovery table. An election also pauses writes for at least one election timeout (author's reading); say how long.</p>
+
+<h2>An orchestrated saga, run</h2>
+
+<p>Chapter 11's section "Two-phase commit versus a saga" defines the saga and when to use it; this is the sketch that was run.</p>
+
+<p><b>Worked example.</b> The sketch is an orchestrated saga: one coordinator runs the steps, records a key for each, and on a failure runs the undos in reverse. The credit to B fails because B's account is frozen, so A's debit is refunded; a second saga then succeeds, and its retry under the same saga id moves no money. The step's effect and its key are committed together: <code>once()</code> snapshots the balances, runs the step, records the key, and on any exception restores the snapshot, which is what one local database transaction gives you. The test injects a crash after the debit of saga-3 has changed A but before its key is recorded; the debit is rolled back, the retry runs it once, and A ends at 0 rather than at minus 500. Run with <code>java --source 21 SagaDemo.java</code> on 2 Nov 2026 (OpenJDK 25): it printed <code>saga ok: A=0 B=1000 log=9</code> and passed every check; with the key check removed the "moved once" check fails, with the rollback removed the "crash rolled the debit back" check fails, and without the <code>compensated</code> set the retry of saga-1 creates 500 in B. A retry of a compensated saga is refused; to try the transfer again, use a new saga id.</p>
+
+<pre>import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public class SagaDemo {
+  record Step(String name, Runnable action, Runnable undo) {}
+
+  sealed interface Outcome permits Done, Compensated {}
+  record Done() implements Outcome {}
+  record Compensated(String failedStep) implements Outcome {}
+
+  static final Map&lt;String, Long&gt; bal = new HashMap&lt;&gt;();
+  static final List&lt;String&gt; log = new ArrayList&lt;&gt;();
+  static final Set&lt;String&gt; applied = new HashSet&lt;&gt;();
+  static final Set&lt;String&gt; compensated = new HashSet&lt;&gt;();
+  static boolean bFrozen = true;
+
+  static Outcome run(String sagaId, List&lt;Step&gt; steps) {
+    // A compensated saga is finished: a retry must not run it again.
+    if (compensated.contains(sagaId)) return new Compensated("retry");
+    Deque&lt;Step&gt; done = new ArrayDeque&lt;&gt;();
+    for (Step s : steps) {
+      try {
+        once(sagaId + "/" + s.name(), s.action());
+        done.push(s);
+        log.add("did " + s.name());
+      } catch (IllegalStateException e) {
+        log.add("failed " + s.name());
+        while (!done.isEmpty()) {          // undo in reverse order
+          Step d = done.pop();
+          once(sagaId + "/undo " + d.name(), d.undo());
+          log.add("undid " + d.name());
+        }
+        compensated.add(sagaId);
+        return new Compensated(s.name());
+      }
+    }
+    return new Done();
+  }
+
+  // The effect and its key commit together, as in one local database
+  // transaction: a crash between them rolls the effect back.
+  static class Crash extends RuntimeException {}
+  static String crashAt = null;          // test hook: die before commit
+
+  static void once(String key, Runnable r) {
+    if (applied.contains(key)) return;   // a retry: already applied
+    var before = new HashMap&lt;&gt;(bal);     // begin
+    try {
+      r.run();
+      if (key.equals(crashAt)) { crashAt = null; throw new Crash(); }
+      applied.add(key);                  // commit: effect + key together
+    } catch (RuntimeException e) {
+      bal.clear();
+      bal.putAll(before);                // rollback
+      throw e;
+    }
+  }
+
+  static void add(String acct, long delta) {
+    bal.merge(acct, delta, Long::sum);
+  }
+
+  static List&lt;Step&gt; transfer(long amt) {
+    return List.of(
+        new Step("debit A", () -&gt; add("A", -amt), () -&gt; add("A", amt)),
+        new Step("credit B", () -&gt; {
+          if (bFrozen) throw new IllegalStateException("B frozen");
+          add("B", amt);
+        }, () -&gt; add("B", -amt)));
+  }
+
+  public static void main(String[] args) {
+    bal.put("A", 1_000L);
+    bal.put("B", 0L);
+    Outcome first = run("saga-1", transfer(500));
+    check(first instanceof Compensated c
+        &amp;&amp; c.failedStep().equals("credit B"), "saga-1 compensated");
+    check(bal.get("A") == 1_000 &amp;&amp; bal.get("B") == 0, "money restored");
+    check(log.equals(List.of("did debit A", "failed credit B",
+        "undid debit A")), "log order");
+    bFrozen = false;
+    // Retrying the compensated saga under its id must move no money.
+    check(run("saga-1", transfer(500)) instanceof Compensated,
+        "compensated retry refused");
+    check(bal.get("A") == 1_000 &amp;&amp; bal.get("B") == 0, "no money created");
+    check(run("saga-2", transfer(500)) instanceof Done, "saga-2 done");
+    run("saga-2", transfer(500));        // client retries after timeout
+    check(bal.get("A") == 500 &amp;&amp; bal.get("B") == 500, "moved once");
+    crashAt = "saga-3/debit A";          // die after the debit's effect
+    try {
+      run("saga-3", transfer(500));
+      check(false, "crash expected");
+    } catch (Crash e) {
+      check(bal.get("A") == 500, "crash rolled the debit back");
+    }
+    check(run("saga-3", transfer(500)) instanceof Done, "saga-3 done");
+    check(bal.get("A") == 0 &amp;&amp; bal.get("B") == 1_000, "crash moved once");
+    System.out.println("saga ok: A=" + bal.get("A")
+        + " B=" + bal.get("B") + " log=" + log.size());
+  }
+
+  static void check(boolean ok, String what) {
+    if (!ok) throw new AssertionError(what);
+  }
+}</pre>
+
+<p><b>Constraints.</b> These rules are the author's reading of practice, not the 1987 paper. A compensation must be idempotent and must eventually succeed, so it is retried, never abandoned. A step that cannot be undone, such as money leaving for an outside bank, goes last. The in-between state is shown honestly, which is why the ledger says "pending". In the room: within one database, use a local transaction; across shards of a store that offers distributed transactions, its 2PC is acceptable if you name the blocking risk; across services or companies, use a saga.</p>
+
+
+<h2>Idempotency keys and the outbox</h2>
+
+<p><b>Context.</b> Chapter 11's building-block table gives the contract of an idempotency key; the implementation is where candidates slip. The key, a hash of the request and the stored result belong in the same database transaction as the effect, or a crash between them either forgets a completed payment or remembers one that never happened. A unique constraint on the key settles two copies that arrive together: one insert wins, and the other is answered from the stored row, or told to retry while the first is still running (author's reading).</p>
+
+<p><b>The dual write.</b> A service that updates its database and then publishes an event can crash between the two, so the state changes and nobody hears, or an event announces a change that rolled back. The outbox pattern (a practitioner pattern; author's reading, not from one source) writes the event as a row in an outbox table inside the same transaction as the business rows. A separate relay, polling that table or reading the database's change log (change data capture), publishes each row and marks it sent. The relay can crash after publishing and before marking, so delivery is at least once, and consumers drop repeats by event id, as in the queue row of that table. Design 3 (chapter 11) is this path: transfer, entries and outbox row in one transaction, then the relay to the bank gateway.</p>
+
+<p><b>The failure to name.</b> Do not promise exactly-once delivery end to end. Say "at least once, with an id the consumer deduplicates on", and say how long the dedupe record lives against the longest retry window.</p>

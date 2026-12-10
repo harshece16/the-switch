@@ -1,0 +1,357 @@
+<!-- title: More cheat sheets (web) | blurb: Edition 5 sheets C3 to C7, C9, C11 to C13, kept for the website; not in the PDF and not updated for edition 6 chapter numbers. -->
+<h2 style="break-before:page">C3. Coding patterns page (chapter 7)</h2>
+<h3>The page you write</h3>
+<p>Chapter 7 gives every pattern a cue, a template, a fallback, a trap, a follow-up sentence and, last, what changes when the input is too big, streaming or online. The table keeps the cue and the last item; the sentences are the author's construct, not an interviewer's list. Copy the rows for the patterns you are weakest at.</p>
+<table>
+<thead><tr><th>Pattern</th><th>Cue in the statement</th><th>If it is too big, streaming or online</th></tr></thead>
+<tbody>
+<tr><td>1. Two pointers</td><td>Sorted input; a pair or triple with a target</td><td>Stream: a hash set of seen values. On disk: external sort, then two readers.</td></tr>
+<tr><td>2. Sliding window</td><td>Longest or shortest contiguous run under a rule</td><td>Keep only the window and its counts; memory is the window.</td></tr>
+<tr><td>3. Prefix sums</td><td>Count subarrays with sum k; many range queries</td><td>The map grows without bound: drop old prefixes if only a recent window matters. With updates, use a Fenwick tree.</td></tr>
+<tr><td>4. Intervals</td><td>Merge, insert, overlap</td><td>Online: a TreeMap by start. Too big: external sort by start, then one pass.</td></tr>
+<tr><td>5. Monotonic stack</td><td>Next greater or smaller, nearest on one side</td><td>Already online; memory is the waiting indices.</td></tr>
+<tr><td>6. BFS and DFS</td><td>Reach, steps, level order on a grid, graph or tree</td><td>Generate neighbours on the fly and bound the frontier; a Bloom filter can stand in for the seen-set.</td></tr>
+<tr><td>7. Topological sort</td><td>Prerequisites; order with dependencies</td><td>Edges arrive: keep in-degrees. Online cycle detection is harder; say so.</td></tr>
+<tr><td>8. Union-find</td><td>Groups that merge as edges arrive</td><td>Already online, O(n). Sparse ids: key a HashMap by id.</td></tr>
+<tr><td>9. Binary search on the answer</td><td>"Smallest X that works"; the test is monotone</td><td>Range to 10^18 is fine with long. On a stream there is nothing to test: store it or take a second pass.</td></tr>
+<tr><td>10. Heaps, two heaps</td><td>Top k, k-th, merge k lists; running median</td><td>A size-k heap holds a stream in O(k). Median: two heaps. Many machines: a heap per shard, then merge.</td></tr>
+<tr><td>11. Backtracking</td><td>All permutations, combinations, subsets</td><td>Too many to list: ask for a count (DP or a formula) or yield one at a time.</td></tr>
+<tr><td>12. Dynamic programming</td><td>Ways, minimum cost, reachable, longest subsequence (C4)</td><td>Roll to one or two rows. Rebuilding the answer needs the full table, or Hirschberg (named, not coded).</td></tr>
+<tr><td>13. Trie</td><td>Prefix queries, autocomplete</td><td>Millions of words: a radix tree, or the dictionary on disk. Inserts stream in, O(L) each.</td></tr>
+<tr><td>14. Bit tricks</td><td>The one value that appears once; masks</td><td>The XOR fold reads once in O(1) memory. Across machines: XOR each part, then XOR the results.</td></tr>
+<tr><td>15. Shortest paths</td><td>Weighted: Dijkstra. Weights 0 or 1: 0-1 BFS (a deque). At most k stops: k rounds over a copy</td><td>Build the map on the fly; stop when the target leaves the heap. A* or two-ended search (named). Costs change: rerun.</td></tr>
+<tr><td>16. Sweep line</td><td>Meeting rooms, most overlap, events in time</td><td>Online: a TreeMap of +1 and -1 (O(n) a booking). Too big: external sort, then a heap of ends.</td></tr>
+<tr><td>17. Fenwick, segment tree</td><td>Range sum or min with point updates</td><td>Already online. A huge index range: compress coordinates, or a dynamic segment tree (named).</td></tr>
+<tr><td>18. Quickselect</td><td>k-th smallest of an array in memory</td><td>Needs the whole array. Stream: a size-k heap. Bounded values: one counting pass. Machines: counts by value range.</td></tr>
+</tbody></table>
+<h3>Neighbours that get confused</h3>
+<ul>
+<li>Heap or quickselect: a heap if the data streams or k is small; quickselect if the array is in memory and you ask once.</li>
+<li>BFS, 0-1 BFS or Dijkstra: equal weights, weights 0 or 1, other non-negative weights. Negative weights need another method.</li>
+<li>Prefix sums or Fenwick tree: the array never changes, or it changes between queries.</li>
+</ul>
+<h2 style="break-before:page">C4. Coding: the DP families (chapter 7)</h2>
+<h3>The page you write</h3>
+<pre>Name the state in one sentence BEFORE any code.
+Plain recursion first -> memo (int[][] filled with -1) -> table if time.
+Recursion depth near n risks StackOverflowError: go bottom-up.
+Order of fill: every dp cell I read must already be final.
+Answer where? ____    Do they want the number or the items? ____</pre>
+<p>Six families from chapter 7 and its web appendix, each with the line to say aloud. The state and recurrence are the standard ones, restated by the author for the sheet.</p>
+<table>
+<thead><tr><th>Family</th><th>State</th><th>Recurrence</th><th>Cost and trap</th></tr></thead>
+<tbody>
+<tr><td>Fewest coins (one-dimensional)</td><td>dp[a] is the fewest coins for amount a</td><td>dp[a] = min over coins of dp[a - c] + 1</td><td>O(amount x coins) time, O(amount) space; use amount + 1 as infinity</td></tr>
+<tr><td>Longest common subsequence (two-dimensional)</td><td>dp[i][j] is the answer for the first i and first j letters</td><td>match: diagonal + 1; else max(above, left)</td><td>Two rows give the length; the string itself needs the full table</td></tr>
+<tr><td>Longest increasing subsequence</td><td>tails[k] is the smallest tail of a run of length k + 1</td><td>binary-search the first tail >= x and overwrite it</td><td>O(n log n); keep indices to rebuild the run</td></tr>
+<tr><td>0/1 knapsack</td><td>dp[c] is the best value at capacity c</td><td>dp[c] = max(dp[c], dp[c - w] + v), c downward</td><td>Downward means each item once; naming the items needs the full table</td></tr>
+<tr><td>Edit distance</td><td>dp[i][j] is the edits for the first i and first j letters</td><td>equal: diagonal; else 1 + min of the three neighbours</td><td>O(m x n); the edit script is read back from the table</td></tr>
+<tr><td>Stock with cooldown</td><td>hold, sold and rest on each day</td><td>hold = max(hold, rest - p); sold = hold + p; rest = max(rest, sold)</td><td>O(n); the trades need the arrays walked back</td></tr>
+</tbody></table>
+<h3>Five moves</h3>
+<ol>
+<li>Say the choice made at each position and why the sub-answers overlap.</li>
+<li>Write the state in one sentence, then the recurrence in one line.</li>
+<li>Pick the order of fill, and the base row or column.</li>
+<li>Trace the smallest example by hand.</li>
+<li>Take the follow-up: "now give me the items, not the number" (keep the table, walk back) and "the table is too big" (roll the rows).</li>
+</ol>
+<p>Python: <code>@functools.cache</code> on the recursive function gives the memo in one line.</p>
+<h2 style="break-before:page">C5. Coding: Java 21 idioms (chapter 7)</h2>
+<h3>The page you write</h3>
+<p>The idioms the chapter 7 listings use, to type without looking. The block is a program that was compiled and run with <code>java --source 21 Idioms.java</code> (OpenJDK 25, 1 November 2026); the helper <code>ok</code>, which throws <code>AssertionError</code> when its test is false, is left out of the print.</p>
+<pre>import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.TreeMap;
+
+public class Idioms {
+  // ok(cond, msg): throws AssertionError when cond is false
+  public static void main(String[] args) {
+    // min-heap of {dist, node} by dist; compare, never subtract
+    PriorityQueue&lt;long[]&gt; pq =
+        new PriorityQueue&lt;&gt;((a, b) -&gt; Long.compare(a[0], b[0]));
+    pq.add(new long[] {9, 1});
+    pq.add(new long[] {3, 2});
+    ok(pq.poll()[0] == 3, "min-heap");
+
+    // max-heap of ints; k-largest keeps a MIN-heap of size k
+    PriorityQueue&lt;Integer&gt; maxHeap =
+        new PriorityQueue&lt;&gt;(Collections.reverseOrder());
+    maxHeap.add(4);
+    maxHeap.add(7);
+    ok(maxHeap.peek() == 7, "max-heap");
+
+    // sort intervals by start without overflow
+    int[][] iv = {{5, 8}, {1, 3}};
+    Arrays.sort(iv, (a, b) -&gt; Integer.compare(a[0], b[0]));
+    ok(iv[0][0] == 1, "sort by start");
+
+    // deque as stack (push/pop) and as 0-1 BFS queue (addFirst/addLast)
+    Deque&lt;Integer&gt; st = new ArrayDeque&lt;&gt;();
+    st.push(1);
+    st.push(2);
+    ok(st.pop() == 2, "stack");
+
+    // count with merge; default with getOrDefault
+    Map&lt;String, Integer&gt; cnt = new HashMap&lt;&gt;();
+    cnt.merge("a", 1, Integer::sum);
+    cnt.merge("a", 1, Integer::sum);
+    ok(cnt.get("a") == 2 &amp;&amp; cnt.getOrDefault("z", 0) == 0, "merge");
+
+    // sorted map: floor/ceiling are O(log n) "nearest" queries
+    TreeMap&lt;Integer, String&gt; tm = new TreeMap&lt;&gt;();
+    tm.put(10, "x");
+    tm.put(20, "y");
+    ok(tm.floorKey(15) == 10 &amp;&amp; tm.ceilingKey(15) == 20, "floor");
+
+    // midpoint that cannot overflow; long for sums and products
+    int lo = 2_000_000_000, hi = 2_100_000_000;
+    ok(lo + (hi - lo) / 2 == 2_050_000_000, "mid");
+    ok(1_000_000 * 1_000_000L == 1_000_000_000_000L, "long");
+  }
+}
+</pre>
+<p>Python: <code>heapq.heappush(h, (d, v))</code> is the min-heap push; <code>collections.deque</code> and <code>bisect</code> cover the deque and sorted-map lookups.</p>
+<h2 style="break-before:page">C6. Machine coding (chapter 9)</h2>
+<h3>The page you write</h3>
+<pre>Clock: 0-10 clarify + scope | 10-20 skeleton | 20-55 must-haves
+       55-70 error paths | 70-82 bonus + extension | 82-90 clean + notes
+Patterns: strategy, state, observer, factory, builder, command,
+repository, decorator. Reach for one only if a requirement needs it.
+State machine (order, vending, elevator): a table (state, event) -> state;
+look up and refuse BEFORE the history entry and the change. Test every
+pair: 6 legal and 24 illegal in the chapter's order, each illegal one
+leaves state and history unchanged. Threads: sheet C7.
+Out of scope (say it aloud): ______________________________
+Extension I expect: ________________  Run command: ________________</pre>
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="The machine-coding round as six segments from 0 to 90 minutes with boundaries at 10, 20, 55, 70 and 82">
+<text x="20" y="18">Machine-coding round, 90 minutes</text>
+<rect class="fl" x="20.0" y="30" width="57.8" height="34"/>
+<text x="48.9" y="52" text-anchor="middle">0-10</text>
+<line class="ln" x1="48.9" y1="64" x2="48.9" y2="73"/>
+<text x="60.0" y="84" text-anchor="middle">Clarify</text>
+<rect class="fl" x="77.8" y="30" width="57.8" height="34"/>
+<text x="106.7" y="52" text-anchor="middle">10-20</text>
+<line class="ln" x1="106.7" y1="64" x2="106.7" y2="89"/>
+<text x="106.7" y="100" text-anchor="middle">Skeleton</text>
+<rect class="fl" x="135.6" y="30" width="202.2" height="34"/>
+<text x="236.7" y="52" text-anchor="middle">20-55</text>
+<line class="ln" x1="236.7" y1="64" x2="236.7" y2="105"/>
+<text x="236.7" y="116" text-anchor="middle">Must-haves</text>
+<rect class="fl" x="337.8" y="30" width="86.7" height="34"/>
+<text x="381.1" y="52" text-anchor="middle">55-70</text>
+<line class="ln" x1="381.1" y1="64" x2="381.1" y2="73"/>
+<text x="381.1" y="84" text-anchor="middle">Errors</text>
+<rect class="fl" x="424.4" y="30" width="69.3" height="34"/>
+<text x="459.1" y="52" text-anchor="middle">70-82</text>
+<line class="ln" x1="459.1" y1="64" x2="459.1" y2="89"/>
+<text x="459.1" y="100" text-anchor="middle">Bonus</text>
+<rect class="fa" x="493.8" y="30" width="46.2" height="34"/>
+<text x="516.9" y="52" text-anchor="middle" fill="#fff">82-90</text>
+<line class="ln" x1="516.9" y1="64" x2="516.9" y2="105"/>
+<text x="500.0" y="116" text-anchor="middle">Clean</text>
+</svg><figcaption>Figure C.2. The 90-minute machine-coding plan. Write each boundary on your page before the round starts.</figcaption></figure>
+<h3>Five moves</h3>
+<ol>
+<li>Spend ten minutes on questions and a written scope; list what you will not build.</li>
+<li>Lay out the skeleton in ten minutes: classes, interfaces, one happy path that runs.</li>
+<li>Build must-haves in the next 35 minutes, one runnable step at a time.</li>
+<li>Add error paths for 15 minutes; on each failure check that nothing changed, and run the tests.</li>
+<li>Use the last 20 minutes for one extension, clean up and write notes on what you left out, including that the design is single-threaded if it is.</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Run a 90-minute timer on one design from chapter 9, such as the parking lot (chapter 9 gives it 11 test scenarios), and write what is runnable at each boundary.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Core flow runs: the driver calls every must-have</td><td class="box"></td></tr>
+<tr><td>Scope fits the time: extras cut, not half-built</td><td class="box"></td></tr>
+<tr><td>Classes have one job; a pattern only where a requirement needs it</td><td class="box"></td></tr>
+<tr><td>Nothing changes before every check has passed</td><td class="box"></td></tr>
+<tr><td>A lifecycle is a transition table, tested on every pair</td><td class="box"></td></tr>
+<tr><td>Errors named and tests cover at least one error path</td><td class="box"></td></tr>
+<tr><td>Extension landed as one class and one line of wiring</td><td class="box"></td></tr>
+<tr><td>Notes say what is out and where the design stops</td><td class="box"></td></tr>
+</tbody></table>
+<h2 style="break-before:page">C7. Concurrency one-pager (chapter 9)</h2>
+<h3>The page you write</h3>
+<pre>Say it first: "single-threaded; the ceiling is ___ ; next I would ___".
+Three race shapes (the author's grouping, not a standard):
+ 1 check-then-act   two gates both see one free spot and both take it
+ 2 read-modify-write  count++ is read, add, write; two threads lose one
+ 3 two fields move together   a transfer debits one, credits the other
+Fix: make check and act ONE step, or hold ONE lock around both.
+Locks vs atomics: one variable -> atomic (AtomicInteger, LongAdder);
+  a check plus a change on more than one variable -> lock;
+  per key in a map -> ConcurrentHashMap.compute(key, ...)
+Two locks -> take them in one fixed order (deadlock).
+Visibility: a flag read by another thread needs volatile or a lock.</pre>
+<p>The block holds a fix for each shape. It was compiled and run with <code>java --source 21 Races.java</code> (OpenJDK 25, 1 November 2026): 100 threads fought for 10 spots and exactly 10 won, 8 threads added 80,000 and none was lost, and two threads moving money in opposite directions kept the total and did not deadlock. The test harness is left out of the print; a thread test can pass by luck, so it shows a fix works, not that a race is gone.</p>
+<pre>import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+
+class Races {
+  // Shape 1, check-then-act: the check and the change must be one step.
+  static class Spots {
+    private final AtomicInteger free;
+    Spots(int n) { free = new AtomicInteger(n); }
+
+    boolean take() {                      // one variable: compare-and-set
+      int f;
+      do {
+        f = free.get();
+        if (f == 0) return false;         // check
+      } while (!free.compareAndSet(f, f - 1)); // act, only if unchanged
+      return true;
+    }
+  }
+
+  // Shape 2, read-modify-write: count++ is a read, an add and a write.
+  static final LongAdder entered = new LongAdder();
+
+  // Shape 3, two fields change together: one lock must cover both.
+  static class Account {
+    final int id;
+    long cents;
+    Account(int id, long cents) { this.id = id; this.cents = cents; }
+  }
+
+  static boolean transfer(Account a, Account b, long amt) {
+    Account first = a.id &lt; b.id ? a : b, second = first == a ? b : a;
+    synchronized (first) {                // fixed order: no deadlock
+      synchronized (second) {
+        if (a.cents &lt; amt) return false;  // check + change, both locks
+        a.cents -= amt;
+        b.cents += amt;
+        return true;
+      }
+    }
+  }
+}</pre>
+<h3>Five moves</h3>
+<ol>
+<li>Name the shared state: which fields can two requests touch at once?</li>
+<li>Find the check-then-act, the read-modify-write and the multi-field change.</li>
+<li>Pick the smallest tool: an atomic for one variable, a lock for a rule over several.</li>
+<li>Test with many threads and an invariant (spots sold, total money), then say the test cannot prove it.</li>
+<li>Say what you left out: fairness, timeouts, a distributed version.</li>
+</ol>
+<h2 style="break-before:page">C9. System design add-ons (chapter 11)</h2>
+<h3>The page you write</h3>
+<p>Five topics that chapter 11 treats after the building blocks. Every number is an assumption made in the chapter for its own invented example, not a measurement.</p>
+<table>
+<thead><tr><th>Topic</th><th>The line to say</th><th>Numbers to have ready</th></tr></thead>
+<tbody>
+<tr><td>Chat</td><td>One writer per conversation hands out the next sequence number, never the client clock; a retry carries the same client_msg_id and gets the same number. Delivered and read are cursors, not flags on messages. Presence is written on connect and disconnect, not on every heartbeat.</td><td>Assumed: 500 million users, 100 million sockets at peak, 1,000 gateways of 100,000 sockets, about 1.8 million deliveries a second. The load is the connection tier, not the store.</td></tr>
+<tr><td>Geo-matching</td><td>A geohash cell for the driver table; read the rider's cell and its eight neighbours, never the cell alone. Keep the latest positions in memory. A driver is held for one offer at a time.</td><td>Length 6 is about 1.22 km by 0.61 km at the equator; 1 million drivers every 4 s is 250,000 updates a second, 100 MB of latest positions.</td></tr>
+<tr><td>Database</td><td>Choose by the query, then the product. Relational: rows change together. Key-value: exact key. Wide-column: a log per entity, huge writes. Document: whole records. Search: text relevance, never the only copy. Say the cost with the choice.</td><td>Secondary index = a second write. Log-structured trees favour writes; B-trees favour reads and ranges (author's reading).</td></tr>
+<tr><td>RTO and RPO</td><td>RPO is the data you may lose, measured in time; RTO is the time until service returns. Asynchronous replica: data at risk = lag x write rate. The drill: detect from outside, decide, fence the old primary, promote, repoint, check, announce.</td><td>At 2,400 writes a second: 1 s of lag risks 2,400, 5 s risks 12,000. A synchronous second site at 60 ms holds about 144 commits in flight.</td></tr>
+<tr><td>SLO</td><td>SLI = good events / valid events; SLO = the target over a window; error budget = 100% minus the SLO. Alert fast burn to page, slow burn to ticket.</td><td>99.9% over 30 days = 43.2 minutes; 99.99% = 4.32. Burn rate 14.4 spends 2% of the budget in an hour (14.4 / 720).</td></tr>
+</tbody></table>
+<h3>Five moves</h3>
+<ol>
+<li>Chat: state the ordering rule and the receipts before any box.</li>
+<li>Matching: size the update rate first; the match rate is small.</li>
+<li>Database: name the query, the family, and the cost you accept.</li>
+<li>Region loss: give RPO and RTO as numbers, and who is fenced.</li>
+<li>Operating: give the SLO, the budget in minutes, and two alerts.</li>
+</ol>
+<h2 style="break-before:page">C11. Hiring manager (chapter 15)</h2>
+<h3>The page you write</h3>
+<pre>Page fields: Relevance | Scope | Decisions | Motivation | Concerns
+Questions: seat, level, gap, level risk, bar, decision path;
+          scope, on-call, promotion, manager style, overlap
+Heard from them (use two by name): ____________ / ____________
+Two decisions with costs: ______________ / ______________
+The doubt I will close on: ______________________</pre>
+<h3>Five moves</h3>
+<ol>
+<li>Listen first: ask what the team needs before you pitch.</li>
+<li>Pitch in about a minute: system and users, the proof closest to their problem, one more result, why this team.</li>
+<li>Give two decisions, each with the cost you accepted.</li>
+<li>Say what was yours and what was not; ask questions that need a number or an example to answer.</li>
+<li>Close on the doubt you can hear and answer it.</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Run the thirty-minute manager call from chapter 15 out loud with a friend as manager: small talk 3, their team 5, your pitch 4, a project 8, your questions 8, close 2. Ask them to interrupt twice. If you may be down-levelled, rehearse the concrete questions chapter 15 gives for that moment.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>I listened first</td><td class="box"></td></tr>
+<tr><td>I pitched in order</td><td class="box"></td></tr>
+<tr><td>I gave two decisions with costs</td><td class="box"></td></tr>
+<tr><td>Credit was precise</td><td class="box"></td></tr>
+<tr><td>My questions forced facts</td><td class="box"></td></tr>
+<tr><td>I closed on the doubt</td><td class="box"></td></tr>
+</tbody></table>
+<h2 style="break-before:page">C12. Offer (chapter 17)</h2>
+<h3>The page you write</h3>
+<pre>Offer: fixed ___ variable ___ bonus ___ stock ___ level ___
+Year-1 cash: ___    Year-2 cash: ___ (no one-time items)
+My ask: +___ gross nets ___ (template T3)   Net a month: ___
+Example only, invented base of 23,06,500 taxable, new regime (chapter 17):
+  +1 lakh nets 73,662; +2 lakh nets 1,42,462; +4 lakh nets 2,80,062
+  (first 93,500 at 25%, rest at 30%, 4% cess). Yours will differ.
+My number: ___    My reason: ____________    Deadline: ____
+Written offer first. Never say a number I would not accept.</pre>
+<h3>Five moves</h3>
+<ol>
+<li>Ask for the offer in writing with the level and the annexure before you discuss a number.</li>
+<li>Compare year-1 and year-2 cash; count stock you cannot sell at an amount you would accept losing.</li>
+<li>Say the net of every ask to yourself before you say the gross aloud.</li>
+<li>Ask for one package, with a reason, and stay silent after the number.</li>
+<li>Take time in writing. On a counter-offer, write the reason you left first (the author's reading: it changes the number, not the reason).</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Rehearse six scripts with a friend as recruiter: one package; a joining bonus covering a buyout; a level below interview; a competing offer; deadline pressure; a counter-offer.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Offer in writing</td><td class="box"></td></tr>
+<tr><td>Year-1 and year-2 cash computed</td><td class="box"></td></tr>
+<tr><td>Net of each ask known</td><td class="box"></td></tr>
+<tr><td>One package asked, with reason</td><td class="box"></td></tr>
+<tr><td>No figure given that I would refuse</td><td class="box"></td></tr>
+<tr><td>Clawback and buyout terms noted</td><td class="box"></td></tr>
+</tbody></table>
+<h2 style="break-before:page">C13. AI-assisted round (AI chapter)</h2>
+<h3>The page you write</h3>
+<pre>Allowed? ___ (ask in writing; if not stated, assume not)
+One third-party account of one format (AI chapter, Figure A.3, reported by
+candidates, not a company rule): 60 min = fix a bug, build, optimise
+Each prompt: constraint + the code. After each accepted change: run tests.
+Reject or rewrite one suggestion, say why. Add one edge-case test.
+I can explain every line I keep.</pre>
+<h3>Five moves</h3>
+<ol>
+<li>Read the failing test and the files before the first prompt.</li>
+<li>Write prompts that name a constraint and include the code.</li>
+<li>Run the tests after every accepted change.</li>
+<li>Reject or rewrite one suggestion and say why aloud.</li>
+<li>Add an edge-case test and explain every line you keep.</li>
+</ol>
+<h3>Paper drill</h3>
+<p>Set a 60-minute timer with a small repository and a failing test. Use a tool only as the round allows. A friend watches for the six items below.</p>
+<table>
+<thead><tr><th>Rubric line</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Read before prompting</td><td class="box"></td></tr>
+<tr><td>Prompts named a constraint</td><td class="box"></td></tr>
+<tr><td>Tests after each change</td><td class="box"></td></tr>
+<tr><td>Rejected one suggestion</td><td class="box"></td></tr>
+<tr><td>Edge-case test added</td><td class="box"></td></tr>
+<tr><td>Explained every kept line</td><td class="box"></td></tr>
+</tbody></table>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Chapters 4 to 12 and the AI chapter of this book, each of which lists the primary sources for its own times and counts.</li>
+<li>Income-tax Act, 2025, as summarised in chapter 0, read 31 Oct 2026; the net figures on sheet C12 follow chapter 12.</li>
+<li>Sheet C5 and sheet C7 listings: compiled and run with <code>java --source 21</code> on OpenJDK 25, 1 Nov 2026; the race groupings on C7 are the author's construct.</li>
+</ol></div>
+

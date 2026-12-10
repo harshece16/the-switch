@@ -1,0 +1,283 @@
+<!-- title: Resume and calls | blurb: What parsers, recruiter searches and a ten-second skim do with your resume, how to write a bullet that survives an interview, and the three doors to a call: a filtered search, a referral and a short message; and what a Staff or Principal page leads with. -->
+
+<p class="lede">An interview starts with a call, and the call starts with a chain of readers. Software parses your file into fields, a recruiter searches those fields and your profile by keyword and filter, a person skims the top third for seconds, and an interviewer later reads every bullet as a question. A call then comes through one of three doors: a search that finds you, a person inside the company who submits you, or a short message to a stranger.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> read · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> skim · <b>Principal:</b> skim</p>
+<p>Skim means: the lede, the figures, the tables, the section "Referral schemes and the 60-second ask" and, at Staff and Principal, "The Staff and Principal resume". With no work experience yet, read chapter 19 for the early-track version of the resume.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span><p>General information. Parsers, job sites and recruiter tools change without notice; open each on your own account before relying on it. Funnel figures are global vendor data, not Indian surveys. Where no source was found the text says "the author's reading": test those lines, do not treat them as rules. Every person, company, job ID and number in an example is invented.</p></div>
+
+<h2>The file: parsed, searched, skimmed</h2>
+<p class="for">For: everyone.</p>
+<p>No vendor document read for this chapter (Greenhouse, Workday, Lever, Oracle Taleo) describes a hidden "ATS score" that rejects a resume. They describe a parser that fills fields from your file, and recruiters who search and review those fields. A knockout question on a form (notice, location, permission to work) can reject automatically; a resume score is unverified.</p>
+<table>
+<thead><tr><th>System</th><th>What its own pages say</th></tr></thead>
+<tbody>
+<tr><td>Greenhouse</td><td>Cannot parse a file over 2.5 MB. Failed parses come from image-only files; graphics or word art; tables, columns, headers, footers and text boxes; contact details in a header; letters separated by spaces; placeholder text; company names without Ltd, Inc. or Co.; abbreviated titles. A failed parse leaves the file attached and the fields empty for a person to key in.</td></tr>
+<tr><td>Workday</td><td>Fills contact details, education and work history; does not fill Skills or Languages; results "can vary based on resume format and order of words".</td></tr>
+<tr><td>Lever</td><td>Image files upload but give no data; doc, docx, pdf and txt are accepted; a value typed by hand beats a parsed one (search extract).</td></tr>
+</tbody></table>
+<p>Across vendors the output is fields, possibly partial or wrong.</p>
+<figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="Seven lines of text from a resume PDF mapped to fields; six fill, the Skills field stays empty">
+<text x="10" y="14" text-anchor="start" >Text in her PDF</text>
+<text x="330" y="14" text-anchor="start" >Fields in the candidate record</text>
+<rect class="fl" x="10" y="24" width="230" height="19"/>
+<text x="18" y="37" text-anchor="start" >KAVYA RAGHUNATHAN</text>
+<line class="ln" x1="242" y1="33.5" x2="326" y2="33.5"/><path class="ln" d="M321,30.5 L326,33.5 L321,36.5"/>
+<rect class="fl" x="330" y="24" width="220" height="19"/>
+<text x="338" y="37" text-anchor="start" >Name</text>
+<rect class="fl" x="10" y="48" width="230" height="19"/>
+<text x="18" y="61" text-anchor="start" >kavya.raghunathan@example.com</text>
+<line class="ln" x1="242" y1="57.5" x2="326" y2="57.5"/><path class="ln" d="M321,54.5 L326,57.5 L321,60.5"/>
+<rect class="fl" x="330" y="48" width="220" height="19"/>
+<text x="338" y="61" text-anchor="start" >Email</text>
+<rect class="fl" x="10" y="72" width="230" height="19"/>
+<text x="18" y="85" text-anchor="start" >+91 90000 00000</text>
+<line class="ln" x1="242" y1="81.5" x2="326" y2="81.5"/><path class="ln" d="M321,78.5 L326,81.5 L321,84.5"/>
+<rect class="fl" x="330" y="72" width="220" height="19"/>
+<text x="338" y="85" text-anchor="start" >Phone</text>
+<rect class="fl" x="10" y="96" width="230" height="19"/>
+<text x="18" y="109" text-anchor="start" >Halcyon Payments Private Limited</text>
+<line class="ln" x1="242" y1="105.5" x2="326" y2="105.5"/><path class="ln" d="M321,102.5 L326,105.5 L321,108.5"/>
+<rect class="fl" x="330" y="96" width="220" height="19"/>
+<text x="338" y="109" text-anchor="start" >Employer</text>
+<rect class="fl" x="10" y="120" width="230" height="19"/>
+<text x="18" y="133" text-anchor="start" >Senior Software Engineer</text>
+<line class="ln" x1="242" y1="129.5" x2="326" y2="129.5"/><path class="ln" d="M321,126.5 L326,129.5 L321,132.5"/>
+<rect class="fl" x="330" y="120" width="220" height="19"/>
+<text x="338" y="133" text-anchor="start" >Title</text>
+<rect class="fl" x="10" y="144" width="230" height="19"/>
+<text x="18" y="157" text-anchor="start" >Apr 2023 - present</text>
+<line class="ln" x1="242" y1="153.5" x2="326" y2="153.5"/><path class="ln" d="M321,150.5 L326,153.5 L321,156.5"/>
+<rect class="fl" x="330" y="144" width="220" height="19"/>
+<text x="338" y="157" text-anchor="start" >Dates</text>
+<rect class="fl" x="10" y="168" width="230" height="19"/>
+<text x="18" y="181" text-anchor="start" >SKILLS: Java, Kafka, PostgreSQL</text>
+<line class="ac" x1="242" y1="177.5" x2="326" y2="177.5"/><path class="ac" d="M321,174.5 L326,177.5 L321,180.5"/>
+<rect class="ln" x="330" y="168" width="220" height="19"/>
+<text x="338" y="181" text-anchor="start" >Skills: left empty; she types them in</text>
+</svg><figcaption>Figure 3.1. What the parser does with the text in Kavya's file on a Workday careers site: it fills fields, and the Skills field stays empty.</figcaption></figure>
+<div class="example"><span class="tag">INVENTED example · what an extractor reads</span><p>The author printed a two-column version of Kavya Raghunathan's resume to PDF and read it with pdftotext. In layout mode the sidebar and the main column interleave ("SKILLS" shares a line with her employer); in default mode her name arrives after four skill bars. One file, two reading orders, from one free tool. A one-column file reads the same way every time.</p></div>
+<p><b>Check your file.</b> Select all in the PDF, paste into a plain-text editor and read top to bottom: your name first, every heading in order, each date beside its role. If nothing selects, it is a picture. Use a text-based PDF (or DOCX if the company asks), under the stated upload limit (Greenhouse 2.5 MB; Naukri's FAQ asks for under 2 MB, check the upload screen). The paste test is the author's reading, not a vendor method.</p>
+<p><b>Names, titles, dates.</b> The same three facts are read by the parser now and by a background-verification vendor at the offer, who compares them with your letters and your provident fund record. Write the employer's legal-style name once as your letter has it, your letter's designation first with your working title in brackets, and month and year on every role. A gap is one line with dates and a fact ("Career break, Mar-Oct 2023: family caregiving"); client work under an NDA is your employer's name plus the client by sector. Leave out photo, date of birth, marital status and a "declaration"; give any of them in a form that asks. All of this is the author's reading.</p>
+<table>
+<thead><tr><th>Before</th><th>After</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>HPPL</td><td>Halcyon Payments Private Limited, Bengaluru</td><td>No identifier may not parse (Greenhouse)</td></tr>
+<tr><td>Sr. SE / BE Lead</td><td>Senior Software Engineer (working title: Backend Lead, Settlements)</td><td>Abbreviated titles; the letter's designation first</td></tr>
+<tr><td>2023 - now</td><td>Apr 2023 - present</td><td>A check compares month by month</td></tr>
+<tr><td>Company 1 (client confidential)</td><td>Your employer; the client by sector</td><td>Placeholder text may not parse</td></tr>
+</tbody></table>
+
+<h2>What a recruiter searches</h2>
+<p class="for">For: everyone.</p>
+<p>Beyond applications, recruiters search Naukri's recruiter database (Resdex), LinkedIn Recruiter and their own system. A search is keywords plus filters and returns a list; if you are not on it, nobody skims you. Resdex offers any, all, excluding and mandatory keyword modes, and filters for location, experience, designation, company, salary and notice period. LinkedIn Recruiter filters on job titles, location, companies, skills and more, marks each term Can have, Must have or Doesn't have, and takes Boolean in the keywords field; its help pages show no notice-period filter. Naukri's job-seeker FAQ says recruiters tend to favour recently updated profiles.</p>
+<p>Most filters read profile fields; the resume is searched only as keywords. So the resume must carry the keywords as plain words, and agree with the profile on titles, companies and dates. Type notice and CTC fields from your documents, the same on every site; the rules are in chapter 2.</p>
+<figure class="fig"><svg viewBox="0 0 560 238" role="img" aria-label="Six recruiter filters checked against one profile. Keywords, experience, location, salary and designation are in range; the 30-day notice cap fails against a 90-day notice, so the profile is not shown.">
+<text x="10" y="12" text-anchor="start" font-weight="700">Recruiter filters (invented)</text>
+<text x="320" y="12" text-anchor="start" font-weight="700">Arjun's profile (invented)</text>
+<text x="490" y="12" text-anchor="start" font-weight="700">Result</text>
+<rect class="fl" x="10" y="20" width="270" height="24"/>
+<text x="15" y="35.0">Keywords: must Java; any Kafka, payments; not QA</text>
+<line class="ln" x1="280" y1="32" x2="316" y2="32"/>
+<polygon points="316.0,32.0 310.0,28.5 310.0,35.5" style="fill:#14171f"/>
+<rect class="fl" x="320" y="20" width="150" height="24"/>
+<text x="395.0" y="35.0" text-anchor="middle">Java, Kafka, PostgreSQL</text>
+<text x="480" y="35" text-anchor="start">in range</text>
+<rect class="fl" x="10" y="50" width="270" height="24"/>
+<text x="15" y="65.0">Experience: 6 to 10 years</text>
+<line class="ln" x1="280" y1="62" x2="316" y2="62"/>
+<polygon points="316.0,62.0 310.0,58.5 310.0,65.5" style="fill:#14171f"/>
+<rect class="fl" x="320" y="50" width="150" height="24"/>
+<text x="395.0" y="65.0" text-anchor="middle">8 years</text>
+<text x="480" y="65" text-anchor="start">in range</text>
+<rect class="fl" x="10" y="80" width="270" height="24"/>
+<text x="15" y="95.0">Location: Bengaluru, or relocating</text>
+<line class="ln" x1="280" y1="92" x2="316" y2="92"/>
+<polygon points="316.0,92.0 310.0,88.5 310.0,95.5" style="fill:#14171f"/>
+<rect class="fl" x="320" y="80" width="150" height="24"/>
+<text x="395.0" y="95.0" text-anchor="middle">Bengaluru</text>
+<text x="480" y="95" text-anchor="start">in range</text>
+<rect class="fl" x="10" y="110" width="270" height="24"/>
+<text x="15" y="125.0">Salary: 18 to 24 lakh</text>
+<line class="ln" x1="280" y1="122" x2="316" y2="122"/>
+<polygon points="316.0,122.0 310.0,118.5 310.0,125.5" style="fill:#14171f"/>
+<rect class="fl" x="320" y="110" width="150" height="24"/>
+<text x="395.0" y="125.0" text-anchor="middle">18 lakh</text>
+<text x="480" y="125" text-anchor="start">in range</text>
+<rect class="fa" x="10" y="140" width="270" height="24"/>
+<text x="15" y="155.0" style="fill:#fff">Notice: up to 30 days</text>
+<line class="ac" x1="280" y1="152" x2="316" y2="152"/>
+<polygon points="316.0,152.0 310.0,148.5 310.0,155.5" style="fill:#1e3bd4"/>
+<rect class="fa" x="320" y="140" width="150" height="24"/>
+<text x="395.0" y="155.0" text-anchor="middle" style="fill:#fff">notice 90 days</text>
+<text x="480" y="155" text-anchor="start" font-weight="700">OUT</text>
+<rect class="fl" x="10" y="170" width="270" height="24"/>
+<text x="15" y="185.0">Designation: Senior Engineer, Lead Engineer</text>
+<line class="ln" x1="280" y1="182" x2="316" y2="182"/>
+<polygon points="316.0,182.0 310.0,178.5 310.0,185.5" style="fill:#14171f"/>
+<rect class="fl" x="320" y="170" width="150" height="24"/>
+<text x="395.0" y="185.0" text-anchor="middle">Senior Engineer</text>
+<text x="480" y="185" text-anchor="start">in range</text>
+<rect class="fl" x="10" y="206" width="540" height="24"/>
+<text x="280.0" y="221.0" text-anchor="middle">One field outside one range and the profile is not shown; nothing about his skill was read.</text>
+</svg><figcaption>Figure 3.2. The search screen as a stack of yes-or-no filters. Layout and values are invented, using the kinds of fields Naukri's guide describes.</figcaption></figure>
+<div class="example"><span class="tag">INVENTED example · a recruiter's search</span><p>For a senior payments engineer: all of Kafka, Java; any of payments, settlement, refunds; excluding "fresher"; 5 to 8 years; Bengaluru. Kavya matches only because each word is somewhere she wrote it. Had she written "event-driven" and never "Kafka", the first line might have dropped her. Her Naukri headline, 183 characters, short enough to read whole (the author's reading): "Senior Software Engineer, payments backend, 6 years | Java, Spring Boot, Kafka, PostgreSQL, Redis, AWS | Owns settlement and the nightly bank payout file, about 40,000 payouts a night".</p></div>
+<p><b>Check.</b> Write the five words a recruiter for your target role would type, then find each as a plain word in your profile and your resume. On Naukri, Profile Performance shows the terms that found you. On LinkedIn, set Open to Work to recruiters only, mark your current employer correctly, and write nothing you would not say in your notice meeting; LinkedIn says it cannot promise complete privacy from your employer.</p>
+
+<h2>The skim</h2>
+<p>The "seven seconds" comes from a US site, Ladders: HR Dive reported on 8 November 2018 an average of 7.4 seconds on the initial screen in an eye-tracking study. No sample size was reported, the study was not opened, and no Indian equivalent was found. Read it as "short". Clear sections, bold titles and bulleted accomplishments did well; clutter, columns and long sentences did poorly. Amazon's recruiters, in a company article, say: actions and results, accomplishments rather than responsibilities, numbers where you can, keywords from the posting, no decoration.</p>
+<p>Length is the author's reading: one page to about six years. From six to eight, ask one question: would a second page hold new evidence of scope (a system other teams depend on, people you hired), or only more bullets of the kind page one proves? From about eight years, two pages, with older roles in two lines each. The top third carries level, domain, scope and one number. Test it: hand the page to a friend for ten seconds and ask level, domain, one result.</p>
+
+<h2>Bullet grammar</h2>
+<p>Five slots, in priority order: <b>verb</b> (Moved, Cut, Built, Led), <b>object</b> (the system), <b>change</b> (a measured before and after, a rate or a count), <b>method</b> (how, in one clause) and <b>scope and ownership</b> (who used it, how big, your part). The rules, all the author's reading:</p>
+<ul>
+<li>One idea, one or two lines, 20 to 30 words. Lead with the result or the verb.</li>
+<li>Every number defensible: measured how, over what window, from what source. Never round up. With no number, use a count or a before and after in words.</li>
+<li>Cut "worked on", "responsible for", "helped", "involved in", "significantly". Tools go in the skills line.</li>
+<li>A team result stays a team result: "with two engineers", "led", never solo credit.</li>
+</ul>
+<div class="example"><span class="tag">INVENTED example · three rewrites</span>
+<p><b>Duties into a result</b> (Arjun's). Before: "Worked on payments backend using Java, Spring Boot, Kafka. Responsible for APIs, bug fixes and production support." After: "Moved refund processing from a nightly batch to Kafka events; refunds that took about a day now complete in minutes for 40 merchants. Led design and rollout with two engineers." Invites: "Why events, not a faster batch?" and "How did you handle duplicates?"</p>
+<p><b>A vague claim.</b> Before: "Improved performance significantly." After: "Cut p99 latency of the order-status API from 900 ms to 300 ms by replacing per-request database reads with a Redis cache keyed by merchant; measured over 30 days of production traffic." Invites: "How did you invalidate the cache?"</p>
+<p><b>A team claim that hides your part.</b> Before: "Part of the team that migrated the monolith to microservices." After: "Extracted the settlement module from a Java monolith into its own service; 4 of 11 releases afterwards needed no change to the monolith. One of three engineers; I owned the data migration." Invites: "How did you move the data without downtime?"</p></div>
+<p><b>Bullet check.</b> A bullet should pass at least five of six: a specific past-tense verb; a before and after, count or named outcome; one clause of method; who or how many and your part; "measured how?" answered; two lines or fewer. The cut-off is the author's estimate (not measured). If an AI wrote a number you did not measure, delete it.</p>
+
+<h2>One resume, before and after</h2>
+<p>Kavya (six years, SDE-2) and Anjali Subramanian (ten years, SDE-3) are invented, with every employer and number. The full pages are on the site's lesson for this chapter.</p>
+<table>
+<thead><tr><th>Part</th><th>Duty-style (before)</th><th>Kavya, SDE-2 (after)</th><th>Anjali, SDE-3 (after)</th></tr></thead>
+<tbody>
+<tr><td>Headline</td><td>Passionate engineer seeking a challenging role</td><td>Senior Software Engineer | Payments backend | 6 years</td><td>Lead Engineer | Payments ledger and settlement | 10 years</td></tr>
+<tr><td>Summary</td><td>Hard-working, quick learner</td><td>Owns settlement and the nightly bank payout file, about 40,000 payouts</td><td>Designed and leads a ledger platform: 22 million postings a day, three dependent teams</td></tr>
+<tr><td>Lead bullet</td><td>Worked on settlement using Java and Kafka; fixed bugs</td><td>Moved the three accounts behind most of a 20-minute daily reconciliation lock to Kafka events; their lock time fell to under 2 minutes (a week of logs)</td><td>Designed the posting service replacing two batch jobs (1,800 postings a second at peak); chose an outbox over dual publishing; design reviewed by three teams</td></tr>
+<tr><td>People</td><td>Mentored juniors</td><td>Reviewed about 15 PRs a week for five; wrote the on-call runbook, used by two other teams</td><td>Hired three engineers (about forty interviewed); two promoted within two years; led the cutover with four engineers across two teams</td></tr>
+<tr><td>Durability</td><td>(none)</td><td>Pages cut from about 12 a month to 3</td><td>Reconciliation breaks under five a month for twelve months after launch</td></tr>
+<tr><td>Short stint</td><td>(unexplained gap)</td><td>(none)</td><td>"Dec 2018 - Jan 2020 (product line closed by the company)": a line, a true cause, the story kept for the call</td></tr>
+</tbody></table>
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="Four kinds of senior evidence: scale, decision, people, durability">
+<rect class="fl" x="10" y="20" width="125" height="64" rx="4"/><text x="72" y="44" text-anchor="middle">Scale</text><text x="72" y="62" text-anchor="middle">QPS, volume,</text><text x="72" y="76" text-anchor="middle">SLA, money moved</text>
+<rect class="fl" x="148" y="20" width="125" height="64" rx="4"/><text x="210" y="44" text-anchor="middle">Decision</text><text x="210" y="62" text-anchor="middle">what you chose,</text><text x="210" y="76" text-anchor="middle">what you rejected</text>
+<rect class="fl" x="286" y="20" width="125" height="64" rx="4"/><text x="348" y="44" text-anchor="middle">People</text><text x="348" y="62" text-anchor="middle">teams reached,</text><text x="348" y="76" text-anchor="middle">hired, grown</text>
+<rect class="fa" x="424" y="20" width="125" height="64" rx="4"/><text x="486" y="44" text-anchor="middle">Durability</text><text x="486" y="62" text-anchor="middle">the number a year</text><text x="486" y="76" text-anchor="middle">later</text>
+<line class="ac" x1="135" y1="52" x2="148" y2="52"/><line class="ac" x1="273" y1="52" x2="286" y2="52"/><line class="ac" x1="411" y1="52" x2="424" y2="52"/>
+<text x="280" y="118" text-anchor="middle">Author's reading: a mid bullet has the first box; a senior one, the fourth.</text>
+</svg><figcaption>Figure 3.3. The four kinds of evidence in a senior bullet.</figcaption></figure>
+<p class="for">For: SDE-3, Staff, Principal.</p>
+<p>Three differences decide the level, the author's reading. A senior bullet names a decision and what was rejected; the mid one lists work. It shows who else moved because of you. And it reports a number a year later, not on launch day. Name a service-firm role by its module, size and a before and after, with the client by sector. Two moves inside one employer go on one entry with both dates, so no one reads a hop. Choose two referees who saw the decision and the result, ask them first, and send them the three bullets you most want checked. Put the lead word in your profile: a filter for "Lead Engineer" cannot find "Senior Software Engineer II".</p>
+<p><b>Tailor by reordering, not rewriting.</b> Keep a base file with every bullet. For each posting, mark each qualification true, partly true or not true of you, move the three closest bullets up, and use the posting's words only where they are true ("Java, not Kotlin yet" is a complete answer). Titles, employers, dates and numbers never change. Then check that your one-minute pitch and your top third say the same three things in the same order: what you own, one result with a number, why this next step.</p>
+
+<h2>The Staff and Principal resume</h2>
+<p class="for">For: Staff, Principal.</p>
+<p><b>What a Staff screener reads first</b> (the author's reading): the summary's reach; the scope line, which carries the level when the letter's title does not; then a decision others funded, a number that lasted, a rule other teams follow and something you stopped. Put the scope on its own line under each employer ("Scope: 11 teams use the platform; I report to the VP Data"). A Senior page shows one system and its launch-day number. Sunaina Hegde's page (invented, Staff, thirteen years) and Shalini Bhatt's (Principal) are on the website, in this chapter's lesson.</p>
+<p><b>At Principal</b> (the author's reading) the page is often read after a conversation, to check it: lead with a company outcome in money, the bets including the one you stopped, and the Staff engineers you grew.</p>
+
+<h2>Where hires come from</h2>
+<p>Ashby studied over 38 million applications and, separately, nearly 250,000 hires (2021 to June 2025); Gem's 2026 report pools over 165 million applications; LinkedIn published referral figures in 2018. All are global and US-weighted, mostly technology firms; no named Indian survey was found, and vendors define stages differently, so figures from one cannot be multiplied by another's.</p>
+<table>
+<thead><tr><th>Measure</th><th>Figure</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Hires from inbound applicants / referrals / sourced</td><td>52% / about 18% / about 16% (24% for tech)</td><td>Ashby, to Jun 2025</td></tr>
+<tr><td>Applicants who are hired</td><td class="num">0.5%</td><td>Gem</td></tr>
+<tr><td>Sourced candidates against applicants</td><td>8 times as likely to be hired</td><td>Gem</td></tr>
+<tr><td>Hearing back after asking for a referral and applying</td><td>4 times as likely</td><td>LinkedIn, 2018</td></tr>
+</tbody></table>
+<figure class="fig"><svg viewBox="0 0 560 100" role="img" aria-label="Bars of hires by route: inbound 52 per cent, referrals about 18, sourced about 16.">
+<text x="10" y="12" text-anchor="start" font-weight="700">Share of hires by route (Ashby, nearly 250,000 hires, 2021 to Jun 2025)</text>
+<text x="140" y="36" text-anchor="end">Inbound applicants</text>
+<rect class="fl" x="146" y="24" width="218.4" height="15"/>
+<text x="370.4" y="35" text-anchor="start">52% (Q2 2025)</text>
+<text x="140" y="56" text-anchor="end">Referrals</text>
+<rect class="fa" x="146" y="44" width="75.60000000000001" height="15"/>
+<text x="227.60000000000002" y="55" text-anchor="start">about 18%, steady</text>
+<text x="140" y="76" text-anchor="end">Sourced by a recruiter</text>
+<rect class="fl" x="146" y="64" width="67.2" height="15"/>
+<text x="219.2" y="75" text-anchor="start">about 16%; 24% for tech roles</text>
+</svg><figcaption>Figure 3.4. Where hires come from (Ashby); figure 3.5 gives the referred applicants' rates.</figcaption></figure>
+<p>Read the direction, not the size. A referral gets you to a screen more often; it does not skip the loop: of 1,000 referred applicants, 400 interview and about 64 reach an offer stage (6.4%).</p>
+
+<h2>Referral schemes and the 60-second ask</h2>
+<p>Few Indian firms publish their schemes. People Matters reported on 2 March 2026 that TCS relaunched "Bring Your Buddy", paying up to Rs 40,000 for mid-level hires (4 to 15 years), falling with the days from the candidate accepting to joining: Rs 40,000 for 1 to 30 days, 30,000 for 31 to 45, 20,000 for 46 to 60, 15,000 for 61 to 90. Trade press reported up to Rs 50,000 at Infosys (October 2025). Nothing official was found for other firms. The shape below is the author's reading; put each point to your referrer as "typically; check your policy".</p>
+<ol>
+<li>The employee submits you on an internal portal against a job ID, with a note.</li>
+<li>The reward is paid after you join, often after a minimum-service period, and falls with how soon you join.</li>
+<li>If an agency has already submitted you, the employee's referral for the same role may be rejected as a duplicate. Keep a tracker.</li>
+</ol>
+<figure class="fig"><svg viewBox="0 0 560 200" role="img" aria-label="Five steps of a referral: submitted on the portal, possibly read first, 40 per cent reach an interview, 16 per cent of those reach an offer stage, join and reward paid. Below, four questions to ask the referrer.">
+<rect class="fl" x="0" y="6" width="96" height="92"/>
+<text x="48.0" y="34.0" text-anchor="middle">Your referrer</text>
+<text x="48.0" y="44.5" text-anchor="middle">submits you on the</text>
+<text x="48.0" y="55.0" text-anchor="middle">internal portal</text>
+<text x="48.0" y="65.5" text-anchor="middle">against a job ID,</text>
+<text x="48.0" y="76.0" text-anchor="middle">with your resume</text>
+<line class="ln" x1="96" y1="52" x2="116" y2="52"/>
+<polygon points="116.0,52.0 110.0,48.5 110.0,55.5" style="fill:#14171f"/>
+<rect class="fl" x="116" y="6" width="96" height="92"/>
+<text x="164.0" y="39.2" text-anchor="middle">Your referral may</text>
+<text x="164.0" y="49.8" text-anchor="middle">be read before the</text>
+<text x="164.0" y="60.2" text-anchor="middle">pile (the author's</text>
+<text x="164.0" y="70.8" text-anchor="middle">reading)</text>
+<line class="ln" x1="212" y1="52" x2="232" y2="52"/>
+<polygon points="232.0,52.0 226.0,48.5 226.0,55.5" style="fill:#14171f"/>
+<rect class="fa" x="232" y="6" width="96" height="92"/>
+<text x="280.0" y="44.5" text-anchor="middle" style="fill:#fff">40% of referred</text>
+<text x="280.0" y="55.0" text-anchor="middle" style="fill:#fff">applicants reach an</text>
+<text x="280.0" y="65.5" text-anchor="middle" style="fill:#fff">interview</text>
+<line class="ln" x1="328" y1="52" x2="348" y2="52"/>
+<polygon points="348.0,52.0 342.0,48.5 342.0,55.5" style="fill:#14171f"/>
+<rect class="fa" x="348" y="6" width="96" height="92"/>
+<text x="396.0" y="44.5" text-anchor="middle" style="fill:#fff">16% of those</text>
+<text x="396.0" y="55.0" text-anchor="middle" style="fill:#fff">interviewed reach</text>
+<text x="396.0" y="65.5" text-anchor="middle" style="fill:#fff">an offer stage</text>
+<line class="ln" x1="444" y1="52" x2="464" y2="52"/>
+<polygon points="464.0,52.0 458.0,48.5 458.0,55.5" style="fill:#14171f"/>
+<rect class="fl" x="464" y="6" width="96" height="92"/>
+<text x="512.0" y="28.8" text-anchor="middle">You join; the</text>
+<text x="512.0" y="39.2" text-anchor="middle">reward is paid</text>
+<text x="512.0" y="49.8" text-anchor="middle">after joining,</text>
+<text x="512.0" y="60.2" text-anchor="middle">often after a</text>
+<text x="512.0" y="70.8" text-anchor="middle">minimum-service</text>
+<text x="512.0" y="81.2" text-anchor="middle">period</text>
+<line class="ac" x1="212" y1="112" x2="348" y2="112"/>
+<text x="280" y="128" text-anchor="middle" font-weight="700">A referral does not skip the loop:</text>
+<text x="280" y="140" text-anchor="middle">60% of referred applicants never reached an interview (Ashby).</text>
+<text x="10" y="166" text-anchor="start" font-weight="700">Ask your referrer before they submit</text>
+<text x="10" y="180" text-anchor="start">1. Is there a reward?   2. Does it depend on how soon you join?   3. Is there a minimum-service period?</text>
+<text x="10" y="192" text-anchor="start">4. Has anyone, an agency included, already submitted you?</text>
+</svg><figcaption>Figure 3.5. The common shape of a referral at an Indian firm, with Ashby's rates; the shape is the author's reading, so ask your referrer to confirm each step.</figcaption></figure>
+<p>For a company where you know nobody, ask a connection for an introduction to an engineer, not a referral to the company: "Would you introduce me to Kiran by email, saying we worked together on refunds?" Then ask Kiran for fifteen minutes about the team. Never pay for a referral, and no one can promise an interview.</p>
+<p><b>Cold messages</b> (principles are the author's reading; SHRM's 2021 analysis of recruiters' InMails found 200 to 400 characters did best, but no dataset measures candidates writing to engineers). Name the job ID; give two facts you own, one with a number; make one small ask (two questions for a stranger, a referral only from someone who has seen you work); give an easy no, once; state your notice period if you ask for a referral; stay inside the limit (a LinkedIn connection note: the box shows its own count, reported as 200 characters on a free account and 300 on Premium; author's reading, not checked); follow up once after five working days, then stop; write nothing confidential. Copy the structure, not the sentences.</p>
+<div class="example"><span class="tag">INVENTED example · a warm referral ask (539 characters)</span><blockquote><p>Hi Pooja, Arjun here (Halden Pay, refunds team, 2019-21). I saw PAY-114 at Kestrel, Senior Software Engineer, Payments, on your careers page. Two facts that match it: I own refunds for about 40 merchants, and I moved them from nightly batch to Kafka events, which cut refund-status tickets by a third. My notice is 90 days; early release is something I will ask about once I have an offer. Would you be comfortable referring me for PAY-114? My resume is attached. If it is awkward, no problem at all; I will still apply through the portal.</p></blockquote></div>
+<p><b>Drill: the 60-second referral ask.</b> Pick a real role and a real former colleague. Record yourself on your phone with a one-minute timer: who you are in one sentence; the role and its ID; two facts of fit; your notice and what is unresolved; the one thing you need; the easy no. Three takes; score the last, then write it as a message, count the characters and send the real one the same day. Score only what you can point to.</p>
+<table>
+<thead><tr><th>Referral ask, scored from the recording</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Named the role and its ID, not "any opening"</td><td class="box"></td></tr>
+<tr><td>Said how we know each other in one clause</td><td class="box"></td></tr>
+<tr><td>Two facts of fit I own, one with a number</td><td class="box"></td></tr>
+<tr><td>Notice as my letter states it, and what is unresolved</td><td class="box"></td></tr>
+<tr><td>One specific action, an easy no, a fallback that costs them nothing</td><td class="box"></td></tr>
+<tr><td>Nothing confidential; under a minute</td><td class="box"></td></tr>
+</tbody></table>
+<p><b>Run it as a pipeline.</b> Write 25 to 40 target companies (the author's judgement) in the tiers from chapter 1, with a person you know, or one step away, beside each; a blank means portal-only for now. Start with practice companies. Keep one tracker: company, role and job ID, route, date, follow-up date, status. After three weeks it shows which door produces calls; in an invented tracker, 12 portal applications gave no calls, while 5 referral asks gave 2. Move your hours to the door that works.</p>
+
+<h2>Pitfalls</h2>
+<ul>
+<li><b>Rounded dates, thirty skills, borrowed bullets.</b> Each fails a month-by-month check, a half-hour of questions, or "tell me more about that".</li>
+</ul>
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Greenhouse Support, "Unsuccessful resume parse" (updated 2 Mar 2026), support.greenhouse.io, read 31 Oct 2026.</li>
+<li>Workday Administrator Guide, resume parsing (updated 23 Jun 2023), doc.workday.com, read 31 Oct 2026. Lever documentation and help centre, hire.lever.co, read 31 Oct 2026 (in part, search extract).</li>
+<li>LinkedIn Help, "Filter search results in Recruiter and Recruiter Lite" and "Let recruiters know you're open to work", linkedin.com/help, read 31 Oct 2026. LinkedIn blog, "Introducing Ask For A Referral" (19 Mar 2018), read 31 Oct 2026.</li>
+<li>Naukri, Resdex FAQ, Resdex guide (14 May 2026) and job-seeker FAQ, naukri.com, read 31 Oct 2026 (search extracts; job-seeker FAQ footer dated 2018).</li>
+<li>HR Dive, "Eye-tracking study shows recruiters look at resumes for 7 seconds" (8 Nov 2018), hrdive.com, read 31 Oct 2026. Amazon News, "Applying for a job at Amazon? Here are 4 ways to improve your resume" (undated), aboutamazon.com, read 31 Oct 2026.</li>
+<li>HireRight Support (APAC) and AuthBridge background-check pages, read 27 Oct 2026, not re-opened.</li>
+<li>Ashby, "Are referred candidates more likely to get hired?" (16 May 2025) and "How many hires really come from inbound?" (17 Oct 2025), ashbyhq.com, read 31 Oct 2026. Gem, "The 2026 Recruiting Benchmarks Report", gem.com, read 31 Oct 2026.</li>
+<li>SHRM, Roy Maurer, "Analysis: Short, Personalized InMails Work Best" (23 Jul 2021), shrm.org, read 31 Oct 2026.</li>
+<li>People Matters, TCS referral incentives (2 Mar 2026), peoplematters.in, read 31 Oct 2026 (trade press). Press report on Infosys referral rewards (16 Oct 2025), read 31 Oct 2026.</li>
+<li>Not verified, so written as the author's reading: hidden-score rejection; PDF against DOCX; page length; the paste test; where each filter reads from; reply rates of cold messages; duplicate-submission rules; headline length. Kavya, Anjali, Arjun, Pooja, Kiran, Sunaina, Shalini, every employer, job ID PAY-114 and every number in an example are invented.</li>
+</ol></div>

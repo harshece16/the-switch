@@ -1,0 +1,2254 @@
+<!-- title: The LLD casebook | blurb: Seventeen design patterns in runnable Java 21, each with its trap and the question that probes it; how to draw a class diagram in the round; then nine complete machine-coding designs with drivers and self-checks: expense sharing, a pay-later wallet, a stock order book, food-delivery tracking, a scheduled task processor, a key-value store with TTL and nested transactions, a file system, a working elevator, a vending machine and snake and ladder. -->
+
+<p class="lede">Low-level design turns a one-page problem into a handful of classes whose names a reader recognises, whose rules sit next to their data, and whose next requirement lands as one new class. Chapter 9 taught the round: the clock, SOLID, one parking lot from first run to threads, and how a reviewer marks. This chapter is the casebook underneath it. Part A writes the seventeen classic patterns in a few lines of Java each, with the trap each one hides. Part B builds nine complete designs, from expense sharing to a working elevator, each with a program that ran and a late requirement applied to the code.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skim · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> skim · <b>Principal:</b> skip</p>
+<p>Interns in a campus drive: read Part A's Strategy, State and Observer, then design 9. Staff: the pattern-to-design table and each design's "SDE-1 vs SDE-3" close; your bar is in chapter 9, "What a Staff candidate adds". Skip: a Principal loop has no machine coding (author's estimate, not measured); chapter 17 covers its design review.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>General information, not career advice, and no guarantee of any result. Every problem statement, number and rule inside a design (fees, limits, board layouts) is INVENTED for teaching. Which designs matter most is the author's estimate (not measured).</p></div>
+
+<div class="callout"><span class="tag">In this chapter</span>
+<ul>
+<li><b>Part A, patterns in code:</b> seventeen creational, structural and behavioural patterns, each with code, its trap and its probe; drawing a class diagram; which design uses which pattern.</li>
+<li><b>Part B, nine designs that ran:</b> 1 expense sharing, 2 a pay-later wallet, 3 a stock order book, 4 food-delivery tracking, 5 a scheduled and recurring task processor, 6 a key-value store with TTL and nested transactions, 7 an in-memory file system, 8 elevator control, 9 a vending machine and snake and ladder.</li>
+<li><b>A closing drill set</b> with an answer key.</li>
+</ul>
+<p>Every Java block is cut unchanged from a single-file program that was run with <code>java -ea --source 21</code> on OpenJDK 25; each program's <code>main</code> holds checks that throw <code>AssertionError</code> on failure. Where a block omits <code>main</code>, the text says so.</p></div>
+
+<h2>Part A. Creational patterns: how objects get made</h2>
+
+<p>Chapter 9 put thirteen patterns on one page as a table. Here each gets the code you would write, the mistake that costs marks and, where it adds something, the follow-up that tests it. The catalogue is the "Gang of Four" book (1994), the Java idioms follow Bloch's <i>Effective Java</i>, and the traps are the author's judgement. Part A's blocks come from <code>Creational.java</code>, <code>Structural.java</code> and <code>Behavioural.java</code>.</p>
+
+<p>One rule runs through the whole part: a pattern is a name for a shape the code already wants. Say the name after you have written the shape, in one sentence ("the fee rule is a strategy"), and never add a class to make a pattern appear.</p>
+
+<h3>Singleton</h3>
+
+<p><b>When.</b> Exactly one instance is a rule of the domain or of the runtime: one ID generator per process, one connection pool. "One would be convenient" is not that rule.</p>
+
+<pre>/** One per JVM. The enum is safe under threads and serialization. */
+enum IdGenerator {
+  INSTANCE;
+  private final AtomicLong next = new AtomicLong(1);
+  long nextId() { return next.getAndIncrement(); }
+}
+
+/** Lazy holder: Holder is initialised on the first get() only. */
+static final class AppConfig {
+  private AppConfig() { }
+  private static final class Holder {
+    static final AppConfig INSTANCE = new AppConfig();
+  }
+  static AppConfig get() { return Holder.INSTANCE; }
+}
+
+/** Double-checked locking: correct only because of volatile. */
+static final class Registry {
+  private static volatile Registry instance;
+  private Registry() { }
+  static Registry get() {
+    Registry r = instance;             // one volatile read when built
+    if (r == null) {
+      synchronized (Registry.class) {
+        r = instance;
+        if (r == null) instance = r = new Registry();
+      }
+    }
+    return r;
+  }
+}
+</pre>
+
+<p>Three correct forms. The enum is Bloch's recommendation (item 3): the JVM builds it once, and it resists the two ways a second copy sneaks in, deserialisation and reflection on a private constructor. The holder class is lazy for free: <code>Holder</code> is not initialised until <code>get()</code> first touches it, and class initialisation is thread-safe by the Java Language Specification (section 12.4.2). Double-checked locking is correct only because the field is <code>volatile</code>; without it, another thread can see a non-null reference to an object whose constructor's writes it cannot yet see (JLS chapter 10, happens-before). Chapter 6 explains happens-before.</p>
+
+<p><b>Trap.</b> The answer <code>if (instance == null) instance = new Registry();</code> races: two threads read null and both construct. Making all of <code>get()</code> <code>synchronized</code> is correct but locks on every call. The larger trap: a singleton is global state, so a test cannot swap it. In a build, make one instance in <code>main</code> and pass it in.</p>
+
+<p><b>Probe.</b> "Make it thread-safe. Why <code>volatile</code>? How do you test code that calls it?"</p>
+
+
+<h3>Factory</h3>
+
+<p><b>When.</b> Callers need an object whose concrete type is chosen at run time, and the list of types will grow. A static factory method gives that choice one home (Bloch, item 1).</p>
+
+<pre>enum Channel { SMS, EMAIL, PUSH }
+
+interface Notifier { String send(String to, String text); }
+
+record Sms() implements Notifier {
+  public String send(String to, String text) { return "sms:" + to; }
+}
+record Email() implements Notifier {
+  public String send(String to, String text) { return "mail:" + to; }
+}
+record Push() implements Notifier {
+  public String send(String to, String text) { return "push:" + to; }
+}
+
+static Notifier notifierFor(Channel c) {
+  return switch (c) {       // no default: a new channel will not compile
+    case SMS -&gt; new Sms();
+    case EMAIL -&gt; new Email();
+    case PUSH -&gt; new Push();
+  };
+}
+</pre>
+
+<p>The <code>switch</code> over an enum has no <code>default</code>, so adding a fourth channel to <code>Channel</code> stops the build here until someone maps it: the compiler finds the line you would have forgotten. The Gang of Four's Factory Method is a different shape, an abstract <code>createNotifier()</code> that subclasses override; say which one you mean.</p>
+
+<p><b>Trap.</b> A factory with one product, or one that maps strings and fails on a typo at run time where an enum would have failed at compile time.</p>
+
+<p><b>Probe.</b> "Add a channel: what changes?" One record, one constant, one case; no caller.</p>
+
+
+<h3>Abstract Factory</h3>
+
+<p><b>When.</b> Objects come in families that must match: a sandbox charger with a sandbox refunder, never a sandbox charge refunded through the live bank.</p>
+
+<pre>interface Charger { String charge(long paise); }
+interface Refunder { String refund(String chargeId); }
+
+/** One method per product; one implementation per family. */
+interface PaymentKit {
+  Charger charger();
+  Refunder refunder();
+}
+
+record SandboxKit() implements PaymentKit {
+  public Charger charger() { return p -&gt; "sbx-ch-" + p; }
+  public Refunder refunder() { return id -&gt; "sbx-rf-" + id; }
+}
+record LiveKit(String merchant) implements PaymentKit {
+  public Charger charger() { return p -&gt; merchant + "-ch-" + p; }
+  public Refunder refunder() { return id -&gt; merchant + "-rf-" + id; }
+}
+
+/** The client sees only the kit, so it cannot mix two families. */
+static String chargeThenRefund(PaymentKit kit, long paise) {
+  String id = kit.charger().charge(paise);
+  return kit.refunder().refund(id);
+}
+</pre>
+
+<p>The client receives the kit, so it cannot build a mixed pair; changing family is one constructor argument at wiring time. Each method of the kit is itself a factory method.</p>
+
+<p><b>Trap.</b> Using it with one family. With no second family it is a factory; say "factory" and stop.</p>
+
+<p><b>Probe.</b> "Factory versus abstract factory?" One product chosen at run time, against a set of products that must come from the same family.</p>
+
+
+<h3>Builder</h3>
+
+<p><b>When.</b> An object has one or two required parts and many optional ones, and constructors with five or six arguments start to look alike (the telescoping constructor; Bloch, item 2).</p>
+
+<pre>static final class HttpCall {
+  final String url, method, body;
+  final Map&lt;String, String&gt; headers;
+  final int timeoutMs;
+
+  private HttpCall(Builder b) {
+    url = b.url; method = b.method; body = b.body;
+    headers = Map.copyOf(b.headers);   // the built object is frozen
+    timeoutMs = b.timeoutMs;
+  }
+
+  static Builder to(String url) { return new Builder(url); }
+
+  static final class Builder {
+    private final String url;          // required: in the constructor
+    private String method = "GET", body = null;
+    private final Map&lt;String, String&gt; headers = new LinkedHashMap&lt;&gt;();
+    private int timeoutMs = 2_000;
+
+    private Builder(String url) { this.url = url; }
+    Builder method(String m) { method = m; return this; }
+    Builder body(String b) { body = b; return this; }
+    Builder header(String k, String v) { headers.put(k, v); return this; }
+    Builder timeoutMs(int t) { timeoutMs = t; return this; }
+
+    HttpCall build() {                 // validate the whole, once
+      if (timeoutMs &lt;= 0) throw new IllegalStateException("timeout");
+      if (method.equals("GET") &amp;&amp; body != null)
+        throw new IllegalStateException("GET with a body");
+      return new HttpCall(this);
+    }
+  }
+}
+</pre>
+
+<p>The required URL goes into the builder's constructor, so nobody can forget it; optional parts have defaults; <code>build()</code> validates the whole object once, which no single setter can do (a GET with a body is two fields wrong together). The built object copies the headers with <code>Map.copyOf</code>, so it stays frozen even if the builder is reused.</p>
+
+<p><b>Trap.</b> A builder for four fields, where a record with a compact constructor is shorter and as safe; and a <code>build()</code> that checks nothing.</p>
+
+<p><b>Probe.</b> "Why not setters on the object itself?" Because then it exists half-built and mutable; the builder keeps the half-built state in a throwaway object.</p>
+
+
+<h3>Prototype, in one paragraph</h3>
+
+<p>Prototype makes an object by copying a configured one: last month's invoice, copied and edited. In Java avoid <code>Cloneable</code>, which copies shallowly and bypasses constructors (Bloch, item 13); write a copy constructor or a static <code>copyOf</code>. The probe is "shallow or deep?": if the copy shares the original's list of lines, editing one edits both.</p>
+
+<p><b>How it is examined.</b> Creational patterns come up as a spoken viva, often at SDE-1 (author's estimate, not measured): what a singleton is, how to make it thread-safe, what is wrong with it; inside a build, how a fourth channel gets added. <b>SDE-1 vs SDE-3:</b> an SDE-1 answer writes the enum singleton and names the race in the naive one; an SDE-3 answer gives the happens-before reason for <code>volatile</code>, then argues against the singleton for testability and shows the injected alternative.</p>
+
+<h2>Part A. Structural patterns: how objects fit together</h2>
+
+<h3>Adapter</h3>
+
+<p><b>When.</b> A class you cannot change, such as a vendor SDK or a legacy module, offers the wrong interface. The adapter implements yours and holds theirs.</p>
+
+<pre>/** Our interface: whole paise in, a typed result out. */
+interface PaymentGateway {
+  String charge(String orderId, long paise);  // returns a charge id
+}
+
+/** A vendor class we cannot change: rupee strings, int codes. */
+static final class BankSdk {
+  int pay(String rupees, String ref) {
+    return new BigDecimal(rupees).signum() &gt; 0 ? 0 : 17;
+  }
+}
+
+static final class PaymentDeclined extends RuntimeException {
+  PaymentDeclined(String m) { super(m); }
+}
+
+/** Implements ours, holds theirs, translates both ways. */
+static final class BankSdkAdapter implements PaymentGateway {
+  private final BankSdk sdk;
+  BankSdkAdapter(BankSdk sdk) { this.sdk = sdk; }
+
+  public String charge(String orderId, long paise) {
+    // 19950 paise -&gt; "199.50": exact, never through a double
+    String rupees = BigDecimal.valueOf(paise, 2).toPlainString();
+    int code = sdk.pay(rupees, orderId);
+    if (code != 0) throw new PaymentDeclined("bank code " + code);
+    return "ch-" + orderId;
+  }
+}
+</pre>
+
+<p>The adapter translates both ways: paise into the rupee string the SDK wants, through <code>BigDecimal</code>, so 19,950 paise becomes exactly "199.50"; and the SDK's integer codes into your exception. Nothing else in your code knows the vendor exists, so a second bank is a second adapter.</p>
+
+<p><b>Trap.</b> Adapting a class you own (change it instead), and converting money through <code>double</code>, in which 0.1 + 0.2 is not 0.3.</p>
+
+<p><b>Probe.</b> "The second bank's SDK is asynchronous and returns a future. Does your interface survive?" It does not: <code>charge</code> promises an answer on return. Saying so, and what changes, is the senior answer.</p>
+
+<h3>Decorator</h3>
+
+<p><b>When.</b> Optional behaviours combine at run time: surge on a fare, a coupon on top. Each decorator has the interface of what it wraps, holds one inner object, and adds one thing.</p>
+
+<pre>interface Fare { long paise(); }
+
+record BaseFare(long paise) implements Fare { }
+
+/** Same interface, holds one inner Fare, adds to its answer. */
+record Surge(Fare inner, int percent) implements Fare {
+  public long paise() { return inner.paise() * (100 + percent) / 100; }
+}
+
+record FlatOff(Fare inner, long off) implements Fare {
+  public long paise() { return Math.max(0, inner.paise() - off); }
+}
+</pre>
+
+<p>Chapter 9 built one, a monthly pass wrapping a fee rule. The checks in <code>main</code> make the point interviewers probe: wrapping order is meaning. A Rs 200 fare with 50% surge and then Rs 50 off is Rs 250; Rs 50 off and then surge is Rs 225. Whoever assembles the chain owns that order, so it lives in one place.</p>
+
+<p><b>Trap.</b> Decorators for combinations that never change (a field is enough), and chains nobody can debug because no layer says what it added.</p>
+
+<p><b>Probe.</b> "Decorator or subclasses?" Three optional add-ons are up to eight subclasses, or three decorators.</p>
+
+
+<h3>Facade</h3>
+
+<p><b>When.</b> Callers need one simple entry to a subsystem with several parts. The facade owns the order of steps; each part keeps its own rules.</p>
+
+<pre>static final class Inventory {
+  final Map&lt;String, Integer&gt; stock = new HashMap&lt;&gt;();
+  boolean reserve(String sku) {
+    int left = stock.getOrDefault(sku, 0);
+    if (left == 0) return false;
+    stock.put(sku, left - 1);
+    return true;
+  }
+  void release(String sku) { stock.merge(sku, 1, Integer::sum); }
+}
+
+/** One call for the caller; the order of steps lives here only. */
+static final class Checkout {
+  private final Inventory inventory;
+  private final PaymentGateway gateway;
+  private final List&lt;String&gt; outbox = new ArrayList&lt;&gt;();
+
+  Checkout(Inventory i, PaymentGateway g) { inventory = i; gateway = g; }
+
+  String placeOrder(String orderId, String sku, long paise) {
+    if (!inventory.reserve(sku)) return "OUT_OF_STOCK";
+    try {
+      String chargeId = gateway.charge(orderId, paise);
+      outbox.add("order " + orderId + " paid " + chargeId);
+      return "PLACED";
+    } catch (PaymentDeclined e) {
+      inventory.release(sku);              // compensate the step done
+      return "DECLINED";
+    }
+  }
+}
+</pre>
+
+<p><code>placeOrder</code> reserves stock, charges, records the outcome, and on a declined payment releases the stock it took. The caller sees one method and three outcomes. Say the compensation in the <code>catch</code> aloud: a facade that runs steps in order must undo earlier ones when a later one fails, the in-process cousin of chapter 12's saga.</p>
+
+<p><b>Trap.</b> The facade gathers business rules (discounts, fraud checks) until it is the god class. It should call and order, nothing more.</p>
+
+<p><b>Probe.</b> "Facade versus adapter?" An adapter converts one interface into another; a facade puts a new, smaller interface over many classes.</p>
+
+<h3>Proxy</h3>
+
+<p><b>When.</b> Callers must go through a stand-in with the same interface: to cache, load lazily, check access, count calls or reach a remote object.</p>
+
+<pre>interface PriceService { long priceOf(String sku); }
+
+static final class SlowPriceService implements PriceService {
+  int calls = 0;
+  public long priceOf(String sku) { calls++; return 100L * sku.length(); }
+}
+
+/** Same interface; decides whether the real object is called. */
+static final class CachingPriceProxy implements PriceService {
+  private final PriceService real;
+  private final Map&lt;String, Long&gt; cache = new HashMap&lt;&gt;();
+  CachingPriceProxy(PriceService real) { this.real = real; }
+
+  public long priceOf(String sku) {
+    return cache.computeIfAbsent(sku, real::priceOf);
+  }
+}
+</pre>
+
+<p><code>computeIfAbsent</code> calls the real service only on a miss; the check counts one real call for two lookups. Frameworks build such stand-ins at run time for transactions and security, which is why a method calling another method of its own class skips the proxy (chapter 6's self-invocation trap).</p>
+
+<p><b>Trap.</b> Calling it a decorator, or the reverse. The structure is the same; the intent differs: a proxy controls access to an object, a decorator adds to what the object does. Also say this cache never expires.</p>
+
+<p><b>Probe.</b> "Make the cache safe under threads." <code>ConcurrentHashMap.computeIfAbsent</code> is atomic per call, but its javadoc warns other updates may block meanwhile, so a slow remote lookup inside it stalls writers.</p>
+
+<h3>Composite</h3>
+
+<p><b>When.</b> A tree in which a leaf and a group must answer the same question: a combo inside a combo meal, a folder inside a folder.</p>
+
+<pre>/** A leaf and a group answer the same question. */
+sealed interface CartItem permits Product, Combo {
+  long price();
+}
+
+record Product(String name, long price) implements CartItem { }
+
+record Combo(String name, List&lt;CartItem&gt; parts, int offPercent)
+    implements CartItem {
+  public long price() {
+    long sum = 0;
+    for (CartItem p : parts) sum += p.price();  // leaf or combo alike
+    return sum * (100 - offPercent) / 100;
+  }
+}
+</pre>
+
+<p><code>Combo.price</code> sums its parts without asking which are products and which are combos; the recursion stops at leaves. The sealed interface names both kinds, so a <code>switch</code> over a <code>CartItem</code> elsewhere is checked for completeness. Design 7 builds a whole file system on this shape.</p>
+
+<p><b>Trap.</b> Putting <code>add(child)</code> on the shared interface so a leaf has to throw; keep child management on the group. And cycles: a combo that contains itself recurses until the stack overflows.</p>
+
+<p><b>Probe.</b> "Add a count of leaf items." One method on the interface, one line in each kind.</p>
+
+
+<p><b>How it is examined.</b> Structural patterns are most often probed as look-alike pairs to tell apart, decorator against proxy, facade against adapter (author's estimate, not measured). <b>SDE-1 vs SDE-3:</b> an SDE-1 answer names the pattern and draws it; an SDE-3 answer gives the intent that separates look-alikes, then the failure: the facade that grew rules, the proxy whose cache needs a bound and an expiry, the decorator order that changed a price.</p>
+
+<h2>Part A. Behavioural patterns: who does what, and when</h2>
+
+<h3>Strategy</h3>
+
+<p><b>When.</b> One rule varies and the rest of the class does not: a delivery fee, a split rule, a partner-assignment policy. The rule becomes an interface with one method, passed in.</p>
+
+<pre>/** The rule that varies, as one method. A lambda is a strategy. */
+interface DeliveryFee { long paise(long orderPaise, int km); }
+
+static final DeliveryFee FLAT = (order, km) -&gt; 3_000;
+static final DeliveryFee PER_KM = (order, km) -&gt; 1_000L * km;
+static final DeliveryFee FREE_ABOVE_499 =
+    (order, km) -&gt; order &gt;= 49_900 ? 0 : PER_KM.paise(order, km);
+
+static final class Cart {
+  private final DeliveryFee fee;          // chosen by the caller
+  Cart(DeliveryFee fee) { this.fee = fee; }
+  long total(long items, int km) { return items + fee.paise(items, km); }
+}
+</pre>
+
+<p>Because the interface has one method, a lambda is a strategy, and <code>FREE_ABOVE_499</code> reuses another one. The cart never knows which rule it holds, so a test passes any lambda. Chapter 9's parking-lot pricing is the same move.</p>
+
+<p><b>Trap.</b> One fixed rule behind an interface "for later"; and a signature that cannot carry what the next rule needs (chapter 9's monthly pass needed the plate). Get the parameters right by asking what the second rule would need.</p>
+
+<p><b>Probe.</b> "Strategy versus State?" The caller picks a strategy once; a state replaces itself as events arrive.</p>
+
+<h3>Observer</h3>
+
+<p><b>When.</b> One event, many reactions that come and go: an order changes status and the customer app, the restaurant screen and analytics each react. The subject keeps a list and calls each.</p>
+
+<pre>record OrderEvent(String orderId, String status) { }
+
+static final class EventBus {
+  private final List&lt;Consumer&lt;OrderEvent&gt;&gt; subs =
+      new CopyOnWriteArrayList&lt;&gt;();      // subscribe while publishing
+
+  /** Returns the unsubscribe action, so nobody leaks a listener. */
+  Runnable subscribe(Consumer&lt;OrderEvent&gt; s) {
+    subs.add(s);
+    return () -&gt; subs.remove(s);
+  }
+
+  int publish(OrderEvent e) {
+    int failed = 0;
+    for (Consumer&lt;OrderEvent&gt; s : subs) {
+      try { s.accept(e); }
+      catch (RuntimeException ex) { failed++; } // one bad listener
+    }                                           // cannot stop the rest
+    return failed;
+  }
+}
+</pre>
+
+<p><code>CopyOnWriteArrayList</code> iterates over a snapshot, so a listener can subscribe during a publish without a <code>ConcurrentModificationException</code>. Each call is wrapped, so a listener that throws cannot stop the rest (the check subscribes one that always throws). And <code>subscribe</code> returns the unsubscribe action, because the commonest observer leak is a listener nobody removes, which keeps its object alive for ever.</p>
+
+<p><b>Trap.</b> A slow listener still blocks the publisher, because the calls are synchronous; chapter 9's notification broker puts a queue and a worker in between for exactly that.</p>
+
+<p><b>Probe.</b> "What if a listener is slow? In what order do listeners run?" Nobody should depend on the order.</p>
+
+
+<h3>State</h3>
+
+<p><b>When.</b> An object behaves differently per state for several actions, and the state changes at run time: a metro gate, a vending machine, a document in review. Each state is a class that answers every action and returns the next state.</p>
+
+<pre>/** Each state answers every action; the gate delegates. */
+interface GateState {
+  GateState tap(Gate g, boolean validCard);
+  GateState walkThrough(Gate g);
+}
+
+static final class Closed implements GateState {
+  public GateState tap(Gate g, boolean ok) {
+    if (!ok) { g.log.add("beep"); return this; }
+    g.log.add("open");
+    return new Open();
+  }
+  public GateState walkThrough(Gate g) { g.log.add("alarm"); return this; }
+}
+
+static final class Open implements GateState {
+  public GateState tap(Gate g, boolean ok) { return this; } // no charge
+  public GateState walkThrough(Gate g) {
+    g.log.add("close");
+    return new Closed();
+  }
+}
+
+static final class Gate {
+  final List&lt;String&gt; log = new ArrayList&lt;&gt;();
+  private GateState state = new Closed();
+  void tap(boolean validCard) { state = state.tap(this, validCard); }
+  void walkThrough() { state = state.walkThrough(this); }
+}
+</pre>
+
+<p>The gate never branches on its state; it asks the current one and stores the answer. A new state (out of service) is a new class, and existing states change only where they can lead to it. When the states differ only in which moves are allowed, an enum with a transition table is shorter; design 4 uses that, and design 9's vending machine uses classes.</p>
+
+<p><b>Trap.</b> Classes for two states (a boolean is enough), and state classes that reach into the context's fields freely, so the rules spread back out.</p>
+
+<p><b>Probe.</b> "Draw the state diagram first," then "what does a tap do while the gate is open?" Every cell of the state-by-action table needs an answer, even if it is "ignore".</p>
+
+<h3>Command, with undo</h3>
+
+<p><b>When.</b> Operations must be undone, redone, queued, logged or retried. Each operation becomes an object with <code>execute</code> and <code>undo</code>.</p>
+
+<pre>interface Command { void execute(); void undo(); }
+
+static final class Editor {
+  final StringBuilder text = new StringBuilder();
+  private final Deque&lt;Command&gt; done = new ArrayDeque&lt;&gt;();
+  private final Deque&lt;Command&gt; undone = new ArrayDeque&lt;&gt;();
+
+  void run(Command c) { c.execute(); done.push(c); undone.clear(); }
+  void undo() {
+    if (done.isEmpty()) return;
+    Command c = done.pop();
+    c.undo();
+    undone.push(c);
+  }
+  void redo() {
+    if (undone.isEmpty()) return;
+    Command c = undone.pop();
+    c.execute();
+    done.push(c);
+  }
+
+  Command insert(int at, String s) {
+    return new Command() {
+      public void execute() { text.insert(at, s); }
+      public void undo() { text.delete(at, at + s.length()); }
+    };
+  }
+
+  Command delete(int from, int to) {
+    return new Command() {
+      private String removed;              // saved at execute time
+      public void execute() {
+        removed = text.substring(from, to);
+        text.delete(from, to);
+      }
+      public void undo() { text.insert(from, removed); }
+    };
+  }
+}
+</pre>
+
+<p>Two stacks: <code>done</code> holds executed commands, <code>undone</code> holds undone ones. A new command clears <code>undone</code>, because redoing an old branch after a fresh edit would corrupt the text. The delete command saves the text it removes when it executes, since undo cannot rebuild it from positions alone. Chapter 9's tic-tac-toe keeps its undo the same way.</p>
+
+<p><b>Trap.</b> Undo that needs an inverse you cannot write: a sent SMS, a charged card. Store a snapshot (the Memento pattern), or say the operation cannot be undone and needs a compensating action.</p>
+
+<p><b>Probe.</b> "Add redo. Cap history at 100 steps. Merge consecutive keystrokes into one undo."</p>
+
+
+<h3>Chain of Responsibility</h3>
+
+<p><b>When.</b> A request passes through a sequence of handlers, each of which may stop it or pass it on: payment checks, HTTP middleware, approval by amount.</p>
+
+<pre>record Payment(String user, long paise, boolean kycDone,
+               int todayCount) { }
+
+/** Each link rejects with a reason or passes to the next. */
+abstract static class Check {
+  private Check next;
+  Check then(Check n) { next = n; return n; }
+
+  final Optional&lt;String&gt; handle(Payment p) {
+    Optional&lt;String&gt; r = reject(p);
+    if (r.isPresent() || next == null) return r;
+    return next.handle(p);
+  }
+  abstract Optional&lt;String&gt; reject(Payment p);
+}
+
+static final class Kyc extends Check {
+  Optional&lt;String&gt; reject(Payment p) {
+    return p.kycDone() ? Optional.empty() : Optional.of("KYC pending");
+  }
+}
+static final class Limit extends Check {
+  Optional&lt;String&gt; reject(Payment p) {
+    return p.paise() &lt;= 1_00_000_00 ? Optional.empty()
+                                    : Optional.of("over limit");
+  }
+}
+static final class Velocity extends Check {
+  Optional&lt;String&gt; reject(Payment p) {
+    return p.todayCount() &lt; 20 ? Optional.empty()
+                               : Optional.of("too many today");
+  }
+}
+</pre>
+
+<p><code>handle</code> is <code>final</code>, so no link can forget to call the next one; each link answers only "reject, and why". The chain is built in one place, and its order is policy: the cheap KYC flag is checked before the costlier velocity count.</p>
+
+<p><b>Trap.</b> A chain with no clear end, where a request no handler claims falls off silently; here an empty result means approved, and the code says so. A plain loop over a list of checks is often simpler; say so.</p>
+
+<p><b>Probe.</b> "Return every reason, not just the first." The final method collects; the links stay untouched.</p>
+
+
+<h3>Template Method</h3>
+
+<p><b>When.</b> Several classes run the same steps in the same order and differ in a few. The base class fixes the order in a <code>final</code> method; subclasses fill in the steps.</p>
+
+<pre>/** The order of steps is fixed and final; subclasses fill steps. */
+abstract static class Exporter {
+  final String export(List&lt;String[]&gt; rows) {
+    StringBuilder out = new StringBuilder(header());
+    for (String[] r : rows) out.append(row(r)).append('\n');
+    return out.append(footer()).toString();
+  }
+  abstract String header();
+  abstract String row(String[] cells);
+  String footer() { return ""; }           // a hook: optional step
+}
+
+static final class CsvExporter extends Exporter {
+  String header() { return "sku,qty\n"; }
+  String row(String[] c) { return String.join(",", c); }
+}
+
+static final class MarkdownExporter extends Exporter {
+  String header() { return "| sku | qty |\n|---|---|\n"; }
+  String row(String[] c) { return "| " + String.join(" | ", c) + " |"; }
+  String footer() { return "(end)"; }
+}
+</pre>
+
+<p><code>export</code> is <code>final</code>, so no exporter can reorder header, rows and footer; <code>footer</code> has a default body, a hook a subclass may override. Factory Method is this pattern applied to object creation.</p>
+
+<p><b>Trap.</b> Inheritance ties every exporter to the base class. When steps vary independently (two header styles times three row styles), pass strategies in instead; most modern Java prefers that (author's judgement).</p>
+
+<p><b>Probe.</b> "Template method or strategy?" Template uses inheritance and fixes the skeleton; strategy uses composition and swaps one step.</p>
+
+
+<h3>Iterator</h3>
+
+<p><b>When.</b> Callers walk a structure one element at a time without knowing its insides: a tree, a paged API, a file by lines.</p>
+
+<pre>record Node(int val, Node left, Node right) { }
+
+/** In-order walk of a BST, one value per next(): O(height) memory. */
+static final class InOrder implements Iterator&lt;Integer&gt; {
+  private final Deque&lt;Node&gt; stack = new ArrayDeque&lt;&gt;();
+  InOrder(Node root) { pushLeft(root); }
+
+  private void pushLeft(Node n) {
+    for (; n != null; n = n.left()) stack.push(n);
+  }
+  public boolean hasNext() { return !stack.isEmpty(); }
+  public Integer next() {
+    if (stack.isEmpty()) throw new NoSuchElementException();
+    Node n = stack.pop();
+    pushLeft(n.right());
+    return n.val();
+  }
+}
+</pre>
+
+<p>The iterator walks a binary search tree in order, holding only a path from the root on its stack, so memory is O(height), not O(n), and each <code>next</code> is O(1) amortised. On an exhausted iterator <code>next</code> throws <code>NoSuchElementException</code>, as the <code>Iterator</code> contract requires.</p>
+
+<p><b>Trap.</b> Changing a collection inside a for-each over it. The JDK's lists are fail-fast: the last check in <code>main</code> removes an element mid-loop and gets <code>ConcurrentModificationException</code>. Use <code>Iterator.remove</code> or <code>removeIf</code>.</p>
+
+<p><b>Probe.</b> "Make it lazy over a paged API. What if the tree changes mid-walk?"</p>
+
+
+<p><b>How it is examined.</b> Behavioural patterns are where the build and the viva meet (author's estimate, not measured): a fee rule that will change (Strategy), a customer told of every status (Observer), undo (Command), a drawn state diagram (State). <b>SDE-1 vs SDE-3:</b> an SDE-1 answer applies the pattern where the prompt points; an SDE-3 answer applies it only where change is likely, and volunteers the failure mode: the slow observer, the undo with no inverse, the chain with no end.</p>
+
+<h2>Drawing a class diagram in the round</h2>
+
+<p>Most design rounds ask for a class diagram before code, in five to ten minutes (author's estimate, not measured). The notation is UML's, and the round needs six of its relations (Figure 10.1).</p>
+
+<figure class="fig"><svg viewBox="0 0 560 302" role="img" aria-label="Six class-diagram relations, each drawn between two example classes with the line and end mark it uses"><defs><marker id="f171t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f171a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f171d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f171o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f171c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="17.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="62" y="33" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Kyc</text><rect class="fl" x="200" y="17.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="252" y="33" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Check</text><path class="ln" d="M114 30 L200 30" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f171t)"/><text x="318" y="27" font-size="11" font-weight="700" fill="#14171f">Inheritance: Kyc extends Check</text><text x="318" y="41" font-size="11" fill="#14171f">solid line, hollow triangle at parent</text><rect class="fl" x="10" y="65.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="62" y="81" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Surge</text><rect class="fl" x="200" y="58.5" width="104" height="39" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="252" y="74.5" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«interface»</text><text x="252" y="87.5" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Fare</text><path class="ln" d="M114 78 L200 78" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f171t)"/><text x="318" y="75" font-size="11" font-weight="700" fill="#14171f">Realisation: Surge implements Fare</text><text x="318" y="89" font-size="11" fill="#14171f">dashed line, hollow triangle</text><rect class="fl" x="10" y="113.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="62" y="129" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Order</text><rect class="fl" x="200" y="113.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="252" y="129" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">OrderLine</text><path class="ln" d="M114 126 L200 126" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f171d)"/><text x="120" y="121" font-size="11" fill="#14171f">1</text><text x="170" y="121" font-size="11" fill="#14171f">1..*</text><text x="318" y="123" font-size="11" font-weight="700" fill="#14171f">Composition: lines die with order</text><text x="318" y="137" font-size="11" fill="#14171f">filled diamond at the whole</text><rect class="fl" x="10" y="161.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="62" y="177" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Group</text><rect class="fl" x="200" y="161.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="252" y="177" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">User</text><path class="ln" d="M114 174 L200 174" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f171o)"/><text x="318" y="171" font-size="11" font-weight="700" fill="#14171f">Aggregation: a user outlives it</text><text x="318" y="185" font-size="11" fill="#14171f">hollow diamond at the whole</text><rect class="fl" x="10" y="209.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="62" y="225" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Ticket</text><rect class="fl" x="200" y="209.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="252" y="225" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Spot</text><path class="ln" d="M114 222 L200 222" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f171a)"/><text x="318" y="219" font-size="11" font-weight="700" fill="#14171f">Association: a ticket knows a spot</text><text x="318" y="233" font-size="11" fill="#14171f">solid line, open arrow shows who</text><rect class="fl" x="10" y="257.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="62" y="273" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Checkout</text><rect class="fl" x="200" y="257.0" width="104" height="26" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="252" y="273" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Declined</text><path class="ln" d="M114 270 L200 270" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f171a)"/><text x="318" y="267" font-size="11" font-weight="700" fill="#14171f">Dependency: used in a method only</text><text x="318" y="281" font-size="11" fill="#14171f">dashed line, open arrow, no field</text></svg><figcaption>Figure 10.1. The six relations an interviewer reads in a class diagram. The end mark carries the meaning: a triangle points at the parent, a diamond sits at the whole, an open arrow says who knows whom. Numbers near an end are multiplicities.</figcaption></figure>
+
+<p>A box has the name on top, then fields, then methods, with «interface» or «enum» above the name. Write types after names (<code>balance: long</code>) and only the fields that drive the design. The table turns each relation into the Java that produces it.</p>
+
+<table>
+<thead><tr><th>Relation</th><th>In Java</th><th>The test</th><th>In this chapter</th></tr></thead>
+<tbody>
+<tr><td>Inheritance</td><td><code>extends</code></td><td>"Is a", and every promise of the parent holds</td><td><code>Kyc extends Check</code></td></tr>
+<tr><td>Realisation</td><td><code>implements</code></td><td>Fulfils an interface</td><td><code>Surge implements Fare</code></td></tr>
+<tr><td>Composition</td><td>A field the owner creates and never shares</td><td>The part dies with the whole</td><td>A directory and its children (design 7)</td></tr>
+<tr><td>Aggregation</td><td>A field holding something with its own life</td><td>The part outlives the whole</td><td>A group and its members (design 1)</td></tr>
+<tr><td>Association</td><td>A field, or an id looked up later</td><td>One knows the other; the arrow says who</td><td>An order knows its partner's id (design 4)</td></tr>
+<tr><td>Dependency</td><td>A parameter, local variable or thrown exception</td><td>Used, not held</td><td>Checkout uses <code>PaymentDeclined</code></td></tr>
+</tbody></table>
+
+<p>Draw in this order: the nouns from the prompt, the one service class that runs the use cases, the interface for the rule that varies (a second implementation as a dashed box marked "next"), then the lines, then multiplicities only where they decide a data structure. Prefer ids over object references between aggregates: a ticket that stores a spot id cannot leave a stale pointer behind.</p>
+
+<p><b>How it is examined.</b> "Draw the classes before you code" and "is this aggregation or composition?" The second is answered with lifetime, not with diamonds: "the lines are created by the order and deleted with it, so composition". <b>SDE-1 vs SDE-3:</b> an SDE-1 diagram is correct and complete; an SDE-3 diagram is small, puts what varies behind an interface, and has no two-way arrows, because each is a cycle in the code.</p>
+
+<h2>Pattern to design: the map</h2>
+
+<p>Where each pattern earns its place in Part B. Most of Part A never appears there because no prompt needed it; that is a finding, not a gap.</p>
+
+<table>
+<thead><tr><th>Pattern</th><th>Design</th><th>What it does there</th></tr></thead>
+<tbody>
+<tr><td>Strategy</td><td>1, 2, 4, 8</td><td>Split rule, late-fee policy, partner picker, dispatch policy</td></tr>
+<tr><td>State</td><td>4, 9</td><td>Enum with a transition table; record classes per state</td></tr>
+<tr><td>Observer</td><td>3, 4</td><td>Trade listeners; order-status listeners</td></tr>
+<tr><td>Command</td><td>8</td><td>Button presses queued as <code>Runnable</code>s for the tick loop</td></tr>
+<tr><td>Composite</td><td>7, 9</td><td>Directories and files; two dice that are one <code>Dice</code></td></tr>
+<tr><td>Static factory</td><td>9</td><td>A <code>Board</code> exists only if it is valid</td></tr>
+</tbody></table>
+
+<p>Design 5's sealed <code>Schedule</code> is strategy-shaped, and design 6's undo log stores old values rather than commands (the Memento side of undo). Adapter is the natural follow-up in design 2 (a lender's bank SDK). Singleton appears nowhere: every design wires one object in <code>main</code>.</p>
+
+<p><b>How it is examined.</b> "Which patterns did you use, and why there?" at the end of a build. <b>SDE-1 vs SDE-3:</b> an SDE-1 answer lists them; an SDE-3 answer also names the pattern it chose not to use and the reason ("no factory: three types, fixed").</p>
+
+<h2>Part B. Nine designs that ran</h2>
+
+<p>Each design follows the round's order: the questions for the first five minutes and the scope settled, the entities and a diagram, the code, one new requirement applied to it, concurrency where it is natural, and how it is examined. Prompts are INVENTED, with gaps left in on purpose. Chapter 9 already builds the parking lot, a seat hold, tic-tac-toe with undo, a rate limiter and a notification broker; none of those is rebuilt here.</p>
+
+<h2>Design 1. Expense sharing</h2>
+
+<p><b>Prompt (INVENTED).</b> "Friends share expenses in groups. Anyone can add an expense and split it equally, by exact amounts or by percentages. Show who owes whom, and settle the group in as few payments as you can."</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>One currency?</i> Assume yes, rupees held as <code>long</code> paise. <i>Can the payer be outside the split?</i> Yes: someone pays for two friends. <i>What happens to the odd paisa when Rs 100 splits three ways?</i> Someone pays one paisa more (Rs 33.34), decided by a rule, never by floating point. <i>Do we keep each expense, or only balances?</i> Both: the list is the record, the balances are the fast answer. <i>"As few payments as you can": fewest, or few?</i> This one matters; see below. Out of scope: currencies, edits to old expenses, users across groups.</p>
+
+<h3>Entities</h3>
+
+<p>A <code>Group</code> owns members, a list of <code>Expense</code> records and one net balance per member: positive means the group owes that person, negative means they owe. One number per person, not an n-by-n matrix of who owes whom, because every question asked (my balance, settle up) is answered from the nets, and the sum of all nets is always zero. A <code>Split</code> turns a total into shares and is a strategy: the group never asks which kind it holds.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 352" role="img" aria-label="Class diagram of the expense-sharing app: Group in the centre, the sealed Split interface with four records, Expense, Transfer and ExpenseError"><defs><marker id="f172t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f172a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f172d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f172o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f172c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="10" width="140" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="80" y="26" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="80" y="39" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Expense</text><line x1="10" y1="44" x2="150" y2="44" stroke="#14171f" stroke-width="0.6"/><text x="15" y="58" font-size="11" fill="#14171f">id, paidBy, total</text><text x="15" y="71" font-size="11" fill="#14171f">shares: user-&gt;paise</text><rect class="fa" x="180" y="10" width="200" height="125" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="280" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#fff" style="fill:#fff">Group</text><line x1="180" y1="31" x2="380" y2="31" stroke="#fff" stroke-width="0.6"/><text x="185" y="45" font-size="11" fill="#fff" style="fill:#fff">members: Set&lt;String&gt;</text><text x="185" y="58" font-size="11" fill="#fff" style="fill:#fff">net: user -&gt; paise</text><text x="185" y="71" font-size="11" fill="#fff" style="fill:#fff">expenses: List&lt;Expense&gt;</text><line x1="180" y1="74" x2="380" y2="74" stroke="#fff" stroke-width="0.6"/><text x="185" y="88" font-size="11" fill="#fff" style="fill:#fff">add(payer, total, among, split)</text><text x="185" y="101" font-size="11" fill="#fff" style="fill:#fff">settle(from, to, paise)</text><text x="185" y="114" font-size="11" fill="#fff" style="fill:#fff">balance(user)</text><text x="185" y="127" font-size="11" fill="#fff" style="fill:#fff">simplify(): List&lt;Transfer&gt;</text><rect class="fl" x="410" y="10" width="140" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="480" y="26" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="480" y="39" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Transfer</text><line x1="410" y1="44" x2="550" y2="44" stroke="#14171f" stroke-width="0.6"/><text x="415" y="58" font-size="11" fill="#14171f">from, to, paise</text><rect class="fl" x="410" y="90" width="140" height="43" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="480" y="106" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">ExpenseError</text><line x1="410" y1="111" x2="550" y2="111" stroke="#14171f" stroke-width="0.6"/><text x="415" y="125" font-size="11" fill="#14171f">reason: Reason</text><rect class="fl" x="195" y="180" width="170" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="280" y="196" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«sealed interface»</text><text x="280" y="209" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Split</text><line x1="195" y1="214" x2="365" y2="214" stroke="#14171f" stroke-width="0.6"/><text x="200" y="228" font-size="11" fill="#14171f">shares(total, users)</text><rect class="fl" x="10" y="290" width="124" height="39" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="72" y="306" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="72" y="319" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Equal</text><rect class="fl" x="147" y="290" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="209" y="306" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="209" y="319" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Exact</text><line x1="147" y1="324" x2="271" y2="324" stroke="#14171f" stroke-width="0.6"/><text x="152" y="338" font-size="11" fill="#14171f">paise: user-&gt;paise</text><rect class="fl" x="284" y="290" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="346" y="306" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="346" y="319" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Percent</text><line x1="284" y1="324" x2="408" y2="324" stroke="#14171f" stroke-width="0.6"/><text x="289" y="338" font-size="11" fill="#14171f">bp: user-&gt;basis pts</text><rect class="fl" x="421" y="290" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="483" y="306" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="483" y="319" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Shares</text><line x1="421" y1="324" x2="545" y2="324" stroke="#14171f" stroke-width="0.6"/><text x="426" y="338" font-size="11" fill="#14171f">parts: user-&gt;int</text><path class="ln" d="M180 40 L150 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f172d)"/><text x="170" y="35" font-size="11" fill="#14171f">1</text><text x="153" y="35" font-size="11" fill="#14171f">*</text><path class="ln" d="M380 40 L410 40" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f172a)"/><path class="ln" d="M380 112 L410 112" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f172a)"/><path class="ln" d="M280 135 L280 180" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f172a)"/><text x="286" y="166" font-size="11" fill="#14171f">parameter of add</text><path class="ln" d="M72 290 L72 266" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M209 290 L209 266" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M346 290 L346 266" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M483 290 L483 266" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M72 266 L483 266" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M280 266 L280 236" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f172t)"/><text x="415" y="283" font-size="11" fill="#14171f">added later</text></svg><figcaption>Figure 10.2. Expense sharing. The group owns its expenses (composition) and holds members by id; a split rule is passed into add, used and dropped (dependency). The four records realise one sealed interface; Shares is the follow-up, added without touching the others.</figcaption></figure>
+
+<h3>The code</h3>
+
+<p>The splits and the one helper they share. <code>byWeight</code> is the largest-remainder rule: floor every share, then give the leftover paise one each to the largest remainders. Shares always add up to the total, nobody is off by more than one paisa, and the result is the same on every run.</p>
+
+<pre>/** How a total is divided. Sealed with no permits clause: every
+ *  kind lives in this file, and adding one touches nothing else. */
+sealed interface Split {
+  /** Paise per user, summing exactly to total. */
+  Map&lt;String, Long&gt; shares(long total, List&lt;String&gt; users);
+}
+
+record Equal() implements Split {
+  public Map&lt;String, Long&gt; shares(long total, List&lt;String&gt; users) {
+    return byWeight(total, users, u -&gt; 1L);
+  }
+}
+</pre>
+
+<p><code>Exact</code>, which checks that the amounts sum to the total, and the <code>ExpenseError</code> type are in the program, not printed. <code>Percent</code> works in basis points and hands the rounding to the shared helper.</p>
+
+<pre>/** Basis points: 10,000 is 100%, so 33.33% is 3,333. */
+record Percent(Map&lt;String, Integer&gt; bp) implements Split {
+  public Map&lt;String, Long&gt; shares(long total, List&lt;String&gt; users) {
+    sameUsers(bp.keySet(), users);
+    int sum = 0;
+    for (int b : bp.values()) sum += b;
+    if (sum != 10_000)
+      throw new ExpenseError(Reason.BAD_SPLIT, "percent sums to " + sum);
+    return byWeight(total, users, u -&gt; bp.get(u));
+  }
+}
+
+static void sameUsers(Set&lt;String&gt; named, List&lt;String&gt; users) {
+  if (!named.equals(new HashSet&lt;&gt;(users)))
+    throw new ExpenseError(Reason.BAD_SPLIT, "split names other users");
+}
+
+/** Largest remainder: floor every share, then hand the leftover
+ *  paise out one each, biggest remainder first, ties in list order.
+ *  Shares always sum to total; nobody is off by more than 1 paisa. */
+static Map&lt;String, Long&gt; byWeight(long total, List&lt;String&gt; users,
+                                  ToLongFunction&lt;String&gt; weight) {
+  long sumW = 0;
+  for (String u : users) sumW += weight.applyAsLong(u);
+  Map&lt;String, Long&gt; out = new LinkedHashMap&lt;&gt;();
+  long[] rem = new long[users.size()];
+  long given = 0;
+  for (int i = 0; i &lt; users.size(); i++) {
+    long num = Math.multiplyExact(total,
+        weight.applyAsLong(users.get(i)));
+    out.put(users.get(i), num / sumW);
+    rem[i] = num % sumW;
+    given += num / sumW;
+  }
+  List&lt;Integer&gt; order = new ArrayList&lt;&gt;();
+  for (int i = 0; i &lt; users.size(); i++) order.add(i);
+  order.sort(Comparator.comparingLong(i -&gt; -rem[i])); // stable sort
+  for (int k = 0; k &lt; total - given; k++)
+    out.merge(users.get(order.get(k)), 1L, Long::sum);
+  return out;
+}
+</pre>
+
+<p>The group. <code>add</code> checks everything before it changes anything, so a refused expense leaves no half-applied balance behind. The <code>main</code> harness and its checks are omitted here; it runs every refusal and asserts that the balances did not move.</p>
+
+<pre>record Expense(String id, String paidBy, long total,
+               Map&lt;String, Long&gt; shares) { }
+
+record Transfer(String from, String to, long paise) { }
+
+/** One group's ledger. One lock per group: groups run in parallel. */
+static final class Group {
+  private final Set&lt;String&gt; members = new LinkedHashSet&lt;&gt;();
+  private final Map&lt;String, Long&gt; net = new LinkedHashMap&lt;&gt;();
+  private final List&lt;Expense&gt; expenses = new ArrayList&lt;&gt;();
+
+  synchronized void join(String user) {
+    members.add(user);
+    net.putIfAbsent(user, 0L);
+  }
+
+  private void member(String u) {
+    if (!members.contains(u))
+      throw new ExpenseError(Reason.UNKNOWN_USER, u);
+  }
+
+  /** Validates everything first; only then changes balances. */
+  synchronized Expense add(String paidBy, long total,
+                           List&lt;String&gt; among, Split split) {
+    if (total &lt;= 0) throw new ExpenseError(Reason.BAD_AMOUNT, "" + total);
+    member(paidBy);
+    among.forEach(this::member);
+    if (among.isEmpty() || new HashSet&lt;&gt;(among).size() &lt; among.size())
+      throw new ExpenseError(Reason.BAD_SPLIT, "among: " + among);
+    Map&lt;String, Long&gt; shares = split.shares(total, among);
+    net.merge(paidBy, total, Long::sum);
+    shares.forEach((u, s) -&gt; net.merge(u, -s, Long::sum));
+    Expense e = new Expense("E" + (expenses.size() + 1), paidBy, total,
+        Map.copyOf(shares));
+    expenses.add(e);
+    return e;
+  }
+
+  /** Records a payment: from pays to. */
+  synchronized void settle(String from, String to, long paise) {
+    member(from);
+    member(to);
+    if (paise &lt;= 0) throw new ExpenseError(Reason.BAD_AMOUNT, "" + paise);
+    net.merge(from, paise, Long::sum);
+    net.merge(to, -paise, Long::sum);
+  }
+
+  /** Positive: the group owes this user. Negative: user owes. */
+  synchronized long balance(String user) {
+    member(user);
+    return net.get(user);
+  }
+
+  /** Greedy: the biggest debtor pays the biggest creditor, repeat.
+   *  Settles everyone in at most (people with a balance - 1)
+   *  transfers; not always the fewest (see the text). */
+  synchronized List&lt;Transfer&gt; simplify() {
+    Comparator&lt;Map.Entry&lt;String, Long&gt;&gt; big = Comparator
+        .comparingLong((Map.Entry&lt;String, Long&gt; e) -&gt; -Math.abs(
+            e.getValue()))
+        .thenComparing(Map.Entry::getKey);
+    PriorityQueue&lt;Map.Entry&lt;String, Long&gt;&gt; cr = new PriorityQueue&lt;&gt;(big);
+    PriorityQueue&lt;Map.Entry&lt;String, Long&gt;&gt; db = new PriorityQueue&lt;&gt;(big);
+    net.forEach((u, v) -&gt; {
+      if (v &gt; 0) cr.add(Map.entry(u, v));
+      if (v &lt; 0) db.add(Map.entry(u, v));
+    });
+    List&lt;Transfer&gt; out = new ArrayList&lt;&gt;();
+    while (!cr.isEmpty()) {
+      var c = cr.poll();
+      var d = db.poll();                 // sums are zero: never null
+      long pay = Math.min(c.getValue(), -d.getValue());
+      out.add(new Transfer(d.getKey(), c.getKey(), pay));
+      if (c.getValue() &gt; pay)
+        cr.add(Map.entry(c.getKey(), c.getValue() - pay));
+      if (-d.getValue() &gt; pay)
+        db.add(Map.entry(d.getKey(), d.getValue() + pay));
+    }
+    return out;
+  }
+}
+</pre>
+
+<p><b>The trap in "fewest payments".</b> The greedy settle-up (largest debtor pays largest creditor, repeat) makes at most n − 1 transfers for n people with a balance, since each transfer zeroes at least one. It is not always the minimum. The harness builds balances A −6, B −5, C +2, D +4, E +5 (rupees). Greedy makes four transfers: A→E 5, B→D 4, A→C 1, B→C 1. Three suffice: B→E 5, A→D 4, A→C 2, because B and E form a group whose balances sum to zero and can settle among themselves. The minimum is n minus the most disjoint zero-sum groups, and finding those is NP-hard in general (Verhoeff, Sources). So say: "greedy, at most n − 1 payments, not always the fewest; for a group of up to about 15 people a bitmask search over zero-sum subsets finds the true minimum".</p>
+
+<h3>Now add: split by shares</h3>
+
+<p>"Split a Rs 400 dinner 2:1:1." The new rule is one record that reuses <code>byWeight</code>. <code>Group</code> and the other splits did not change: chapter 9's open-closed principle at work.</p>
+
+<pre>/** Follow-up: split by shares, such as 2:1:1. */
+record Shares(Map&lt;String, Integer&gt; parts) implements Split {
+  public Map&lt;String, Long&gt; shares(long total, List&lt;String&gt; users) {
+    sameUsers(parts.keySet(), users);
+    return byWeight(total, users, u -&gt; parts.get(u));
+  }
+}
+</pre>
+
+<h3>Concurrency</h3>
+
+<p>Two people add expenses to one group at the same moment. Every public method on <code>Group</code> is <code>synchronized</code>, so each request reads and writes the nets under one lock; the harness runs two threads adding 1,000 expenses each and checks that no update was lost. Groups share nothing, so the lock is per group and different groups run in parallel. Do not reach for <code>ConcurrentHashMap</code> here: one expense touches several entries, and per-entry atomicity cannot keep their sum at zero.</p>
+
+<p><b>How it is examined.</b> Build it in 60 to 75 minutes, then two probes: "Rs 100 three ways, who pays the extra paisa?" and "is your settle-up minimal?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer has the three splits, correct balances in paise and the greedy settle-up. An SDE-3 answer also validates before mutating, states the n − 1 bound and why greedy is not minimal, keeps expenses append-only so balances can be rebuilt, and adds an idempotency key so a double tap does not record dinner twice.</p>
+
+<h2>Design 2. A pay-later wallet</h2>
+
+<p><b>Prompt (INVENTED).</b> "Users get a credit limit. They buy now and repay within 15 days. A late due attracts a fee. After three defaults the account is blocked. Design the wallet."</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>What is a default: a late day, or a late due?</i> A late due, counted once, however many days it stays late; otherwise one slow payer is blocked in three days. <i>Which debt does a repayment clear first?</i> Oldest due first, and inside a due the fee before the principal (an INVENTED rule; real lenders follow contract and regulation). <i>Does the fee use up the limit?</i> No: the limit caps principal. <i>Can a blocked user repay?</i> Yes, always; blocking stops purchases only. <i>What if the app retries a repayment after a timeout?</i> The request carries a payment id, and a repeated id is answered with the first receipt and applied once. <i>Interest, statements, part-refunds?</i> Out of scope. Days are integers passed in, so tests control time.</p>
+
+<h3>Entities</h3>
+
+<p>An <code>Account</code> owns its <code>Due</code>s (one per purchase), the receipts by payment id, a status and a count of defaults. The fee rule is a strategy, <code>LateFeePolicy</code>, because it is the part the business will change. The status has two states and one transition, so an enum; State classes pay off only when each state answers many actions differently (design 9).</p>
+
+<figure class="fig"><svg viewBox="0 0 560 380" role="img" aria-label="Class diagram of the pay-later wallet: Account owns its dues and receipts, holds a status and a late-fee policy; two policies realise the interface"><defs><marker id="f173t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f173a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f173d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f173o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f173c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fa" x="180" y="10" width="200" height="151" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="280" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#fff" style="fill:#fff">Account</text><line x1="180" y1="31" x2="380" y2="31" stroke="#fff" stroke-width="0.6"/><text x="185" y="45" font-size="11" fill="#fff" style="fill:#fff">limit: long</text><text x="185" y="58" font-size="11" fill="#fff" style="fill:#fff">status: Status</text><text x="185" y="71" font-size="11" fill="#fff" style="fill:#fff">defaults: int</text><text x="185" y="84" font-size="11" fill="#fff" style="fill:#fff">dues: List&lt;Due&gt;</text><text x="185" y="97" font-size="11" fill="#fff" style="fill:#fff">seen: paymentId -&gt; Receipt</text><line x1="180" y1="100" x2="380" y2="100" stroke="#fff" stroke-width="0.6"/><text x="185" y="114" font-size="11" fill="#fff" style="fill:#fff">purchase(id, paise, day)</text><text x="185" y="127" font-size="11" fill="#fff" style="fill:#fff">repay(paymentId, paise)</text><text x="185" y="140" font-size="11" fill="#fff" style="fill:#fff">endOfDay(day)</text><text x="185" y="153" font-size="11" fill="#fff" style="fill:#fff">available(), owed()</text><rect class="fl" x="10" y="10" width="140" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="80" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Due</text><line x1="10" y1="31" x2="150" y2="31" stroke="#14171f" stroke-width="0.6"/><text x="15" y="45" font-size="11" fill="#14171f">id, dueDay</text><text x="15" y="58" font-size="11" fill="#14171f">principal, fees</text><text x="15" y="71" font-size="11" fill="#14171f">defaulted</text><rect class="fl" x="10" y="130" width="140" height="43" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="80" y="146" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">WalletError</text><line x1="10" y1="151" x2="150" y2="151" stroke="#14171f" stroke-width="0.6"/><text x="15" y="165" font-size="11" fill="#14171f">reason: Reason</text><rect class="fl" x="410" y="10" width="140" height="82" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="480" y="26" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="480" y="39" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Receipt</text><line x1="410" y1="44" x2="550" y2="44" stroke="#14171f" stroke-width="0.6"/><text x="415" y="58" font-size="11" fill="#14171f">paymentId</text><text x="415" y="71" font-size="11" fill="#14171f">feesPaid</text><text x="415" y="84" font-size="11" fill="#14171f">principalPaid</text><rect class="fl" x="410" y="120" width="140" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="480" y="136" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«enum»</text><text x="480" y="149" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Status</text><line x1="410" y1="154" x2="550" y2="154" stroke="#14171f" stroke-width="0.6"/><text x="415" y="168" font-size="11" fill="#14171f">ACTIVE, BLOCKED</text><rect class="fl" x="185" y="210" width="190" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="280" y="226" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«interface»</text><text x="280" y="239" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">LateFeePolicy</text><line x1="185" y1="244" x2="375" y2="244" stroke="#14171f" stroke-width="0.6"/><text x="190" y="258" font-size="11" fill="#14171f">fee(principalLeft, daysLate)</text><rect class="fl" x="60" y="310" width="150" height="39" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="135" y="326" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«lambda»</text><text x="135" y="339" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">FLAT_100</text><rect class="fl" x="300" y="310" width="210" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="405" y="326" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="405" y="339" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">PercentFee</text><line x1="300" y1="344" x2="510" y2="344" stroke="#14171f" stroke-width="0.6"/><text x="305" y="358" font-size="11" fill="#14171f">bp, min, max, graceDays</text><path class="ln" d="M180 40 L150 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f173d)"/><text x="168" y="35" font-size="11" fill="#14171f">1</text><text x="153" y="35" font-size="11" fill="#14171f">*</text><path class="ln" d="M380 40 L410 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f173d)"/><text x="384" y="35" font-size="11" fill="#14171f">1</text><text x="400" y="35" font-size="11" fill="#14171f">*</text><path class="ln" d="M380 150 L410 150" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f173a)"/><path class="ln" d="M180 150 L150 150" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f173a)"/><path class="ln" d="M280 161 L280 210" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f173a)"/><text x="286" y="196" font-size="11" fill="#14171f">policy</text><path class="ln" d="M135 310 L135 290 L405 290 L405 310" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M280 290 L280 266" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f173t)"/><text x="410" y="302" font-size="11" fill="#14171f">added later</text></svg><figcaption>Figure 10.3. Pay-later wallet. Dues and receipts are created and kept by one account (composition); the status is a two-state machine held as an enum; the late-fee rule is a field typed by an interface, so the follow-up policy plugs in without an edit to Account.</figcaption></figure>
+
+<h3>The code</h3>
+
+<p>The core classes follow; the status and reason enums, the error class and the <code>main</code> harness are omitted. Every amount is a <code>long</code> in paise.</p>
+
+<pre>/** The rule that varies: what a late due costs, and from when. */
+interface LateFeePolicy {
+  /** Fee in paise for a due this many days late; 0 means not yet. */
+  long fee(long principalLeft, int daysLate);
+}
+
+static final LateFeePolicy FLAT_100 =
+    (left, daysLate) -&gt; daysLate &gt;= 1 ? 10_000 : 0;
+
+static final int TERM_DAYS = 15;
+static final int MAX_DEFAULTS = 3;
+
+/** One purchase to be repaid by dueDay. Mutable, owned by Account. */
+static final class Due {
+  final String id;
+  final int dueDay;
+  long principal;
+  long fees;
+  boolean defaulted;
+
+  Due(String id, long principal, int dueDay) {
+    this.id = id;
+    this.principal = principal;
+    this.dueDay = dueDay;
+  }
+
+  long owed() { return principal + fees; }
+}
+
+record Receipt(String paymentId, long feesPaid, long principalPaid) { }
+
+static final class Account {
+  private final long limit;
+  private final LateFeePolicy policy;
+  private final List&lt;Due&gt; dues = new ArrayList&lt;&gt;();   // oldest first
+  private final Map&lt;String, Receipt&gt; seen = new HashMap&lt;&gt;();
+  private Status status = Status.ACTIVE;
+  private int defaults;
+
+  Account(long limit, LateFeePolicy policy) {
+    this.limit = limit;
+    this.policy = policy;
+  }
+
+  synchronized long available() {
+    long used = 0;
+    for (Due d : dues) used += d.principal;
+    return limit - used;
+  }
+
+  synchronized long owed() {
+    long sum = 0;
+    for (Due d : dues) sum += d.owed();
+    return sum;
+  }
+
+  synchronized Status status() { return status; }
+
+  synchronized void purchase(String id, long paise, int day) {
+    if (status == Status.BLOCKED) throw new WalletError(Reason.BLOCKED);
+    if (paise &lt;= 0) throw new WalletError(Reason.BAD_AMOUNT);
+    if (paise &gt; available()) throw new WalletError(Reason.OVER_LIMIT);
+    dues.add(new Due(id, paise, day + TERM_DAYS));
+  }
+
+  /** Oldest due first; inside a due, fees before principal.
+   *  A repeated paymentId returns the first receipt, applied once. */
+  synchronized Receipt repay(String paymentId, long paise) {
+    Receipt done = seen.get(paymentId);
+    if (done != null) return done;
+    if (paise &lt;= 0 || paise &gt; owed())
+      throw new WalletError(Reason.BAD_AMOUNT);
+    long left = paise, fees = 0, principal = 0;
+    for (Due d : dues) {
+      long f = Math.min(left, d.fees);
+      d.fees -= f;
+      left -= f;
+      fees += f;
+      long p = Math.min(left, d.principal);
+      d.principal -= p;
+      left -= p;
+      principal += p;
+      if (left == 0) break;
+    }
+    dues.removeIf(d -&gt; d.owed() == 0);
+    Receipt r = new Receipt(paymentId, fees, principal);
+    seen.put(paymentId, r);
+    return r;
+  }
+
+  /** Run once per day by a batch job: fine late dues, count defaults.
+   *  Each due is fined and counted at most once. */
+  synchronized void endOfDay(int day) {
+    for (Due d : dues) {
+      if (d.defaulted || day &lt;= d.dueDay) continue;
+      long fee = policy.fee(d.principal, day - d.dueDay);
+      if (fee == 0) continue;               // inside a grace period
+      d.fees += fee;
+      d.defaulted = true;
+      if (++defaults &gt;= MAX_DEFAULTS) status = Status.BLOCKED;
+    }
+  }
+}
+</pre>
+
+<p>Three choices to say aloud. Repayment allocates in one pass and removes cleared dues afterwards. <code>endOfDay</code> is the only code that moves time, so a test can run 37 days in a few lines; the harness checks that the due day itself is free, that a due is fined once, and that the third default blocks. And idempotency sits at the top of <code>repay</code>: the check for a seen id comes before validation, so a retry of a successful payment succeeds again even though the amount would now be refused.</p>
+
+<p><b>The trap.</b> Storing <code>balance</code> as one number. It cannot say which purchase is late, so it cannot fine or count defaults per due, and every follow-up (grace periods, partial fees, a statement) fights it. Keep the dues; derive the balance.</p>
+
+<h3>Now add: a percent fee with a grace period</h3>
+
+<p>"2% of the overdue principal, at least Rs 50 and at most Rs 500, and no fee in the first three days late." One record. Because <code>endOfDay</code> counts a default only when the policy returns a fee, the grace period also delays the default count, which is what the business meant; ask, and say so. <code>Account</code> did not change.</p>
+
+<pre>/** Follow-up: a percent of what is overdue, clamped, after a grace. */
+record PercentFee(int bp, long min, long max, int graceDays)
+    implements LateFeePolicy {
+  public long fee(long principalLeft, int daysLate) {
+    if (daysLate &lt;= graceDays) return 0;
+    long f = principalLeft * bp / 10_000;
+    return Math.max(min, Math.min(max, f));
+  }
+}
+</pre>
+
+<h3>Concurrency</h3>
+
+<p>Two purchases from two devices race for the last Rs 600 of a Rs 1,000 limit. Check-then-act on <code>available()</code> is chapter 9's seat-hold race: both read 1,000, both pass. Every public method holds the account's lock, so the check and the add happen as one step; the harness starts two threads behind a <code>CountDownLatch</code> and asserts one purchase won. In a database, the same rule becomes a conditional update (<code>UPDATE ... SET used = used + :amt WHERE id = :id AND used + :amt &lt;= limit_paise</code>) and a unique index on payment id; chapter 6 covers the lost-update anomaly they prevent.</p>
+
+<p><b>How it is examined.</b> Limits, dues, fees and a block rule, with a late follow-up and "what if the payment API is called twice?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer gets the limit check, the fee and the block right, in paise. An SDE-3 answer also defines default per due, makes repayment idempotent by id, puts the late-fee rule behind a strategy before being asked, names the check-then-act race and its database form, and puts a bank SDK behind an adapter (Part A).</p>
+
+<h2>Design 3. A stock exchange order book</h2>
+
+<p class="for">For: SDE-2, SDE-3</p>
+
+<p><b>Prompt (INVENTED).</b> "Build the matching engine for one exchange. Support limit and market orders, match by price-time priority, allow partial fills and cancels, and report trades."</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>At what price does a trade happen?</i> At the resting order's price: a buyer who bids 101 against an ask at 100 pays 100. <i>What happens to a market order that finds too little?</i> It fills what it can and the rest is cancelled; it never rests, having no price. <i>Modify?</i> Out; cancel and re-enter, losing time priority. <i>One symbol or many?</i> Many, each with its own book. Prices are integers in paise (in a real venue, ticks), never <code>double</code>.</p>
+
+<h3>Entities and structure</h3>
+
+<p>An <code>Order</code> is mutable because its quantity falls as it fills. A <code>Trade</code> is an immutable record. The <code>OrderBook</code>'s data structure is what the round tests: per side, a sorted map from price to a queue in arrival order. A <code>TreeMap</code> gives the best price as <code>firstEntry()</code> in O(log P) for P price levels; a <code>LinkedHashMap</code> per level keeps arrival order and still removes a cancelled order by id in O(1). One more map from id to order finds the level to cancel from.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 352" role="img" aria-label="Class diagram of the order book, and below it the book's two price ladders with a first-in-first-out queue of orders at each price"><defs><marker id="f174t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f174a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f174d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f174o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f174c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="10" width="150" height="86" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="85" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Exchange</text><line x1="10" y1="31" x2="160" y2="31" stroke="#14171f" stroke-width="0.6"/><text x="15" y="45" font-size="11" fill="#14171f">lanes: symbol -&gt; Lane</text><line x1="10" y1="48" x2="160" y2="48" stroke="#14171f" stroke-width="0.6"/><text x="15" y="62" font-size="11" fill="#14171f">submit(symbol, order)</text><text x="15" y="75" font-size="11" fill="#14171f">cancel(symbol, id)</text><text x="15" y="88" font-size="11" fill="#14171f">close()</text><rect class="fa" x="190" y="10" width="200" height="125" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="290" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#fff" style="fill:#fff">OrderBook</text><line x1="190" y1="31" x2="390" y2="31" stroke="#fff" stroke-width="0.6"/><text x="195" y="45" font-size="11" fill="#fff" style="fill:#fff">bids: price -&gt; FIFO of Order</text><text x="195" y="58" font-size="11" fill="#fff" style="fill:#fff">asks: price -&gt; FIFO of Order</text><text x="195" y="71" font-size="11" fill="#fff" style="fill:#fff">resting: id -&gt; Order</text><text x="195" y="84" font-size="11" fill="#fff" style="fill:#fff">listeners</text><line x1="190" y1="87" x2="390" y2="87" stroke="#fff" stroke-width="0.6"/><text x="195" y="101" font-size="11" fill="#fff" style="fill:#fff">submit(order): List&lt;Trade&gt;</text><text x="195" y="114" font-size="11" fill="#fff" style="fill:#fff">cancel(id): boolean</text><text x="195" y="127" font-size="11" fill="#fff" style="fill:#fff">depth(side)</text><rect class="fl" x="420" y="10" width="130" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="485" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Order</text><line x1="420" y1="31" x2="550" y2="31" stroke="#14171f" stroke-width="0.6"/><text x="425" y="45" font-size="11" fill="#14171f">id, side, type</text><text x="425" y="58" font-size="11" fill="#14171f">price</text><text x="425" y="71" font-size="11" fill="#14171f">qty (falls on fill)</text><rect class="fl" x="420" y="120" width="130" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="485" y="136" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="485" y="149" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Trade</text><line x1="420" y1="154" x2="550" y2="154" stroke="#14171f" stroke-width="0.6"/><text x="425" y="168" font-size="11" fill="#14171f">buyId, sellId</text><text x="425" y="181" font-size="11" fill="#14171f">price, qty</text><rect class="fl" x="190" y="165" width="200" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="290" y="181" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«interface»</text><text x="290" y="194" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Consumer&lt;Trade&gt;</text><line x1="190" y1="199" x2="390" y2="199" stroke="#14171f" stroke-width="0.6"/><text x="195" y="213" font-size="11" fill="#14171f">accept(trade)</text><path class="ln" d="M160 40 L190 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f174d)"/><text x="163" y="35" font-size="11" fill="#14171f">1</text><text x="181" y="35" font-size="11" fill="#14171f">*</text><text x="14" y="112" font-size="11" fill="#14171f">one book and one thread</text><text x="14" y="125" font-size="11" fill="#14171f">per symbol</text><path class="ln" d="M390 40 L420 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f174d)"/><text x="410" y="35" font-size="11" fill="#14171f">*</text><path class="ln" d="M390 140 L420 140" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f174a)"/><path class="ln" d="M290 135 L290 165" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f174a)"/><text x="296" y="155" font-size="11" fill="#14171f">listeners *</text><text x="10" y="246" font-size="11" font-weight="700" fill="#14171f">The book at one moment (prices in rupees):</text><text x="10" y="270" font-size="11" fill="#14171f">ask 101.00</text><rect class="fl" x="90" y="257" width="70" height="18" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="125" y="270" font-size="11" text-anchor="middle" fill="#14171f">id 1 · qty 5</text><text x="10" y="294" font-size="11" fill="#14171f">ask 100.00</text><rect class="fa" x="90" y="281" width="70" height="18" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="125" y="294" font-size="11" text-anchor="middle" fill="#fff" style="fill:#fff">id 2 · qty 5</text><rect class="fl" x="174" y="281" width="70" height="18" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="209" y="294" font-size="11" text-anchor="middle" fill="#14171f">id 3 · qty 5</text><path class="ln" d="M160 290 L174 290" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f174a)"/><text x="10" y="330" font-size="11" fill="#14171f">bid  99.00</text><rect class="fl" x="90" y="317" width="70" height="18" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="125" y="330" font-size="11" text-anchor="middle" fill="#14171f">id 6 · qty 5</text><path class="ln" d="M10 308 L250 308" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><text x="260" y="312" font-size="11" fill="#14171f">spread: best bid 99 &lt; best ask 100</text><text x="260" y="262" font-size="11" fill="#14171f">A BUY limit at 101 for 12 takes id 2,</text><text x="260" y="275" font-size="11" fill="#14171f">then id 3 (same price, later), then 2</text><text x="260" y="288" font-size="11" fill="#14171f">of id 1: price first, then time.</text></svg><figcaption>Figure 10.4. Stock order book. Each side is a sorted map from price to a queue in arrival order; the best price is the map's first key. One thread owns each book, so the book has no locks. The highlighted order is the next to fill against an incoming buy.</figcaption></figure>
+
+<h3>The code</h3>
+
+<p>The order, the trade and the book; the two enums and the <code>main</code> harness are omitted.</p>
+
+<pre>/** Mutable: qty falls as the order fills. Prices in paise. */
+static final class Order {
+  final long id;
+  final Side side;
+  final Type type;
+  final long price;                       // ignored for MARKET
+  long qty;
+
+  Order(long id, Side side, Type type, long price, long qty) {
+    if (qty &lt;= 0 || (type != Type.MARKET &amp;&amp; price &lt;= 0))
+      throw new IllegalArgumentException("bad order " + id);
+    this.id = id;
+    this.side = side;
+    this.type = type;
+    this.price = price;
+    this.qty = qty;
+  }
+}
+
+record Trade(long buyId, long sellId, long price, long qty) { }
+
+/** One symbol. Not thread-safe by design: one thread owns it. */
+static final class OrderBook {
+  // best price first: highest bid, lowest ask; FIFO inside a level
+  private final TreeMap&lt;Long, LinkedHashMap&lt;Long, Order&gt;&gt; bids =
+      new TreeMap&lt;&gt;(Comparator.reverseOrder());
+  private final TreeMap&lt;Long, LinkedHashMap&lt;Long, Order&gt;&gt; asks =
+      new TreeMap&lt;&gt;();
+  private final Map&lt;Long, Order&gt; resting = new HashMap&lt;&gt;();
+  private final List&lt;Consumer&lt;Trade&gt;&gt; listeners =
+      new CopyOnWriteArrayList&lt;&gt;();
+
+  void onTrade(Consumer&lt;Trade&gt; listener) { listeners.add(listener); }
+
+  List&lt;Trade&gt; submit(Order o) {
+    var opposite = o.side == Side.BUY ? asks : bids;
+    List&lt;Trade&gt; trades = new ArrayList&lt;&gt;();
+    while (o.qty &gt; 0 &amp;&amp; !opposite.isEmpty()) {
+      var best = opposite.firstEntry();
+      if (!crosses(o, best.getKey())) break;
+      var level = best.getValue();
+      Order maker = level.values().iterator().next();  // oldest
+      long q = Math.min(o.qty, maker.qty);
+      o.qty -= q;
+      maker.qty -= q;
+      Trade t = o.side == Side.BUY
+          ? new Trade(o.id, maker.id, maker.price, q)   // maker's
+          : new Trade(maker.id, o.id, maker.price, q);  // price
+      trades.add(t);
+      listeners.forEach(l -&gt; l.accept(t));
+      if (maker.qty == 0) {
+        level.remove(maker.id);
+        resting.remove(maker.id);
+        if (level.isEmpty()) opposite.remove(best.getKey());
+      }
+    }
+    if (o.qty &gt; 0 &amp;&amp; o.type == Type.LIMIT) rest(o);  // else dropped
+    return trades;
+  }
+
+  private static boolean crosses(Order o, long bestPrice) {
+    if (o.type == Type.MARKET) return true;
+    return o.side == Side.BUY ? o.price &gt;= bestPrice
+                              : o.price &lt;= bestPrice;
+  }
+
+  private void rest(Order o) {
+    var side = o.side == Side.BUY ? bids : asks;
+    side.computeIfAbsent(o.price, p -&gt; new LinkedHashMap&lt;&gt;())
+        .put(o.id, o);
+    resting.put(o.id, o);
+  }
+
+  boolean cancel(long id) {
+    Order o = resting.remove(id);
+    if (o == null) return false;          // filled, or never rested
+    var side = o.side == Side.BUY ? bids : asks;
+    var level = side.get(o.price);
+    level.remove(id);
+    if (level.isEmpty()) side.remove(o.price);
+    return true;
+  }
+
+  /** Price -&gt; total quantity resting there, best price first. */
+  Map&lt;Long, Long&gt; depth(Side s) {
+    Map&lt;Long, Long&gt; out = new LinkedHashMap&lt;&gt;();
+    (s == Side.BUY ? bids : asks).forEach((price, level) -&gt; out.put(
+        price, level.values().stream().mapToLong(x -&gt; x.qty).sum()));
+    return out;
+  }
+}
+</pre>
+
+<p>The harness checks the usual first tries: oldest fills first at one price, trades print at the maker's price, an emptied level leaves the map (else <code>firstEntry()</code> lies), a filled order cannot be cancelled, and a market order into an empty book does nothing.</p>
+
+<p><b>The trap.</b> A <code>PriorityQueue</code> of orders sorted by price then time. It finds the best order, but cancel becomes an O(n) search and removal, and the depth view needs a full sort. The ladder of levels answers all three questions. A second trap is the loop: matching must re-read the best level on every pass, because a fill can empty it.</p>
+
+<h3>Now add: immediate-or-cancel</h3>
+
+<p>"Add IOC: a limit price, but whatever does not fill at once is cancelled." One enum constant. The book asks two questions of a type: does it cross at any price (<code>type == MARKET</code>), and may it rest (<code>type == LIMIT</code>). IOC answers no to both, so <code>submit</code> did not change. Had the rest test been written <code>type != MARKET</code>, IOC would have rested silently; write the condition for the case that is allowed, not for the one that is not.</p>
+
+<pre>enum Type {
+  LIMIT,
+  MARKET,
+  IOC          // follow-up: limit price, never rests
+}
+</pre>
+
+<h3>Concurrency: one thread per book</h3>
+
+<p>Do not put locks inside the book. Matching is a sequence: each order sees the book the previous one left. Give each symbol one thread that owns its book, and let callers hand it work through a queue. Fowler's account of the LMAX exchange (Sources) describes the same shape: one thread takes input messages in sequence, so the engine itself needs no locks, and the same input order always gives the same trades. Scale by spreading symbols across threads.</p>
+
+<pre>/** One thread per symbol owns that book, so the book needs no
+ *  locks and matching is sequential and repeatable. */
+static final class Exchange implements AutoCloseable {
+  record Lane(OrderBook book, ExecutorService thread) { }
+
+  private final Map&lt;String, Lane&gt; lanes = new ConcurrentHashMap&lt;&gt;();
+
+  Lane lane(String symbol) {
+    return lanes.computeIfAbsent(symbol, s -&gt; new Lane(
+        new OrderBook(), Executors.newSingleThreadExecutor()));
+  }
+
+  Future&lt;List&lt;Trade&gt;&gt; submit(String symbol, Order o) {
+    Lane l = lane(symbol);
+    return l.thread().submit(() -&gt; l.book().submit(o));
+  }
+
+  Future&lt;Boolean&gt; cancel(String symbol, long id) {
+    Lane l = lane(symbol);
+    return l.thread().submit(() -&gt; l.book().cancel(id));
+  }
+
+  public void close() throws InterruptedException {
+    for (Lane l : lanes.values()) {
+      l.thread().shutdown();
+      l.thread().awaitTermination(10, TimeUnit.SECONDS);
+    }
+  }
+}
+</pre>
+
+<p>The harness runs four client threads that send 2,000 orders at one price to one symbol, then checks that exactly 2,000 shares traded and nothing rests. Listeners run on the book's thread, so a slow listener stalls matching; in a real engine they read from an output queue instead.</p>
+
+<p><b>How it is examined.</b> Build the book in an hour, then "why a tree map?", "what does cancel cost?" and "how do you make it thread-safe?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer matches limit orders correctly with partial fills. An SDE-3 answer picks the ladder structure and states each operation's cost, trades at the maker's price, removes empty levels, answers concurrency with a single writer per symbol rather than a lock, and explains why that also gives determinism and replay.</p>
+
+<h2>Design 4. Food-delivery order tracking</h2>
+
+<p><b>Prompt (INVENTED).</b> "Track a food order from placement to delivery. The restaurant accepts it, a delivery partner is assigned, picks it up and delivers it. The customer, restaurant and partner see every change. Assignment rules will change."</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>Which moves are legal?</i> Write them down as a table before any code; that table is the design. <i>Who can cancel, and until when?</i> Anyone, until pickup (INVENTED). <i>How is a partner chosen?</i> Nearest for now, and the prompt says it will change, which is a request for a strategy. <i>Can a partner be offered two orders at once?</i> No, and two dispatcher threads must not both give one partner away. <i>Live location, payments, ETA?</i> Out; distance is Manhattan on a grid so tests are exact.</p>
+
+<h3>Entities</h3>
+
+<p>An <code>Order</code> holds a status and, while it needs one, a partner. A <code>Partner</code> has a location, a trip count and a <code>busy</code> flag. The <code>Tracker</code> is the only class that changes a status; it consults the state machine, frees partners and tells listeners. The state machine is small enough to live inside the enum: each status says where it may go next.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 334" role="img" aria-label="Class diagram of food-delivery tracking above, and the order's state machine below, with the reject arc added by the follow-up"><defs><marker id="f175t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f175a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f175d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f175o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f175c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="10" width="150" height="82" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="85" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Order</text><line x1="10" y1="31" x2="160" y2="31" stroke="#14171f" stroke-width="0.6"/><text x="15" y="45" font-size="11" fill="#14171f">id, restaurant</text><text x="15" y="58" font-size="11" fill="#14171f">status</text><text x="15" y="71" font-size="11" fill="#14171f">partner</text><text x="15" y="84" font-size="11" fill="#14171f">refusedBy</text><rect class="fa" x="190" y="10" width="180" height="125" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="280" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#fff" style="fill:#fff">Tracker</text><line x1="190" y1="31" x2="370" y2="31" stroke="#fff" stroke-width="0.6"/><text x="195" y="45" font-size="11" fill="#fff" style="fill:#fff">orders: id -&gt; Order</text><text x="195" y="58" font-size="11" fill="#fff" style="fill:#fff">partners</text><text x="195" y="71" font-size="11" fill="#fff" style="fill:#fff">picker</text><text x="195" y="84" font-size="11" fill="#fff" style="fill:#fff">listeners</text><line x1="190" y1="87" x2="370" y2="87" stroke="#fff" stroke-width="0.6"/><text x="195" y="101" font-size="11" fill="#fff" style="fill:#fff">move(id, to)</text><text x="195" y="114" font-size="11" fill="#fff" style="fill:#fff">assign(id)</text><text x="195" y="127" font-size="11" fill="#fff" style="fill:#fff">reject(id)</text><rect class="fl" x="400" y="10" width="150" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="475" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Partner</text><line x1="400" y1="31" x2="550" y2="31" stroke="#14171f" stroke-width="0.6"/><text x="405" y="45" font-size="11" fill="#14171f">id, at: Location</text><text x="405" y="58" font-size="11" fill="#14171f">busy: AtomicBoolean</text><text x="405" y="71" font-size="11" fill="#14171f">trips</text><rect class="fl" x="400" y="112" width="150" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="475" y="128" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«interface»</text><text x="475" y="141" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">PartnerPicker</text><line x1="400" y1="146" x2="550" y2="146" stroke="#14171f" stroke-width="0.6"/><text x="405" y="160" font-size="11" fill="#14171f">rank(restaurant)</text><text x="404" y="182" font-size="11" fill="#14171f">NEAREST, LEAST_LOADED</text><rect class="fl" x="10" y="118" width="150" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="85" y="134" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«interface»</text><text x="85" y="147" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Consumer&lt;StatusEvent&gt;</text><line x1="10" y1="152" x2="160" y2="152" stroke="#14171f" stroke-width="0.6"/><text x="15" y="166" font-size="11" fill="#14171f">accept(event)</text><path class="ln" d="M190 40 L160 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f175d)"/><text x="178" y="35" font-size="11" fill="#14171f">1</text><text x="163" y="35" font-size="11" fill="#14171f">*</text><path class="ln" d="M370 40 L400 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f175o)"/><path class="ln" d="M370 132 L400 132" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><path class="ln" d="M190 146 L160 146" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><rect class="fl" x="10" y="225" width="86" height="24" rx="10" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="53" y="241" font-size="11" text-anchor="middle" fill="#14171f">PLACED</text><rect class="fl" x="123" y="225" width="86" height="24" rx="10" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="166" y="241" font-size="11" text-anchor="middle" fill="#14171f">ACCEPTED</text><path class="ln" d="M96 237 L123 237" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><rect class="fa" x="236" y="225" width="86" height="24" rx="10" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="279" y="241" font-size="11" text-anchor="middle" fill="#fff" style="fill:#fff">ASSIGNED</text><path class="ln" d="M209 237 L236 237" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><rect class="fl" x="349" y="225" width="86" height="24" rx="10" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="392" y="241" font-size="11" text-anchor="middle" fill="#14171f">PICKED_UP</text><path class="ln" d="M322 237 L349 237" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><rect class="fl" x="462" y="225" width="86" height="24" rx="10" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="505" y="241" font-size="11" text-anchor="middle" fill="#14171f">DELIVERED</text><path class="ln" d="M435 237 L462 237" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><rect class="fl" x="150" y="295" width="110" height="24" rx="10" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="205" y="311" font-size="11" text-anchor="middle" fill="#14171f">CANCELLED</text><path class="ln" d="M53 249 L53 307 L150 307" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><path class="ln" d="M166 249 L166 295" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><path class="ln" d="M279 249 L279 307 L260 307" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f175a)"/><path class="ac" d="M279 225 L279 208 L166 208 L166 225" fill="none" stroke="#1e3bd4" stroke-width="1" marker-end="url(#f175c)"/><text x="176" y="203" font-size="11" fill="#14171f">reject: back to ACCEPTED (follow-up)</text><text x="300" y="290" font-size="11" fill="#14171f">Leaving ASSIGNED or PICKED_UP for</text><text x="300" y="303" font-size="11" fill="#14171f">any state that needs no partner</text><text x="300" y="316" font-size="11" fill="#14171f">frees the partner, in one place.</text></svg><figcaption>Figure 10.5. Food-delivery tracking. The tracker owns orders, shares partners it does not own (aggregation), and holds a picker strategy and the listeners. Below, the legal moves; every other move throws. The accent arc is the one line the follow-up added.</figcaption></figure>
+
+<h3>The code</h3>
+
+<p>Everything except the <code>main</code> harness. Lines marked <code>follow-up</code> were added by the next section.</p>
+
+<pre>/** The state machine. The switch has no default, so a new status
+ *  does not compile until its moves are written down. */
+enum Status {
+  PLACED, ACCEPTED, ASSIGNED, PICKED_UP, DELIVERED, CANCELLED;
+
+  boolean canMoveTo(Status to) {
+    return switch (this) {
+      case PLACED -&gt; to == ACCEPTED || to == CANCELLED;
+      case ACCEPTED -&gt; to == ASSIGNED || to == CANCELLED;
+      case ASSIGNED -&gt; to == PICKED_UP || to == CANCELLED
+          || to == ACCEPTED;                // follow-up: rejected
+      case PICKED_UP -&gt; to == DELIVERED;
+      case DELIVERED, CANCELLED -&gt; false;
+    };
+  }
+
+  boolean needsPartner() { return this == ASSIGNED || this == PICKED_UP; }
+}
+
+record Location(int x, int y) {
+  int dist(Location o) { return Math.abs(x - o.x) + Math.abs(y - o.y); }
+}
+
+static final class Partner {
+  final String id;
+  final Location at;
+  final AtomicBoolean busy = new AtomicBoolean();
+  final AtomicInteger trips;
+
+  Partner(String id, Location at, int trips) {
+    this.id = id;
+    this.at = at;
+    this.trips = new AtomicInteger(trips);
+  }
+}
+
+record StatusEvent(String orderId, Status from, Status to) { }
+
+/** Strategy: the order in which free partners are tried. */
+interface PartnerPicker {
+  Comparator&lt;Partner&gt; rank(Location restaurant);
+}
+
+static final PartnerPicker NEAREST =
+    r -&gt; Comparator.comparingInt(p -&gt; p.at.dist(r));
+static final PartnerPicker LEAST_LOADED = r -&gt; Comparator
+    .comparingInt((Partner p) -&gt; p.trips.get())
+    .thenComparingInt(p -&gt; p.at.dist(r));
+
+static final class Order {
+  final String id;
+  final Location restaurant;
+  final Set&lt;String&gt; refusedBy = new HashSet&lt;&gt;();   // follow-up
+  Status status = Status.PLACED;                   // guarded by this
+  Partner partner;                                 // guarded by this
+
+  Order(String id, Location restaurant) {
+    this.id = id;
+    this.restaurant = restaurant;
+  }
+}
+
+static final class Tracker {
+  private final Map&lt;String, Order&gt; orders = new ConcurrentHashMap&lt;&gt;();
+  private final List&lt;Partner&gt; partners;
+  private final PartnerPicker picker;
+  private final List&lt;Consumer&lt;StatusEvent&gt;&gt; listeners =
+      new CopyOnWriteArrayList&lt;&gt;();
+
+  Tracker(List&lt;Partner&gt; partners, PartnerPicker picker) {
+    this.partners = List.copyOf(partners);
+    this.picker = picker;
+  }
+
+  void subscribe(Consumer&lt;StatusEvent&gt; l) { listeners.add(l); }
+
+  void place(String id, Location restaurant) {
+    orders.put(id, new Order(id, restaurant));
+  }
+
+  Order get(String id) { return orders.get(id); }
+
+  /** The only way a status changes. Listeners run after the lock
+   *  is released: never call code you do not own while holding it. */
+  void move(String id, Status to) {
+    Order o = orders.get(id);
+    StatusEvent e;
+    synchronized (o) {
+      if (!o.status.canMoveTo(to))
+        throw new IllegalStateException(o.status + " -&gt; " + to);
+      e = new StatusEvent(id, o.status, to);
+      if (to == Status.DELIVERED) o.partner.trips.incrementAndGet();
+      o.status = to;
+      if (!to.needsPartner() &amp;&amp; o.partner != null) {
+        o.partner.busy.set(false);
+        o.partner = null;
+      }
+    }
+    listeners.forEach(l -&gt; l.accept(e));
+  }
+
+  /** Claims the best free partner with a compare-and-set, so two
+   *  orders can never take one partner. False: nobody free. */
+  boolean assign(String id) {
+    Order o = orders.get(id);
+    List&lt;Partner&gt; ranked;
+    synchronized (o) {
+      ranked = partners.stream()
+          .filter(p -&gt; !p.busy.get())
+          .filter(p -&gt; !o.refusedBy.contains(p.id))   // follow-up
+          .sorted(picker.rank(o.restaurant))
+          .toList();
+    }
+    for (Partner p : ranked) {
+      if (!p.busy.compareAndSet(false, true)) continue;  // lost race
+      synchronized (o) { o.partner = p; }
+      try {
+        move(id, Status.ASSIGNED);
+        return true;
+      } catch (IllegalStateException wrongState) {
+        synchronized (o) { o.partner = null; }
+        p.busy.set(false);
+        throw wrongState;
+      }
+    }
+    return false;
+  }
+
+  /** Follow-up: the partner declines; free them, try the next one. */
+  boolean reject(String id) {
+    Order o = orders.get(id);
+    synchronized (o) {
+      if (o.partner == null)                  // nothing to decline
+        throw new IllegalStateException(id + " has no partner");
+      o.refusedBy.add(o.partner.id);
+    }
+    move(id, Status.ACCEPTED);                  // frees the partner
+    return assign(id);
+  }
+}
+</pre>
+
+<p>Three decisions carry the design. The switch in <code>canMoveTo</code> has no <code>default</code>, so adding a status (say, <code>READY</code>) fails to compile until its moves are written: the compiler checks the state table for you. Partners are freed by one rule in one place: any move to a status that needs no partner releases the one held, whether the order was delivered, cancelled or rejected. And listeners are called after the lock is released, because a listener is code you do not own: slow, or calling back into the tracker, it would stall or deadlock every thread waiting on that order.</p>
+
+<p><b>The trap.</b> A <code>setStatus(Status s)</code> that anyone can call, with the rules spread across callers. The first bug report reads "delivered order shows as preparing". One method, one table.</p>
+
+<h3>Now add: the partner declines</h3>
+
+<p>"A partner can reject an assignment; offer it to someone else, never back to them." Four marked lines: one legal move (<code>ASSIGNED</code> back to <code>ACCEPTED</code>), a set of partners who refused, one filter in <code>assign</code>, and <code>reject</code> itself, which reuses <code>move</code> and <code>assign</code>. Freeing the refuser needed no new code: the release rule already covered it. The harness checks that the order goes to the next partner by the active strategy and that the refuser is free again.</p>
+
+<h3>Concurrency</h3>
+
+<p>Two orders, one free partner, two dispatcher threads. Reading <code>busy</code> and then setting it is check-then-act again. The fix is a compare-and-set: <code>busy.compareAndSet(false, true)</code> succeeds for exactly one thread, and the loser moves on to its next candidate. A stale ranking is fine: the CAS decides. The harness releases two threads behind a latch and asserts that exactly one assignment won. Each order's own fields are guarded by the order's lock, so different orders never wait on each other.</p>
+
+<p><b>How it is examined.</b> "Model the order lifecycle," then "now partners can reject," then "two dispatchers run at once." <b>SDE-1 vs SDE-3:</b> an SDE-1 answer has the enum, a validated transition method and a picker interface. An SDE-3 answer also draws the state table first, makes illegal moves impossible to write rather than merely checked, frees resources in one rule, notifies outside the lock, and uses CAS for the partner claim, explaining why a stale ranking is harmless.</p>
+
+<h2>Design 5. A scheduled and recurring task processor</h2>
+
+<p class="for">For: SDE-2, SDE-3</p>
+
+<p><b>Prompt (INVENTED).</b> "Build a job scheduler in one process: run a task now, after a delay, every N seconds, or at a cron-like time. Failed tasks retry with backoff. It must be thread-safe and shut down cleanly." Chapter 13, Design 17, takes the same idea across many machines.</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>If a recurring run is slow, does the next one start on the clock or after it finishes?</i> Both exist (fixed rate and fixed delay); build fixed rate, expect the other as the follow-up. <i>Does a failure stop a recurring job?</i> No: retries use up their attempts, the job is marked failed for that occurrence, and the next occurrence still runs. <i>Shutdown?</i> Waiting jobs are dropped and named; running ones finish. <i>Cron in which time zone?</i> UTC here; a real one takes a <code>ZoneId</code>. Persistence and many machines are out; they need a table and a lease (chapter 12).</p>
+
+<h3>Entities</h3>
+
+<p>A <code>Job</code> is a name, a <code>Schedule</code>, a task and a <code>Retry</code> rule. <code>Schedule</code> is a sealed interface with one record per kind, answering two questions: when is the first run, and given when the last one was due and when it finished, when is the next? The <code>Scheduler</code> holds a priority queue of entries ordered by due time, one timer thread and a worker pool.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 418" role="img" aria-label="Class diagram of the task scheduler with the sealed Schedule interface and four kinds, and below it the path a job takes through the threads"><defs><marker id="f176t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f176a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f176d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f176o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f176c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="10" width="150" height="95" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="85" y="26" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="85" y="39" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Job</text><line x1="10" y1="44" x2="160" y2="44" stroke="#14171f" stroke-width="0.6"/><text x="15" y="58" font-size="11" fill="#14171f">name</text><text x="15" y="71" font-size="11" fill="#14171f">schedule</text><text x="15" y="84" font-size="11" fill="#14171f">task: Runnable</text><text x="15" y="97" font-size="11" fill="#14171f">retry</text><rect class="fa" x="190" y="10" width="190" height="125" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="285" y="26" font-size="11" text-anchor="middle" font-weight="700" fill="#fff" style="fill:#fff">Scheduler</text><line x1="190" y1="31" x2="380" y2="31" stroke="#fff" stroke-width="0.6"/><text x="195" y="45" font-size="11" fill="#fff" style="fill:#fff">queue: PriorityQueue&lt;Entry&gt;</text><text x="195" y="58" font-size="11" fill="#fff" style="fill:#fff">lock + changed (Condition)</text><text x="195" y="71" font-size="11" fill="#fff" style="fill:#fff">timer: Thread</text><text x="195" y="84" font-size="11" fill="#fff" style="fill:#fff">workers: thread pool</text><line x1="190" y1="87" x2="380" y2="87" stroke="#fff" stroke-width="0.6"/><text x="195" y="101" font-size="11" fill="#fff" style="fill:#fff">schedule(job)</text><text x="195" y="114" font-size="11" fill="#fff" style="fill:#fff">cancel(name)</text><text x="195" y="127" font-size="11" fill="#fff" style="fill:#fff">shutdown(): dropped</text><rect class="fl" x="410" y="10" width="140" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="480" y="26" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="480" y="39" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Entry</text><line x1="410" y1="44" x2="550" y2="44" stroke="#14171f" stroke-width="0.6"/><text x="415" y="58" font-size="11" fill="#14171f">at, seq, slot</text><text x="415" y="71" font-size="11" fill="#14171f">job, attempt</text><rect class="fl" x="10" y="125" width="150" height="73" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="85" y="141" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="85" y="154" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Retry</text><line x1="10" y1="159" x2="160" y2="159" stroke="#14171f" stroke-width="0.6"/><text x="15" y="173" font-size="11" fill="#14171f">maxAttempts, baseMs</text><line x1="10" y1="176" x2="160" y2="176" stroke="#14171f" stroke-width="0.6"/><text x="15" y="190" font-size="11" fill="#14171f">backoff(attempt)</text><rect class="fl" x="195" y="165" width="180" height="69" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="285" y="181" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«sealed interface»</text><text x="285" y="194" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Schedule</text><line x1="195" y1="199" x2="375" y2="199" stroke="#14171f" stroke-width="0.6"/><text x="200" y="213" font-size="11" fill="#14171f">first(now)</text><text x="200" y="226" font-size="11" fill="#14171f">then(slot, finishedAt)</text><rect class="fl" x="10" y="265" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="72" y="281" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="72" y="294" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Once</text><line x1="10" y1="299" x2="134" y2="299" stroke="#14171f" stroke-width="0.6"/><text x="15" y="313" font-size="11" fill="#14171f">delayMs</text><path class="ln" d="M72 265 L72 250" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><rect class="fl" x="147" y="265" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="209" y="281" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="209" y="294" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Every</text><line x1="147" y1="299" x2="271" y2="299" stroke="#14171f" stroke-width="0.6"/><text x="152" y="313" font-size="11" fill="#14171f">delayMs, periodMs</text><path class="ln" d="M209 265 L209 250" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><rect class="fl" x="284" y="265" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="346" y="281" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="346" y="294" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Cron</text><line x1="284" y1="299" x2="408" y2="299" stroke="#14171f" stroke-width="0.6"/><text x="289" y="313" font-size="11" fill="#14171f">minute, hour</text><path class="ln" d="M346 265 L346 250" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><rect class="fl" x="421" y="265" width="124" height="56" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="483" y="281" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">«record»</text><text x="483" y="294" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">FixedDelay</text><line x1="421" y1="299" x2="545" y2="299" stroke="#14171f" stroke-width="0.6"/><text x="426" y="313" font-size="11" fill="#14171f">delayMs, periodMs</text><path class="ln" d="M483 265 L483 250" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M72 250 L483 250" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3"/><path class="ln" d="M285 250 L285 234" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#f176t)"/><text x="430" y="245" font-size="11" fill="#14171f">added later</text><path class="ln" d="M160 90 L175 90 L175 195 L195 195" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f176a)"/><path class="ln" d="M85 105 L85 125" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f176a)"/><path class="ln" d="M380 40 L410 40" fill="none" stroke="#14171f" stroke-width="1" marker-start="url(#f176d)"/><text x="400" y="35" font-size="11" fill="#14171f">*</text><rect class="fl" x="10" y="352" width="120" height="26" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="70" y="369" font-size="11" text-anchor="middle" fill="#14171f">callers: schedule()</text><rect class="fl" x="150" y="352" width="120" height="26" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="210" y="369" font-size="11" text-anchor="middle" fill="#14171f">queue: lock + signal</text><path class="ln" d="M130 365 L150 365" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f176a)"/><rect class="fa" x="290" y="352" width="120" height="26" rx="4" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="350" y="369" font-size="11" text-anchor="middle" fill="#fff" style="fill:#fff">timer: await(due)</text><path class="ln" d="M270 365 L290 365" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f176a)"/><rect class="fl" x="430" y="352" width="120" height="26" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="490" y="369" font-size="11" text-anchor="middle" fill="#14171f">workers: run()</text><path class="ln" d="M410 365 L430 365" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f176a)"/><path class="ln" d="M490 378 L490 398 L210 398 L210 378" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f176a)"/><text x="236" y="412" font-size="11" fill="#14171f">retry after backoff, or the next occurrence</text></svg><figcaption>Figure 10.6. Task scheduler. Callers add entries to one queue ordered by due time; the single timer thread sleeps on a condition until the earliest is due, then hands it to a worker. Workers re-enqueue retries and the next occurrence. FixedDelay is the follow-up.</figcaption></figure>
+
+<h3>The code</h3>
+
+<p>The schedules first. <code>Every</code> computes the next run from the slot it was due, not from when it ran, so a fixed-rate job does not drift later each time. <code>Cron</code> steps forward a minute at a time until the fields match, at most a day of steps, which is fine for a build and easy to check.</p>
+
+<pre>/** When a job runs. slot = the time a run was due; finishedAt =
+ *  when it actually ended. Each kind uses what it needs. */
+sealed interface Schedule {
+  long first(long now);
+  OptionalLong then(long slot, long finishedAt);
+}
+
+/** One-off; delay 0 means now. */
+record Once(long delayMs) implements Schedule {
+  public long first(long now) { return now + delayMs; }
+  public OptionalLong then(long slot, long finishedAt) {
+    return OptionalLong.empty();
+  }
+}
+
+/** Fixed rate: due every period from the first slot, no drift. */
+record Every(long delayMs, long periodMs) implements Schedule {
+  public long first(long now) { return now + delayMs; }
+  public OptionalLong then(long slot, long finishedAt) {
+    return OptionalLong.of(slot + periodMs);
+  }
+}
+
+/** Cron-like, in UTC: minute and hour, -1 meaning every. */
+record Cron(int minute, int hour) implements Schedule {
+  Cron {
+    if (minute &lt; -1 || minute &gt; 59 || hour &lt; -1 || hour &gt; 23)
+      throw new IllegalArgumentException("bad cron");
+  }
+  public long first(long now) { return nextMatch(now); }
+  public OptionalLong then(long slot, long finishedAt) {
+    return OptionalLong.of(nextMatch(slot));
+  }
+  long nextMatch(long after) {
+    ZonedDateTime t = Instant.ofEpochMilli(after).atZone(ZoneOffset.UTC)
+        .truncatedTo(ChronoUnit.MINUTES).plusMinutes(1);
+    while (!ok(minute, t.getMinute()) || !ok(hour, t.getHour()))
+      t = t.plusMinutes(1);                 // at most a day of steps
+    return t.toInstant().toEpochMilli();
+  }
+  private static boolean ok(int want, int got) {
+    return want == -1 || want == got;
+  }
+}
+</pre>
+
+<p>The scheduler, without the <code>main</code> harness.</p>
+
+<pre>/** Up to maxAttempts tries; waits base, 2 x base, 4 x base... */
+record Retry(int maxAttempts, long baseMs) {
+  static final Retry NONE = new Retry(1, 0);
+  long backoff(int attempt) { return baseMs &lt;&lt; (attempt - 1); }
+}
+
+record Job(String name, Schedule schedule, Runnable task, Retry retry) { }
+
+static final class Scheduler {
+  /** slot: when this occurrence was due; at: when to run (later than
+   *  slot on a retry). seq breaks ties in arrival order. */
+  private record Entry(long at, long seq, long slot, Job job,
+                       int attempt) { }
+
+  private final PriorityQueue&lt;Entry&gt; queue = new PriorityQueue&lt;&gt;(
+      Comparator.comparingLong(Entry::at)
+          .thenComparingLong(Entry::seq));
+  private final ReentrantLock lock = new ReentrantLock();
+  private final Condition changed = lock.newCondition();
+  private final ExecutorService workers;
+  private final Thread timer = new Thread(this::dispatch, "timer");
+  private final Set&lt;String&gt; cancelled = ConcurrentHashMap.newKeySet();
+  final List&lt;String&gt; failed = new CopyOnWriteArrayList&lt;&gt;();
+  private boolean shut;                       // guarded by lock
+  private long seq;                           // guarded by lock
+
+  Scheduler(int threads) {
+    workers = Executors.newFixedThreadPool(threads);
+    timer.start();
+  }
+
+  static long now() { return System.currentTimeMillis(); }
+
+  void schedule(Job j) {
+    long first = j.schedule().first(now());
+    lock.lock();                          // no cancel slips in between
+    try {
+      cancelled.remove(j.name());
+      if (!enqueue(first, first, j, 1))   // the lock is reentrant
+        throw new RejectedExecutionException("scheduler is shut down");
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  void cancel(String name) {
+    lock.lock();
+    try {
+      cancelled.add(name);                // a running job finishes
+      queue.removeIf(e -&gt; e.job().name().equals(name));
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private boolean enqueue(long at, long slot, Job j, int attempt) {
+    lock.lock();
+    try {
+      if (shut || cancelled.contains(j.name())) return false;
+      queue.add(new Entry(at, seq++, slot, j, attempt));
+      changed.signal();                   // it may be the earliest
+      return true;
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /** The timer thread only waits and hands out; workers run jobs,
+   *  so a slow job never delays another job's start. */
+  private void dispatch() {
+    lock.lock();
+    try {
+      while (!shut) {
+        Entry e = queue.peek();
+        if (e == null) {
+          changed.await();
+        } else if (e.at() &gt; now()) {
+          changed.await(e.at() - now(), TimeUnit.MILLISECONDS);
+        } else {
+          queue.poll();
+          workers.execute(() -&gt; run(e));
+        }
+      }
+    } catch (InterruptedException stop) {
+      Thread.currentThread().interrupt();
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void run(Entry e) {
+    Job j = e.job();
+    try {
+      j.task().run();
+    } catch (RuntimeException ex) {
+      if (e.attempt() &lt; j.retry().maxAttempts()) {
+        enqueue(now() + j.retry().backoff(e.attempt()), e.slot(), j,
+            e.attempt() + 1);
+        return;                           // the retry owns the slot
+      }
+      failed.add(j.name());
+    }
+    j.schedule().then(e.slot(), now())
+        .ifPresent(next -&gt; enqueue(next, next, j, 1));
+  }
+
+  /** Stops taking jobs, lets running ones finish, returns the names
+   *  of jobs that were waiting and will not run. */
+  List&lt;String&gt; shutdown() throws InterruptedException {
+    List&lt;String&gt; dropped = new ArrayList&lt;&gt;();
+    lock.lock();
+    try {
+      shut = true;
+      queue.forEach(e -&gt; dropped.add(e.job().name()));
+      queue.clear();
+      changed.signal();
+    } finally {
+      lock.unlock();
+    }
+    timer.join();
+    workers.shutdown();
+    workers.awaitTermination(5, TimeUnit.SECONDS);
+    Collections.sort(dropped);
+    return dropped;
+  }
+}
+</pre>
+
+<p>Two threads do different jobs. The timer thread only waits and hands out: it sleeps on a <code>Condition</code> until the earliest entry is due, and <code>enqueue</code> signals it, because a new job may be earlier than the one it is sleeping for (the harness checks a 20 ms job added after a 150 ms one runs first). Workers run tasks, so a slow task never delays another task's start. Retries go back into the same queue with a later <code>at</code> but the original <code>slot</code>, so the next regular occurrence is computed from when the job was meant to run.</p>
+
+<p><b>The trap.</b> <code>Thread.sleep</code> until the first job is due. A job added meanwhile for an earlier time waits behind the sleeper, and shutdown cannot wake it. A second trap is calling the task on the timer thread, which turns one slow task into a stalled scheduler. A third is answering with <code>ScheduledExecutorService</code> alone: name it for production, then build the queue.</p>
+
+<h3>Now add: fixed delay</h3>
+
+<p>"A report job takes 40 seconds and is scheduled every 20. Do not run it back to back." Fixed rate would start each run as soon as the last ends, because every slot is already past. Fixed delay waits a period after the finish. Because <code>then</code> receives <code>finishedAt</code>, this is one new record; the scheduler did not change. The harness checks the gap between one run's end and the next one's start is at least the period.</p>
+
+<pre>/** Follow-up: fixed delay. The next run is due a period after the
+ *  last one finished, so a slow job never runs back to back. */
+record FixedDelay(long delayMs, long periodMs) implements Schedule {
+  public long first(long now) { return now + delayMs; }
+  public OptionalLong then(long slot, long finishedAt) {
+    return OptionalLong.of(finishedAt + periodMs);
+  }
+}
+</pre>
+
+<h3>Concurrency and shutdown</h3>
+
+<p>One lock guards the queue, the sequence number and the shut flag; the cancelled set is a concurrent set read by workers without the lock. Schedule and cancel change the set only under the lock, so a cancel cannot fall between a schedule's clear and its enqueue. Cancel removes queued entries and marks the name, so a run already in progress finishes but does not reschedule. Shutdown sets the flag, collects the waiting jobs, wakes the timer to exit, and drains the pool. The harness has four threads schedule 1,000 jobs and checks each ran once, and that shutdown reports the waiting job and refuses new ones.</p>
+
+<p><b>How it is examined.</b> As "implement a scheduler" with threads from minute one, then cancel, backoff and shutdown. <b>SDE-1 vs SDE-3:</b> an SDE-1 answer runs delayed and recurring jobs from a priority queue. An SDE-3 answer separates the timer from the workers, waits on a condition that adding a job can signal, computes the next run from the slot to avoid drift, defines what cancel and shutdown mean for a running job, and names what changes with many machines: a jobs table, a lease per due job, and idempotent tasks because a lease can expire mid-run.</p>
+
+<h2>Design 6. A key-value store with transactions and expiry</h2>
+
+<p><b>Prompt (INVENTED).</b> "Build an in-memory key-value store: get, set, delete, set with a time-to-live, and nested transactions with begin, commit and rollback." Chapter 13, Design 13, spreads this store across machines with replication.</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>Does committing an inner transaction make its writes permanent?</i> No: they join the enclosing transaction, so rolling that back undoes them too. <i>Commit or rollback with nothing open?</i> An error. <i>Is a key alive at the exact millisecond it expires?</i> No (INVENTED, but pick one and test it). <i>How do tests control time?</i> The store takes a clock, a <code>LongSupplier</code>, so a test moves time by setting a number and never sleeps. <i>Several clients?</i> Out: one transaction stack per store; isolation between clients is chapter 6's problem.</p>
+
+<h3>Two ways to undo</h3>
+
+<p>Copying the whole map at <code>begin</code> is correct and costs a copy per transaction. This build keeps an <b>undo log</b>: one map per open transaction holding what each key was worth before the transaction first touched it. Rollback writes those values back. Commit folds the child's log into the parent's with <code>putIfAbsent</code>, because where both touched a key, the parent's entry is the older one and the one a later rollback must restore. Buffering new values instead makes commit cheap but every read searches the stack. Either is fine; say which, and why.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 262" role="img" aria-label="Four snapshots of the key-value store's data and undo stack through a nested transaction, a commit and a rollback"><defs><marker id="f177t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f177a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f177d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f177o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f177c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><text x="10" y="18" font-size="11" font-weight="700" fill="#14171f">1. a = 10; begin;</text><text x="10" y="31" font-size="11" fill="#14171f">set a = 20</text><text x="10" y="56" font-size="11" font-style="italic" fill="#14171f">data</text><rect class="fl" x="10" y="61" width="124" height="21" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="18" y="76" font-size="11" fill="#14171f">a = 20</text><text x="10" y="116" font-size="11" font-style="italic" fill="#14171f">undo stack, top first</text><rect class="fl" x="10" y="121" width="124" height="35" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="18" y="136" font-size="11" font-weight="700" fill="#14171f">T1</text><text x="18" y="150" font-size="11" fill="#14171f">a was 10</text><text x="147" y="18" font-size="11" font-weight="700" fill="#14171f">2. begin; set a = 30;</text><text x="147" y="31" font-size="11" fill="#14171f">set c = x</text><path class="ln" d="M135 14 L144 14" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f177a)"/><text x="147" y="56" font-size="11" font-style="italic" fill="#14171f">data</text><rect class="fl" x="147" y="61" width="124" height="34" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="155" y="76" font-size="11" fill="#14171f">a = 30</text><text x="155" y="89" font-size="11" fill="#14171f">c = x</text><text x="147" y="116" font-size="11" font-style="italic" fill="#14171f">undo stack, top first</text><rect class="fl" x="147" y="121" width="124" height="48" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="155" y="136" font-size="11" font-weight="700" fill="#14171f">T2</text><text x="155" y="150" font-size="11" fill="#14171f">a was 20</text><text x="155" y="163" font-size="11" fill="#14171f">c was absent</text><rect class="fl" x="147" y="175" width="124" height="35" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="155" y="190" font-size="11" font-weight="700" fill="#14171f">T1</text><text x="155" y="204" font-size="11" fill="#14171f">a was 10</text><text x="284" y="18" font-size="11" font-weight="700" fill="#14171f">3. commit (T2 into T1)</text><path class="ln" d="M272 14 L281 14" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f177a)"/><text x="284" y="56" font-size="11" font-style="italic" fill="#14171f">data</text><rect class="fl" x="284" y="61" width="124" height="34" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="292" y="76" font-size="11" fill="#14171f">a = 30</text><text x="292" y="89" font-size="11" fill="#14171f">c = x</text><text x="284" y="116" font-size="11" font-style="italic" fill="#14171f">undo stack, top first</text><rect class="fa" x="284" y="121" width="124" height="48" rx="3" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="292" y="136" font-size="11" font-weight="700" fill="#fff" style="fill:#fff">T1</text><text x="292" y="150" font-size="11" fill="#fff" style="fill:#fff">a was 10</text><text x="292" y="163" font-size="11" fill="#fff" style="fill:#fff">c was absent</text><text x="284" y="214" font-size="11" fill="#14171f">T2's "a was 20" is</text><text x="284" y="227" font-size="11" fill="#14171f">dropped: putIfAbsent</text><text x="284" y="240" font-size="11" fill="#14171f">keeps the older one</text><text x="421" y="18" font-size="11" font-weight="700" fill="#14171f">4. rollback T1</text><path class="ln" d="M409 14 L418 14" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f177a)"/><text x="421" y="56" font-size="11" font-style="italic" fill="#14171f">data</text><rect class="fl" x="421" y="61" width="124" height="21" rx="3" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="429" y="76" font-size="11" fill="#14171f">a = 10</text><text x="421" y="116" font-size="11" font-style="italic" fill="#14171f">undo stack, top first</text><text x="429" y="135" font-size="11" fill="#14171f">(empty)</text><text x="421" y="214" font-size="11" fill="#14171f">each logged value</text><text x="421" y="227" font-size="11" fill="#14171f">written back; no</text><text x="421" y="240" font-size="11" fill="#14171f">transaction open</text></svg><figcaption>Figure 10.7. The undo log through a nested transaction. Each open transaction keeps what a key held before it first touched it. Commit merges the child's log into the parent's, keeping the parent's older entries; rollback writes the logged values back.</figcaption></figure>
+
+<h3>The code</h3>
+
+<p>The store, without the harness and the follow-up method. Lines marked <code>f-u</code> were added by the follow-up.</p>
+
+<pre>/** Key-value store with TTL and nested transactions.
+ *  One lock; every change goes through write(), then apply(). */
+static final class Store {
+  private final Map&lt;String, Entry&gt; data = new HashMap&lt;&gt;();
+  private final PriorityQueue&lt;Expiry&gt; expiries = new PriorityQueue&lt;&gt;(
+      (a, b) -&gt; Long.compare(a.at(), b.at()));
+  /** One undo map per open transaction: key -&gt; entry before the
+   *  transaction first touched it (empty = key was absent). */
+  private final Deque&lt;Map&lt;String, Optional&lt;Entry&gt;&gt;&gt; undo =
+      new ArrayDeque&lt;&gt;();
+  private final Map&lt;String, Integer&gt; counts = new HashMap&lt;&gt;(); // f-u
+  private final LongSupplier clock;
+
+  Store(LongSupplier clock) { this.clock = clock; }
+
+  synchronized Optional&lt;String&gt; get(String key) {
+    Entry e = data.get(key);
+    if (e == null || e.expiresAt() &lt;= clock.getAsLong())
+      return Optional.empty();                  // expired = absent
+    return Optional.of(e.value());
+  }
+
+  synchronized void set(String key, String value) {
+    write(key, new Entry(value, NEVER));
+  }
+
+  synchronized void set(String key, String value, long ttlMs) {
+    write(key, new Entry(value, clock.getAsLong() + ttlMs));
+  }
+
+  synchronized void delete(String key) { write(key, null); }
+
+  synchronized void begin() { undo.push(new HashMap&lt;&gt;()); }
+
+  synchronized void rollback() {
+    for (var u : open().entrySet())
+      apply(u.getKey(), u.getValue().orElse(null));
+    undo.pop();
+  }
+
+  /** Folds this level's undo map into its parent, keeping the
+   *  parent's older entry where both touched a key. */
+  synchronized void commit() {
+    Map&lt;String, Optional&lt;Entry&gt;&gt; child = open();
+    undo.pop();
+    Map&lt;String, Optional&lt;Entry&gt;&gt; parent = undo.peek();
+    if (parent != null) child.forEach(parent::putIfAbsent);
+  }
+
+  /** Removes expired keys; logged, so a rollback can restore them. */
+  synchronized int purge() {
+    long now = clock.getAsLong();
+    int removed = 0;
+    while (!expiries.isEmpty() &amp;&amp; expiries.peek().at() &lt;= now) {
+      Expiry x = expiries.poll();
+      Entry e = data.get(x.key());
+      if (e != null &amp;&amp; e.expiresAt() == x.at()) {  // not overwritten
+        write(x.key(), null);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  private Map&lt;String, Optional&lt;Entry&gt;&gt; open() {
+    if (undo.isEmpty()) throw new IllegalStateException("no transaction");
+    return undo.peek();
+  }
+
+  private void write(String key, Entry e) {
+    if (!undo.isEmpty())
+      undo.peek().putIfAbsent(key, Optional.ofNullable(data.get(key)));
+    apply(key, e);
+  }
+
+  /** The only code that touches data: keeps the heap and counts in
+   *  step whether the change is new, a rollback or a purge. */
+  private void apply(String key, Entry e) {
+    Entry old = e == null ? data.remove(key) : data.put(key, e);
+    if (old != null) counts.merge(old.value(), -1, Integer::sum); // f-u
+    if (e == null) return;
+    counts.merge(e.value(), 1, Integer::sum);                    // f-u
+    if (e.expiresAt() != NEVER)
+      expiries.add(new Expiry(e.expiresAt(), key));
+  }
+</pre>
+
+<p>The design rests on one funnel. Every change goes through <code>write</code>, which logs, then <code>apply</code>, which is the only code that touches <code>data</code> and keeps the expiry heap in step. Rollback calls <code>apply</code> directly, since undoing must not log. A purge is a write like any other, so a purge inside a transaction is undone by rollback; the restored entry is still expired, <code>get</code> still says absent, and the next purge removes it again. The harness checks exactly that sequence.</p>
+
+<p>Expiry is lazy twice over. <code>get</code> treats an expired entry as absent without removing it, and <code>purge</code> pops the heap in time order. The heap can hold stale rows for keys since overwritten, so purge removes a key only when its current expiry matches the row; the rest are skipped. That is cheaper than finding and deleting a heap row on every overwrite, which a <code>PriorityQueue</code> does in linear time.</p>
+
+<p><b>The trap.</b> Logging every write rather than the first per key per transaction, or merging on commit with <code>put</code> instead of <code>putIfAbsent</code>. Both pass a one-level test with one write per key and fail this nested one: set 20, begin, set 30, set 35, begin, set 40, commit, rollback must give 20.</p>
+
+<h3>Now add: count by value</h3>
+
+<p>"Return how many keys hold a value, in O(1)." A map from value to count, kept in <code>apply</code>: three marked lines and the method below. Because rollbacks and purges also pass through <code>apply</code>, the count is right after both; the harness checks it through a set, a rollback and an expiry. A count kept in <code>set</code> and <code>delete</code> instead would drift on the first rollback, which is what the follow-up is there to find.</p>
+
+<pre>/** Follow-up: how many live keys hold this value, in O(1) after
+ *  the purge (amortised: each expiry is purged once). */
+synchronized int count(String value) {
+  purge();
+  return counts.getOrDefault(value, 0);
+}
+</pre>
+
+<h3>Concurrency</h3>
+
+<p>Every public method is <code>synchronized</code> on the store, which keeps the map, the heap, the log and the counts consistent with each other; four threads writing 4,000 keys lose none. Splitting the lock per key would break that, because one write touches the map, the heap and the counts together. The honest limit to name is the shared transaction stack: two clients would roll back each other's work. Per-client transactions need per-client logs and an isolation rule, which is a different interview.</p>
+
+<p><b>How it is examined.</b> In steps: get and set, transactions, nested transactions, expiry, and the clock question along the way. <b>SDE-1 vs SDE-3:</b> an SDE-1 answer passes the steps with a snapshot per <code>begin</code>. An SDE-3 answer keeps an undo log and explains the merge on commit, injects the clock, routes every change through one function so the follow-up costs three lines, and names what per-client transactions would require.</p>
+
+<h2>Design 7. An in-memory file system</h2>
+
+<p><b>Prompt (INVENTED).</b> "Build an in-memory file system with <code>mkdir -p</code>, <code>cd</code>, <code>pwd</code>, <code>ls</code>, write, append, read and a size command. Paths can be absolute or relative and may contain <code>.</code> and <code>..</code>."</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>Does writing to a missing directory create it?</i> No: only <code>mkdir -p</code> creates directories. <i>What is <code>..</code> at the root?</i> The root, as in a POSIX shell. <i>What does <code>ls</code> of a file print?</i> Its name. <i>Links, permissions, timestamps?</i> Out, and leaving out links matters: it lets <code>..</code> be resolved on the path's names alone. <i>Errors?</i> One exception type with a reason, so a test can check which error it got.</p>
+
+<h3>Entities</h3>
+
+<p>This is Composite from Part A: a directory holds nodes, and a node is a directory or a file. Making <code>Node</code> sealed lets <code>size</code> be one exhaustive switch rather than a method on each class, and a third kind of node (a link, later) will not compile until it says what its size is. The <code>Shell</code> owns the root and the current directory, which it stores as a list of names from the root rather than as a reference to a directory.</p>
+
+<h3>The code</h3>
+
+<p>Everything except the harness and the follow-up.</p>
+
+<pre>/** Composite: a directory holds nodes, a node is a dir or a file. */
+sealed interface Node { }
+
+static final class Dir implements Node {
+  final TreeMap&lt;String, Node&gt; children = new TreeMap&lt;&gt;();  // ls order
+}
+
+static final class File implements Node {
+  final StringBuilder text = new StringBuilder();
+}
+
+/** Exhaustive over the sealed type: a third kind of node will not
+ *  compile until it says what its size is. */
+static long size(Node n) {
+  return switch (n) {
+    case File f -&gt; f.text.length();
+    case Dir d -&gt; d.children.values().stream()
+        .mapToLong(FileSystemApp::size).sum();
+  };
+}
+
+static final class Shell {
+  private final Dir root = new Dir();
+  private List&lt;String&gt; cwd = List.of();       // names from the root
+
+  /** "/a/./b/../c" or "c/d" -&gt; names from the root. There are no
+   *  links, so ".." is resolved on the names, without the tree. */
+  private List&lt;String&gt; parts(String path) {
+    List&lt;String&gt; out =
+        new ArrayList&lt;&gt;(path.startsWith("/") ? List.of() : cwd);
+    for (String p : path.split("/")) {
+      if (p.isEmpty() || p.equals(".")) continue;
+      if (!p.equals("..")) out.add(p);
+      else if (!out.isEmpty()) out.remove(out.size() - 1);
+    }
+    return out;
+  }
+
+  /** The node at these names, or null if any step is missing. */
+  private Node find(List&lt;String&gt; names) {
+    Node n = root;
+    for (String name : names) {
+      if (!(n instanceof Dir d)) return null;
+      n = d.children.get(name);
+      if (n == null) return null;
+    }
+    return n;
+  }
+
+  private Node node(List&lt;String&gt; names, String path) {
+    Node n = find(names);
+    if (n == null) throw new FsError(Reason.NOT_FOUND, path);
+    return n;
+  }
+
+  private Dir dir(List&lt;String&gt; names, String path) {
+    if (node(names, path) instanceof Dir d) return d;
+    throw new FsError(Reason.NOT_A_DIR, path);
+  }
+
+  private Dir parentOf(List&lt;String&gt; names, String path) {
+    return dir(names.subList(0, names.size() - 1), path);
+  }
+
+  private static String last(List&lt;String&gt; names) {
+    return names.get(names.size() - 1);
+  }
+
+  synchronized void mkdirP(String path) {
+    Node n = root;
+    for (String name : parts(path)) {
+      if (!(n instanceof Dir d)) throw new FsError(Reason.NOT_A_DIR, path);
+      n = d.children.computeIfAbsent(name, k -&gt; new Dir());
+    }
+    if (!(n instanceof Dir)) throw new FsError(Reason.EXISTS, path);
+  }
+
+  synchronized void cd(String path) {
+    List&lt;String&gt; names = parts(path);
+    dir(names, path);                         // throws if not a dir
+    cwd = List.copyOf(names);
+  }
+
+  synchronized String pwd() { return "/" + String.join("/", cwd); }
+
+  synchronized List&lt;String&gt; ls(String path) {
+    List&lt;String&gt; names = parts(path);
+    return switch (node(names, path)) {
+      case File f -&gt; List.of(last(names));
+      case Dir d -&gt; List.copyOf(d.children.keySet());
+    };
+  }
+
+  synchronized void write(String path, String text, boolean append) {
+    List&lt;String&gt; names = parts(path);
+    if (names.isEmpty()) throw new FsError(Reason.IS_A_DIR, path);
+    Node n = parentOf(names, path).children
+        .computeIfAbsent(last(names), k -&gt; new File());
+    if (!(n instanceof File f)) throw new FsError(Reason.IS_A_DIR, path);
+    if (!append) f.text.setLength(0);
+    f.text.append(text);
+  }
+
+  synchronized String read(String path) {
+    if (node(parts(path), path) instanceof File f)
+      return f.text.toString();
+    throw new FsError(Reason.IS_A_DIR, path);
+  }
+
+  synchronized long du(String path) {
+    return size(node(parts(path), path));
+  }
+</pre>
+
+<p>Every command starts the same way: turn the path into a list of names from the root, then walk. <code>parts</code> starts from the current directory unless the path begins with <code>/</code>, skips empty names and <code>.</code>, and pops on <code>..</code>, never below the root. Writing it once removes this round's commonest bug: each command resolving relative paths slightly differently. A <code>TreeMap</code> of children gives <code>ls</code> its sorted order for free.</p>
+
+<p><b>The trap.</b> Parent pointers on every node to support <code>..</code>. They work, and they are one more field to keep right on every move. Without links, names are enough.</p>
+
+<h3>Now add: move</h3>
+
+<p>"Add <code>mv</code>." Three decisions make it a good follow-up. Moving into an existing directory keeps the name, as POSIX <code>mv</code> does. Moving a directory into its own subtree must fail, or the subtree detaches from the tree and its size disappears; the check is whether the destination's names start with the source's. And because the current directory is stored as names, moving a directory the shell is inside would leave <code>pwd</code> pointing at a path that no longer exists, so the last block rewrites it. That is the price of storing names; say it unprompted. The harness moves <code>/a/b</code> while the shell sits in <code>/a/b/c</code> and checks <code>pwd</code> reads <code>/z/c</code>, then checks total size is unchanged.</p>
+
+<pre>/** Follow-up: mv. Into an existing directory keeps the name, as
+ *  POSIX mv does; never into the node's own subtree. */
+synchronized void mv(String from, String to) {
+  List&lt;String&gt; src = parts(from);
+  List&lt;String&gt; dst = parts(to);
+  if (src.isEmpty()) throw new FsError(Reason.BAD_MOVE, from);
+  Node n = node(src, from);
+  if (find(dst) instanceof Dir) dst.add(last(src));
+  if (dst.size() &gt;= src.size()
+      &amp;&amp; dst.subList(0, src.size()).equals(src))
+    throw new FsError(Reason.BAD_MOVE, from + " -&gt; " + to);
+  Dir target = parentOf(dst, to);
+  if (target.children.containsKey(last(dst)))
+    throw new FsError(Reason.EXISTS, to);
+  parentOf(src, from).children.remove(last(src));
+  target.children.put(last(dst), n);
+  if (cwd.size() &gt;= src.size()                // cwd moved with it
+      &amp;&amp; cwd.subList(0, src.size()).equals(src)) {
+    List&lt;String&gt; moved = new ArrayList&lt;&gt;(dst);
+    moved.addAll(cwd.subList(src.size(), cwd.size()));
+    cwd = List.copyOf(moved);
+  }
+}
+</pre>
+
+<h3>Concurrency</h3>
+
+<p>Every command is <code>synchronized</code> on the shell: one lock for the tree. Four threads appending a thousand times each to one file produce exactly 4,000 characters. For many users, split the class: a shared tree under its own lock, and a session per user holding the current directory. A finer scheme locks directories from the root down, always in path order, so two moves cannot deadlock; name it, do not build it.</p>
+
+<p><b>How it is examined.</b> As commands to support, with relative paths, <code>..</code> and errors arriving as test inputs, then a follow-up such as move. <b>SDE-1 vs SDE-3:</b> an SDE-1 answer models the tree and gets absolute paths right. An SDE-3 answer writes path resolution once, defines the errors, explains why <code>..</code> needs no parent pointer here, catches the move-into-subtree case and the current-directory rewrite without being asked, and says what changes for many users.</p>
+
+<h2>Design 8. An elevator controller, built</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff</p>
+
+<p>Chapter 9's Staff drill designs the boundary (a policy reads copies of the cars and returns a choice; only the controller moves a car). This design builds behind it, with the same records and interface.</p>
+
+<p><b>Prompt (INVENTED).</b> "Simulate N lifts in a building. People press hall buttons (a floor and a direction) and car buttons (a floor). Cars serve stops sensibly. The dispatch rule must be swappable."</p>
+
+<h3>Questions and scope</h3>
+
+<p><i>How does time pass?</i> In ticks: each tick a car either opens its doors at a stop or moves one floor, so a test can step time exactly. <i>Does a car going up stop for someone who pressed down?</i> Here it stops at every stop it passes, whichever button was pressed; a real controller would not, and saying so is enough. <i>Doors, load, fire mode?</i> Out. <i>Which order does a car serve its stops?</i> LOOK: keep the current direction while stops lie ahead, then turn. Operating-systems texts teach it as disk scheduling, a variant of SCAN, the "elevator algorithm".</p>
+
+
+<h3>The code</h3>
+
+<p>The boundary, the default policy, the car and the controller; the harness and follow-up are left out.</p>
+
+<pre>// The boundary from chapter 9's Staff drill, unchanged.
+enum Dir { UP, DOWN, IDLE }
+
+record HallCall(int floor, Dir dir, long tick) { }
+
+record CarView(int id, int floor, Dir dir, List&lt;Integer&gt; stops,
+               boolean inService) { }   // a copy, never the car
+
+interface DispatchPolicy {             // other teams implement this
+  int assign(HallCall call, List&lt;CarView&gt; cars); // a car id
+}
+
+/** The default policy: nearest car in service, ties to lower id. */
+static final DispatchPolicy NEAREST = (call, cars) -&gt; cars.stream()
+    .filter(CarView::inService)
+    .min(Comparator.comparingInt(
+            (CarView c) -&gt; Math.abs(c.floor() - call.floor()))
+        .thenComparingInt(CarView::id))
+    .orElseThrow()
+    .id();
+
+static final class Car {
+  final int id;
+  int floor;
+  Dir dir = Dir.IDLE;
+  boolean inService = true;
+  final TreeSet&lt;Integer&gt; stops = new TreeSet&lt;&gt;();
+  final Map&lt;Integer, HallCall&gt; hallCalls = new HashMap&lt;&gt;(); // follow-up
+  final List&lt;Integer&gt; visited = new ArrayList&lt;&gt;();          // for tests
+
+  Car(int id, int floor) {
+    this.id = id;
+    this.floor = floor;
+  }
+
+  CarView view() {
+    return new CarView(id, floor, dir, List.copyOf(stops), inService);
+  }
+
+  /** One tick: open at a stop, or move a floor. LOOK: keep the
+   *  direction while stops lie ahead, turn when none do. */
+  void step() {
+    if (stops.remove(floor)) {
+      visited.add(floor);                     // doors take the tick
+      hallCalls.remove(floor);                // follow-up
+      if (stops.isEmpty()) dir = Dir.IDLE;
+      return;
+    }
+    Integer up = stops.higher(floor);
+    Integer down = stops.lower(floor);
+    if (dir != Dir.DOWN &amp;&amp; up != null) dir = Dir.UP;
+    else if (down != null) dir = Dir.DOWN;
+    else if (up != null) dir = Dir.UP;
+    else dir = Dir.IDLE;
+    floor += switch (dir) {
+      case UP -&gt; 1;
+      case DOWN -&gt; -1;
+      case IDLE -&gt; 0;
+    };
+  }
+}
+
+/** Callers on any thread post commands; only tick() runs them, so
+ *  cars are touched by one thread and need no locks. */
+static final class Controller {
+  final List&lt;Car&gt; cars = new ArrayList&lt;&gt;();
+  private final DispatchPolicy policy;
+  private final Queue&lt;Runnable&gt; inbox = new ConcurrentLinkedQueue&lt;&gt;();
+  private long tick;
+
+  Controller(DispatchPolicy policy, int... startFloors) {
+    this.policy = policy;
+    for (int f : startFloors) cars.add(new Car(cars.size(), f));
+  }
+
+  void hallCall(int floor, Dir dir) {
+    inbox.add(() -&gt; place(new HallCall(floor, dir, tick)));
+  }
+
+  void carCall(int car, int floor) {
+    inbox.add(() -&gt; cars.get(car).stops.add(floor));
+  }
+
+  void tick() {
+    for (Runnable r; (r = inbox.poll()) != null; ) r.run();
+    cars.forEach(Car::step);
+    tick++;
+  }
+
+  boolean idle() {
+    return inbox.isEmpty()
+        &amp;&amp; cars.stream().allMatch(c -&gt; c.stops.isEmpty());
+  }
+
+  /** The policy reads copies and chooses; the controller checks the
+   *  choice and is the only code that changes a car. */
+  private void place(HallCall call) {
+    int id = policy.assign(call,
+        cars.stream().map(Car::view).toList());
+    Car car = cars.get(id);
+    if (!car.inService)
+      throw new IllegalStateException("car " + id + " is out");
+    car.stops.add(call.floor());
+    car.hallCalls.put(call.floor(), call);    // follow-up
+  }
+</pre>
+
+<figure class="fig"><svg viewBox="0 0 560 372" role="img" aria-label="The elevator controller's command flow from callers to the tick thread, and a plot of one car's floor against ticks under LOOK"><defs><marker id="f178t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f178a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="f178d" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#14171f" stroke="#14171f" stroke-width="1"/></marker><marker id="f178o" viewBox="0 0 12 10" refX="1" refY="5" markerWidth="11" markerHeight="9" orient="auto"><path d="M1 5 L6 1 L11 5 L6 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="f178c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="12" width="120" height="40" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="70" y="28" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">callers, any thread</text><text x="70" y="43" font-size="11" text-anchor="middle" fill="#14171f">hallCall(), carCall()</text><rect class="fl" x="150" y="12" width="120" height="40" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="210" y="28" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">inbox</text><text x="210" y="43" font-size="11" text-anchor="middle" fill="#14171f">queue of commands</text><path class="ln" d="M130 32 L150 32" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f178a)"/><rect class="fa" x="290" y="12" width="120" height="40" rx="4" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="350" y="28" font-size="11" text-anchor="middle" font-weight="700" fill="#fff" style="fill:#fff">tick(), one thread</text><text x="350" y="43" font-size="11" text-anchor="middle" fill="#fff" style="fill:#fff">drain inbox, step cars</text><path class="ln" d="M270 32 L290 32" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f178a)"/><rect class="fl" x="430" y="12" width="120" height="40" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="490" y="28" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">Car x N</text><text x="490" y="43" font-size="11" text-anchor="middle" fill="#14171f">stops: TreeSet</text><path class="ln" d="M410 32 L430 32" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f178a)"/><rect class="fl" x="290" y="92" width="120" height="40" rx="4" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="350" y="108" font-size="11" text-anchor="middle" font-weight="700" fill="#14171f">DispatchPolicy</text><text x="350" y="123" font-size="11" text-anchor="middle" fill="#14171f">assign(call, views)</text><path class="ln" d="M330 52 L330 92" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f178a)"/><text x="325" y="76" font-size="11" text-anchor="end" fill="#14171f">CarView copies</text><path class="ln" d="M370 92 L370 52" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#f178a)"/><text x="375" y="76" font-size="11" fill="#14171f">a car id, checked</text><path class="ln" d="M70 340 L506 340" fill="none" stroke="#14171f" stroke-width="1"/><path class="ln" d="M60 340 L60 200" fill="none" stroke="#14171f" stroke-width="1"/><text x="70" y="354" font-size="11" text-anchor="middle" fill="#14171f">0</text><text x="122" y="354" font-size="11" text-anchor="middle" fill="#14171f">1</text><text x="174" y="354" font-size="11" text-anchor="middle" fill="#14171f">2</text><text x="226" y="354" font-size="11" text-anchor="middle" fill="#14171f">3</text><text x="278" y="354" font-size="11" text-anchor="middle" fill="#14171f">4</text><text x="330" y="354" font-size="11" text-anchor="middle" fill="#14171f">5</text><text x="382" y="354" font-size="11" text-anchor="middle" fill="#14171f">6</text><text x="434" y="354" font-size="11" text-anchor="middle" fill="#14171f">7</text><text x="486" y="354" font-size="11" text-anchor="middle" fill="#14171f">8</text><text x="54" y="334" font-size="11" text-anchor="end" fill="#14171f">2</text><text x="54" y="304" font-size="11" text-anchor="end" fill="#14171f">3</text><text x="54" y="274" font-size="11" text-anchor="end" fill="#14171f">4</text><text x="54" y="244" font-size="11" text-anchor="end" fill="#14171f">5</text><text x="54" y="214" font-size="11" text-anchor="end" fill="#14171f">6</text><text x="278" y="368" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">tick</text><text x="30" y="196" font-size="11" text-anchor="middle" font-style="italic" fill="#14171f">floor</text><path class="ac" d="M70 270 L122 240 L174 210 L226 210 L278 240 L330 270 L382 300 L434 330 L486 330" fill="none" stroke="#1e3bd4" stroke-width="1"/><circle cx="226" cy="210" r="4" fill="#1e3bd4"/><circle cx="486" cy="330" r="4" fill="#1e3bd4"/><text x="234" y="204" font-size="11" fill="#14171f">doors open at 6</text><text x="484" y="292" font-size="11" text-anchor="end" fill="#14171f">doors open at 2</text><text x="130" y="256" font-size="11" fill="#14171f">button 2 pressed here,</text><text x="130" y="269" font-size="11" fill="#14171f">car keeps going up</text></svg><figcaption>Figure 10.8. Elevator controller. Above: presses from any thread become commands in a queue; one tick thread runs them, asks the policy with copies, checks its answer and moves the cars. Below: the harness's LOOK case, a car at 4 sent to 6, then to 2 while rising.</figcaption></figure>
+
+<p>A car's stops are a <code>TreeSet</code>, so "the next stop above me" is <code>higher(floor)</code> and LOOK is four lines. The controller does not lock anything. Button presses arrive on any thread, so they are posted as commands to a concurrent queue, and <code>tick</code>, which runs on one thread, drains the queue and then steps every car. Only that thread ever touches a car. It is the order book's single-writer idea again: the harness has four threads press a thousand buttons while one ticks, and checks every floor was served, with no <code>synchronized</code>.</p>
+
+<p>The policy receives copies, and the controller checks the answer: the harness installs a policy that always picks car 0 while car 0 is out of service, and the controller refuses it. That check is the safety half of chapter 9's boundary, now in code.</p>
+
+<p><b>The trap.</b> A <code>Car</code> thread per lift, each locking shared state, plus a dispatcher thread. Many threads, a lock order to get right, and tests that cannot step time. A tick loop is simpler and testable.</p>
+
+<h3>Now add: a car goes out of service</h3>
+
+<p>"A car breaks down; nobody waiting for it should be stranded." The car must remember which of its stops came from hall calls, which is the marked map. Taking it out clears its stops and places each waiting hall call again through the same policy, which now sees the car as out of service. The harness assigns a call to the nearer car, breaks that car, and checks the other car serves the floor. Passengers already inside lose their car calls here; a real controller would stop at the nearest floor and open, which is one sentence to say.</p>
+
+<pre>/** Follow-up: take a car out; its waiting hall calls go to other
+ *  cars through the same policy. */
+void outOfService(int id) {
+  inbox.add(() -&gt; {
+    Car car = cars.get(id);
+    car.inService = false;
+    List&lt;HallCall&gt; waiting = List.copyOf(car.hallCalls.values());
+    car.stops.clear();
+    car.hallCalls.clear();
+    waiting.forEach(this::place);
+  });
+}
+</pre>
+
+<p><b>How it is examined.</b> At SDE-2, as "build the simulation" with LOOK and a swappable rule; at SDE-3 and above, with "now buttons are pressed from many threads" and "a car fails". <b>SDE-1 vs SDE-3:</b> an SDE-1 answer moves one car through sorted stops. An SDE-3 answer separates choosing a car from moving one, makes time a tick so it is testable, serialises commands onto one thread instead of locking cars, and handles the failed car by re-placing its calls through the same policy.</p>
+
+<h2>Design 9. Two small ones: a vending machine and snakes and ladders</h2>
+
+<p class="for">For: Intern, SDE-1</p>
+
+<p>Early-career rounds often use a small domain and judge the modelling, not the volume (author's estimate, not measured). Each fits in forty minutes with tests.</p>
+
+<h3>The vending machine, with State classes</h3>
+
+<p><b>Prompt (INVENTED).</b> "Model a coin-operated vending machine: insert coins, select an item, get change, cancel for a refund. It can run out of stock."</p>
+
+<p>Design 4 used an enum and a transition table, because every event there did the same thing: check the table, move. Here each state answers each event differently: inserting a coin into an idle machine starts a payment, into a paying one adds to it, into a sold-out one sends the coin straight back. That is when State earns its classes. Each state is a record, so a state is a value, and each event returns the next state.</p>
+
+<pre>/** State classes: each state answers every event its own way and
+ *  returns the next state. Records, so a state is just a value. */
+sealed interface State {
+  State insert(Machine m, int rupees);
+  State select(Machine m, String code);
+  State cancel(Machine m);
+}
+
+record Idle() implements State {
+  public State insert(Machine m, int rupees) {
+    return new Paying(rupees);
+  }
+  public State select(Machine m, String code) {
+    throw new IllegalStateException("insert money first");
+  }
+  public State cancel(Machine m) { return this; }
+}
+
+record Paying(int balance) implements State {
+  public State insert(Machine m, int rupees) {
+    return new Paying(balance + rupees);
+  }
+  public State select(Machine m, String code) {
+    Integer price = m.price.get(code);
+    if (price == null || m.stock.get(code) == 0)
+      throw new IllegalArgumentException("unavailable: " + code);
+    if (price &gt; balance)
+      throw new IllegalStateException("need " + (price - balance));
+    m.stock.merge(code, -1, Integer::sum);
+    m.dispensed.add(code);
+    return m.refund(balance - price);
+  }
+  public State cancel(Machine m) { return m.refund(balance); }
+}
+
+record SoldOut() implements State {
+  public State insert(Machine m, int rupees) {
+    m.returned += rupees;                     // straight back out
+    return this;
+  }
+  public State select(Machine m, String code) {
+    throw new IllegalStateException("sold out");
+  }
+  public State cancel(Machine m) { return this; }
+}
+
+static final class Machine {
+  final Map&lt;String, Integer&gt; price = new HashMap&lt;&gt;();
+  final Map&lt;String, Integer&gt; stock = new HashMap&lt;&gt;();
+  final List&lt;String&gt; dispensed = new ArrayList&lt;&gt;();
+  int returned;                               // change and refunds
+  State state = new Idle();
+
+  void load(String code, int rupees, int count) {
+    price.put(code, rupees);
+    stock.put(code, count);
+  }
+
+  void insert(int rupees) {
+    if (!COINS.contains(rupees))
+      throw new IllegalArgumentException("coin " + rupees);
+    state = state.insert(this, rupees);
+  }
+
+  void select(String code) { state = state.select(this, code); }
+
+  void cancel() { state = state.cancel(this); }
+
+  /** Pays out the amount (which coins: chapter 8) and moves on. */
+  State refund(int rupees) {
+    returned += rupees;
+    boolean empty = stock.values().stream().allMatch(n -&gt; n == 0);
+    return empty ? new SoldOut() : new Idle();
+  }
+}
+</pre>
+
+<p>Two details the harness checks. A failed selection keeps the money and the state, because the exception is thrown before anything changes. And <code>refund</code> is the one exit from a payment, so "back to idle, or sold out if that was the last item" is decided once. Which coins to pay the change in is the coin-change problem: greedy works for the coins this machine takes (a brute-force check agrees up to Rs 500) but not for every coin set; see chapter 8.</p>
+
+<p><b>The trap.</b> A <code>status</code> string with an <code>if</code> per state inside every method. It works for three states and turns into a maze at the fourth (a maintenance mode, say). With classes, the fourth state is one new record, and the interface makes the compiler demand its answer to every event.</p>
+
+<h3>Snakes and ladders</h3>
+
+<p><b>Prompt (INVENTED).</b> "Build snakes and ladders for N players on a board with given snakes and ladders. A player needs the exact roll to finish."</p>
+
+<p>Two decisions matter. The dice are an interface, <code>Dice { int roll(); }</code>, so tests pass a scripted <code>FixedDice</code> and every harness game is exact. And the board is checked once, in a static factory, so a <code>Board</code> that exists is valid: no snake going up, no ladder going down, nothing starting on the first or last square, no two jumps from one square, and no jump landing on another jump's start.</p>
+
+<pre>/** Built only through of(), which refuses a broken board, so a
+ *  Board that exists is valid. */
+static final class Board {
+  final int last;
+  private final Map&lt;Integer, Integer&gt; jumps;
+
+  private Board(int last, Map&lt;Integer, Integer&gt; jumps) {
+    this.last = last;
+    this.jumps = Map.copyOf(jumps);
+  }
+
+  static Board of(int last, Map&lt;Integer, Integer&gt; snakes,
+                  Map&lt;Integer, Integer&gt; ladders) {
+    Map&lt;Integer, Integer&gt; jumps = new HashMap&lt;&gt;();
+    snakes.forEach((head, tail) -&gt; add(jumps, last, head, tail, true));
+    ladders.forEach((foot, top) -&gt; add(jumps, last, foot, top, false));
+    for (int to : jumps.values())
+      if (jumps.containsKey(to))
+        throw new IllegalArgumentException("chained jump at " + to);
+    return new Board(last, jumps);
+  }
+
+  private static void add(Map&lt;Integer, Integer&gt; jumps, int last,
+                          int from, int to, boolean down) {
+    if (from &lt;= 1 || from &gt;= last || to &lt; 1 || to &gt; last
+        || (to &lt; from) != down || jumps.putIfAbsent(from, to) != null)
+      throw new IllegalArgumentException(from + " -&gt; " + to);
+  }
+
+  int land(int square) { return jumps.getOrDefault(square, square); }
+}
+
+static final class Game {
+  private final Board board;
+  private final Dice dice;
+  private final List&lt;String&gt; players;
+  final Map&lt;String, Integer&gt; at = new LinkedHashMap&lt;&gt;();
+  private int turn;
+  String winner;
+
+  Game(Board board, Dice dice, List&lt;String&gt; players) {
+    this.board = board;
+    this.dice = dice;
+    this.players = List.copyOf(players);
+    players.forEach(p -&gt; at.put(p, 0));
+  }
+
+  /** One turn. Overshooting the last square wastes the turn. */
+  void play() {
+    if (winner != null) throw new IllegalStateException("game over");
+    String p = players.get(turn++ % players.size());
+    int to = at.get(p) + dice.roll();
+    if (to &lt;= board.last) at.put(p, board.land(to));
+    if (at.get(p) == board.last) winner = p;
+  }
+}
+</pre>
+
+<p><b>Now add: two dice.</b> "Roll two dice and add them." One record that is a <code>Dice</code> made of two <code>Dice</code>; the game, the board and the tests do not change, and the harness scripts both dice to land a player on 10.</p>
+
+<pre>/** Follow-up: roll two dice and add. A Dice made of Dice, so the
+ *  game, the board and the tests do not change. */
+record SumDice(Dice a, Dice b) implements Dice {
+  public int roll() { return a.roll() + b.roll(); }
+}
+</pre>
+
+<p><b>How they are examined.</b> As a whole build in one sitting, with "how would you test it?" and one change near the end: a maintenance mode, a second die, a rule that rolling a six gives another turn. <b>Intern and SDE-1:</b> an intern answer models the entities and plays a game. An SDE-1 answer also makes randomness injectable, validates inputs where they enter, keeps state changes in one place, and absorbs the late change without editing what already works. (At SDE-3: many concurrent games, a lock or thread per game, as in design 3.)</p>
+
+<h2>A drill set, with an answer key</h2>
+
+<p class="for">For: SDE-1 to SDE-3; interns, drills 1 and 8.</p>
+
+<p>Answer each before the key. Every drill is INVENTED; a miss names the design to rebuild.</p>
+
+<ol>
+<li>A notifier sends by SMS, email or push, chosen per user. Which pattern, what is the trap, and which pattern do you add when every send must also be logged and retried?</li>
+<li>Balances in rupees (negative owes): A −8, B −6, C +5, D +3, E +6. How many transfers does design 1's greedy plan make, and what is the minimum?</li>
+<li>Asks: 100 for 5 (id 1, first), 100 for 3 (id 2), 101 for 4 (id 3). A BUY limit at 101 for 10 arrives. List the trades and what rests.</li>
+<li>A job is scheduled every 10 seconds and takes 25. Run 1 starts at 0. In design 5, when do runs 2 and 3 start under <code>Every</code>, and under <code>FixedDelay</code>?</li>
+<li>In design 6: set a = 1; begin; set a = 2; begin; delete a; commit. What does get a return, and what does it return after one more rollback?</li>
+<li>In design 7 the shell sits in <code>/x/y</code>. Someone runs <code>mv /x /z</code>, then <code>mv /z /z/y</code>. What does <code>pwd</code> print, and what does the second command do?</li>
+<li>A car is at floor 3 going up with stops {1, 5, 7}. In what order does design 8 serve them, and how many ticks until it is idle?</li>
+<li>Add a maintenance mode to design 9's vending machine. Which code changes?</li>
+</ol>
+
+<h3>Answer key</h3>
+
+<ol>
+<li>Strategy: one <code>Sender</code> interface and a map from channel to sender. The trap is a <code>switch</code> on channel in every caller. Logging and retrying wrap a sender and are a sender, which is Decorator. SDE-3 adds: retries need an idempotency key, or the user gets the message twice.</li>
+<li>Greedy makes 4: A→E 6, B→C 5, A→D 2, B→D 1. The minimum is 3 (B→E 6, A→C 5, A→D 3), because the people split into two zero-sum groups, {B, E} and {A, C, D}, and the fewest transfers is the number of people minus the most such groups: 5 − 2. Finding those groups is the NP-hard part. (Checked by running design 1's code.)</li>
+<li>Buy takes 5 from id 1 at 100, 3 from id 2 at 100, then 2 from id 3 at 101. The buy is filled, so nothing of it rests; id 3 rests with 2 at 101. Trades print at the resting order's price.</li>
+<li><code>Every</code>: run 2 at 25, run 3 at 50. The next slot is computed after a run ends, so a slow fixed-rate job never overlaps itself; it runs back to back and falls further behind. <code>FixedDelay</code>: run 2 at 35, run 3 at 70.</li>
+<li>Absent: the inner delete joined the outer transaction. After the rollback, a = 1: the outer log kept "a was 1", and the inner "a was 2" was dropped by <code>putIfAbsent</code> on commit.</li>
+<li><code>/z/y</code>, because the move rewrote the current directory. The second is refused with <code>BAD_MOVE</code>: the destination lies inside the source, the case POSIX <code>rename</code> also refuses.</li>
+<li>5, 7, then 1. From 3: two ticks to reach 5, one to open, two to 7, one to open, six down to 1, one to open: 13 ticks.</li>
+<li>One new record, <code>Maintenance</code>, answering every event (coins straight back, selections refused), and one operator method on <code>Machine</code> that switches into it and out. No existing state changes. SDE-1 adds: a test that a coin inserted during maintenance comes back.</li>
+</ol>
+
+<p><b>Pass mark (author's estimate, not measured):</b> 6 of 8 for SDE-2 and above, with drills 2, 4 and 5 right; 4 of 8 for SDE-1. Then rebuild one Part B design from a blank file in 45 minutes, harness included, and run it.</p>
+
+<h3>The bar by level: hire and strong hire</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level". For a design reviewed on the page, with little or no running code.</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>Entities and one correct flow; the pattern named after the shape; one error path</td><td>The pattern's trap said unasked</td><td>Answered with one changed line</td></tr>
+<tr><td>SDE-2</td><td>A swappable rule and the late requirement applied; drills 2, 4, 5 right</td><td>Validates before mutating; says what changes for many users</td><td>Answered in code, not only words</td></tr>
+<tr><td>SDE-3</td><td>Thread model chosen and defended; each operation's cost stated</td><td>Names the pattern rejected and why; idempotency unprompted</td><td>Widens the design, not a patch</td></tr>
+<tr><td>Staff</td><td>Chapter 9, "What a Staff candidate adds"</td><td>Boundaries other teams rely on</td><td>Rarely needed</td></tr>
+</tbody></table>
+
+<h2>What stays uncertain</h2>
+
+<ul>
+<li>The Gang of Four book and <i>Effective Java</i> were not re-read for this chapter; refactoring.guru was the secondary check.</li>
+<li>Every program ran with the source-level-21 launcher on OpenJDK 25, not on a JDK 21 binary.</li>
+<li>The scheduler and elevator harnesses use real threads, and the scheduler real delays of tens of milliseconds; each passed three runs in a row on one laptop and could flake on a loaded machine.</li>
+<li>Design 1 prints the greedy plan, which is not always the fewest transfers; the minimum is NP-hard in general (Verhoeff). The "about 15 people" limit for an exact search is the author's estimate.</li>
+<li>Which designs appear most in rounds, and at which level, is the author's estimate (not measured). Every prompt, fee, limit and board is INVENTED.</li>
+</ul>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides, <i>Design Patterns: Elements of Reusable Object-Oriented Software</i>, Addison-Wesley, 1994; not re-read for this chapter.</li>
+<li>Joshua Bloch, <i>Effective Java</i>, 3rd edition, Addison-Wesley, 2018; not re-read for this chapter.</li>
+<li>refactoring.guru, "Design Patterns", https://refactoring.guru/design-patterns, secondary, read 31 Oct and 2 Nov 2026.</li>
+<li>Oracle, "The Java Language Specification, Java SE 21 Edition": §8.1.6 "Permitted Direct Subclasses" (the class rule; the interface rule in chapter 9 was not re-read), https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html; §12.4.2 "Detailed Initialization Procedure", https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html; §17.4.5 "Happens-before Order", https://docs.oracle.com/javase/specs/jls/se21/html/jls-17.html; read 26 Nov 2026.</li>
+<li>OpenJDK 25, javadoc in the shipped source (src.zip) of PriorityQueue, TreeMap, TreeSet, ReentrantLock, Condition, ConcurrentHashMap, ConcurrentLinkedQueue, CopyOnWriteArrayList and AtomicBoolean, primary, 26 Nov 2026.</li>
+<li>Martin Fowler, "The LMAX Architecture", https://martinfowler.com/articles/lmax.html, 12 July 2011, read 26 Nov 2026.</li>
+<li>Tom Verhoeff, "Settling Multiple Debts Efficiently: An Invitation to Computing Science", <i>Informatics in Education</i> 3(1), 2004, pp. 105–126, https://www.infedu.vu.lt/journal/INFEDU/article/612, read 26 Nov 2026.</li>
+<li>The Open Group, "mv", The Open Group Base Specifications Issue 8 (IEEE Std 1003.1-2024), https://pubs.opengroup.org/onlinepubs/9799919799/utilities/mv.html, read 26 Nov 2026.</li>
+<li>The Open Group, "rename", The Open Group Base Specifications Issue 8 (IEEE Std 1003.1-2024), https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html, read 26 Nov 2026.</li>
+<li>Abraham Silberschatz, Peter Baer Galvin, Greg Gagne, <i>Operating System Concepts</i>, Wiley, disk-scheduling chapter (SCAN and LOOK); not re-read for this chapter.</li>
+<li>Object Management Group, "Unified Modeling Language, version 2.5.1", https://www.omg.org/spec/UML/2.5.1, 2017; not re-read for this chapter. Martin Fowler, <i>UML Distilled</i>, 3rd edition, Addison-Wesley, 2003; not re-read.</li>
+</ol></div>

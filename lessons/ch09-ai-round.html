@@ -1,0 +1,574 @@
+<!-- title: The AI-allowed round | blurb: What companies say about interviews where AI is allowed, the first ten minutes in an unfamiliar tool, one worked 60-minute round with a planted bug, a rubric for the round, a practice loop you can run alone, the AI concepts a design round probes, one LLM feature and one agent designed with numbers, a Staff situation (assistants for 400 engineers), review rules when tools draft half the diffs, a Principal AI vision and design review, a rehearsal with a pass mark, and the answer to "How do you use AI at work?" -->
+
+<p class="lede">In an AI-allowed round you get a repository, an assistant and about an hour. The assistant is fast and sometimes wrong in a way that passes the visible test. You are marked on the part it cannot do: a hypothesis before the first prompt, a check that separates its patch from the truth, and a reason for every line you keep. From SDE-2 up, also an LLM feature or agent with a cost and an eval; at Staff and Principal, a plan and a vision.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skim · <b>SDE-1:</b> skim · <b>SDE-2:</b> read if your loop has one · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
+<p>Skim means: the lede, the figures, the tables, and every section whose For: line names your level or all levels.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span><p>General information. Company policies change within months; they are as read between 31 Oct and 7 Nov 2026, the company table rechecked on 1 Dec 2026. Every person, repository and transcript below is INVENTED.</p></div>
+
+<h2>What companies say about AI in interviews</h2>
+<p class="for">For: all levels.</p>
+<table><thead><tr><th>Company</th><th>Source, date</th><th>What it says</th></tr></thead><tbody>
+<tr><td>Canva</td><td>Company engineering blog, 11 Jun 2025</td><td>Expects backend, ML and frontend candidates to use AI. A pilot "AI-Assisted Coding" competency, announced in advance, replaces the CS-fundamentals screen for backend and frontend (fundamentals still assessed). Strong candidates clarified ambiguous tasks and reviewed the output.</td></tr>
+<tr><td>Sonar</td><td>Company page, undated</td><td>AI allowed for research and your application, not in screening coding tests or live calls; encouraged in the technical interview, where it wants the tool's mistakes caught and ownership. A take-home may use it as a thought partner if you can discuss the work in depth. Concealment counts against you.</td></tr>
+<tr><td>Anthropic</td><td>Company page, updated 10 Jul 2025</td><td>Take-home assessments and live interviews are without AI unless Anthropic says otherwise.</td></tr>
+<tr><td>Google</td><td>News coverage (Moneywise, citing Business Insider; the original not read), 14 May 2026</td><td>A pilot "code comprehension" round with Gemini (read, debug and optimise a codebase), for junior and mid roles in select US areas; India not mentioned.</td></tr>
+<tr><td>Meta</td><td>News coverage (404 Media), 29 Jul 2025</td><td>Told employees it would let some coding candidates use an AI helper. Meta has not published the format.</td></tr>
+<tr><td>Amazon</td><td>News coverage (IT Pro), 14 Mar 2025</td><td>No generative AI in interviews; violations may lead to disqualification.</td></tr>
+</tbody></table>
+<p>Google's, Meta's and Amazon's own hiring pages, read 1 Dec 2026, say nothing about AI in interviews. For Indian firms, no public statement from Flipkart, Swiggy or Razorpay was found as of 31 Oct 2026.</p>
+
+<p><b>Move 1: ask in writing when the round is booked.</b> Send the email below and keep the dated reply. A vague reply is an answer: prepare without AI.</p>
+<pre>Subject: Format of my [round name] on [date]
+
+Hi [name], so that I prepare for the right format, could
+you confirm in writing:
+1. Is an AI assistant allowed? Which tools, and can it
+   edit files or run commands?
+2. Coding only, or design rounds too?
+3. My own editor, or a pad you provide? Which languages?
+4. Are my prompts and its replies recorded or reviewed?
+5. In general terms, how is the round scored?
+6. If a round does not mention AI, assume it is not allowed?
+Thank you, [your name]</pre>
+
+<p><b>Move 2: know what the graders watch.</b> Across the table, in the author's synthesis: verification and ownership, the loop in Figure 14.1.</p>
+<figure class="fig"><svg viewBox="0 0 560 150" role="img" aria-label="The verify loop: state a hypothesis, prompt with it, read the diff, run a case the tool did not suggest, keep or reject with a reason">
+<rect class="fl" x="8" y="30" width="100" height="64" rx="5"/><text x="58" y="52" text-anchor="middle">1. Hypothesis</text><text x="58" y="68" text-anchor="middle">said aloud,</text><text x="58" y="82" text-anchor="middle">before any prompt</text>
+<rect class="fl" x="118" y="30" width="100" height="64" rx="5"/><text x="168" y="52" text-anchor="middle">2. Small prompt</text><text x="168" y="68" text-anchor="middle">hypothesis, one</text><text x="168" y="82" text-anchor="middle">constraint, code</text>
+<rect class="fl" x="228" y="30" width="100" height="64" rx="5"/><text x="278" y="52" text-anchor="middle">3. Read the diff</text><text x="278" y="68" text-anchor="middle">scope, symbols,</text><text x="278" y="82" text-anchor="middle">failure paths</text>
+<rect class="fa" x="338" y="30" width="100" height="64" rx="5"/><text x="388" y="52" text-anchor="middle" style="fill:#fff">4. Your case</text><text x="388" y="68" text-anchor="middle" style="fill:#fff">one the tool</text><text x="388" y="82" text-anchor="middle" style="fill:#fff">did not suggest</text>
+<rect class="fl" x="448" y="30" width="100" height="64" rx="5"/><text x="498" y="52" text-anchor="middle">5. Keep / reject</text><text x="498" y="68" text-anchor="middle">with a reason in</text><text x="498" y="82" text-anchor="middle">your own words</text>
+<path class="ac" d="M108 62 L118 62 M218 62 L228 62 M328 62 L338 62 M438 62 L448 62"/>
+<text x="10" y="124" text-anchor="start">Repeat per change. The filled step is the one the assistant cannot do for you.</text>
+</svg><figcaption>Figure 14.1. The loop every AI-allowed round rewards (the author's synthesis).</figcaption></figure>
+
+<h2>The first ten minutes in an unfamiliar tool</h2>
+<p class="for">For: all levels.</p>
+<p>On the named tool or a similar one (minutes: the author's estimate, not measured):</p>
+<table><thead><tr><th>Minute</th><th>Do</th><th>You are looking for</th></tr></thead><tbody>
+<tr><td class="num">0-2</td><td>Find the mode switch and permission setting. Turn off auto-run of commands, auto-accept of edits and memory of earlier chats.</td><td>Nothing changes until you click.</td></tr>
+<tr><td class="num">2-4</td><td>Ask: "Which files did you read for this answer?" Check the list with a text search.</td><td>If it cannot name them, its answers are built from what you pasted.</td></tr>
+<tr><td class="num">4-6</td><td>One read-only question with a checkable answer: "Which methods write <code>Stock.left</code>? File and line." Verify with <code>grep</code>.</td><td>How often it is wrong on a small tree.</td></tr>
+<tr><td class="num">6-8</td><td>Ask for a one-line edit. Accept a hunk, reject a hunk, undo an accepted hunk. Learn "show the whole diff".</td><td>The keys under time pressure.</td></tr>
+<tr><td class="num">8-9</td><td>Run the tests in the tool's terminal, then in your own shell.</td><td>Which one the interviewer can see.</td></tr>
+<tr><td class="num">9-10</td><td>Find how to start a fresh chat and the history.</td><td>The reset for a thread full of a wrong idea.</td></tr>
+</tbody></table>
+<p><b>Move 3: write every prompt for a reader over your shoulder.</b> Record A, "fix the failing test", shows nothing. Record B, "Hypothesis: split drops the empty last field. Show a diff for <code>CsvParser.parse</code> only; keep <code>Importer</code> unchanged; I will run <code>App</code>", shows what you think. Never type a secret or a complaint.</p>
+
+<h2>A worked 60-minute round, with a planted bug</h2>
+<p class="for">For: Intern (the table and the 994 check), SDE-1 to Staff.</p>
+<p>Candidate R. Menon, the repository and the minute marks are INVENTED.</p>
+<figure class="fig"><svg viewBox="0 0 560 140" role="img" aria-label="Timeline of an invented 60-minute round: 0 to 8 read, 8 to 20 fix with a caught AI patch, 20 to 40 build the cap, 40 to 55 optimise, 55 to 60 explain">
+<rect class="fl" x="10" y="30" width="50" height="46" rx="4"/><text x="35" y="50" text-anchor="middle">0-8</text><text x="35" y="66" text-anchor="middle">read</text>
+<rect class="fa" x="66" y="30" width="104" height="46" rx="4"/><text x="118" y="50" text-anchor="middle" style="fill:#fff">8-20 fix</text><text x="118" y="66" text-anchor="middle" style="fill:#fff">AI patch caught</text>
+<rect class="fl" x="176" y="30" width="150" height="46" rx="4"/><text x="251" y="50" text-anchor="middle">20-40 build</text><text x="251" y="66" text-anchor="middle">the discount cap</text>
+<rect class="fl" x="332" y="30" width="130" height="46" rx="4"/><text x="397" y="50" text-anchor="middle">40-55 optimise</text><text x="397" y="66" text-anchor="middle">for 100x input</text>
+<rect class="fl" x="468" y="30" width="82" height="46" rx="4"/><text x="509" y="50" text-anchor="middle">55-60</text><text x="509" y="66" text-anchor="middle">explain</text>
+<text x="10" y="106" text-anchor="start">Tests run after every accepted change; every line kept is one you can explain.</text>
+</svg><figcaption>Figure 14.2. The invented round in order.</figcaption></figure>
+<p>The repository prices an order in paise. Its README says only "percentage discount, rounded to the paisa"; the interviewer holds the exact rule. The version as given:</p>
+<pre>record Item(String sku, long paise) {}
+record Line(String sku, int qty) {}
+
+static long totalV1(List&lt;Line&gt; lines, List&lt;Item&gt; cat, int pct) {
+  long total = 0;
+  for (Line l : lines) {
+    long price = 0;
+    for (Item i : cat)
+      if (i.sku().equals(l.sku())) price = i.paise();
+    long gross = price * l.qty();
+    long off = gross * pct / 100;      // per line, truncated
+    total += gross - off;
+  }
+  return total;
+}</pre>
+<table><thead><tr><th>Minute</th><th>R. Menon says and does (INVENTED)</th><th>The assistant (INVENTED)</th></tr></thead><tbody>
+<tr><td class="num">0-8</td><td>No prompt. Reads the repository in five steps (the author's method): README and build; run the tests; open the failing test and the method it calls; grep that method's callers; say the flow in one sentence. The failing test: three lines of 333 paise at 10 per cent, expects 899, gets 900. Asks: "Is the discount per line or on the order, and how is it rounded?" Interviewer: "On the order subtotal, half up." "Then each line truncating 33.3 to 33 carries 0.3 paise too much: 999 at 10 per cent is 99.9, half up 100, so 899. My hypothesis is the per-line rounding."</td><td>Not used.</td></tr>
+<tr><td class="num">8</td><td>Prompt: "Money is long paise. Discount is on the order subtotal, half up. Do not change the signature. Diff only." Pastes the test and <code>totalV1</code>.</td><td>Returns a patch that sums the subtotal and returns <code>(long) (gross * (100 - pct) / 100.0)</code>.</td></tr>
+<tr><td class="num">12</td><td>Applies it; the visible test passes. Does not stop: "The rule says half up and this truncates. Find a number where they differ." Works 994 at 10 per cent by hand: discount 99.4 is 99, total 895. Writes that test first; it returns 894.</td><td>Silent.</td></tr>
+<tr><td class="num">16</td><td>Rejects aloud: "It passes because 899.1 truncates to 899, but truncating the total is not rounding the discount." Writes <code>discount()</code> himself, keeps the assistant's loop.</td><td>Asked "why truncate?", apologises.</td></tr>
+<tr><td class="num">20-40</td><td>"Plan first, no code: add a per-order cap on the discount in paise." Asks for tests first, writes the one-line <code>min</code> himself.</td><td>A plan and two tests: cap binds, cap idle.</td></tr>
+<tr><td class="num">40-55</td><td>States the cost: the catalogue scan is lines times catalogue size. Asks for a map. Rejects a suggested result cache (no repeated calls; invalidation is a new bug). Checks scan and map agree on 20,000 generated lines.</td><td>A HashMap, then an unrequested cache.</td></tr>
+<tr><td class="num">40-55</td><td><b>SDE-3 adds, priced aloud:</b> "20,000 lines over 500 SKUs: 1 crore comparisons against 20,000 lookups. A five-line order scans 2,500; a map built per call costs 505, one built per catalogue change 5, so the catalogue loader builds it."</td><td>Not used.</td></tr>
+<tr><td class="num">55-60</td><td>Walks through every line kept; names what he would test with more time: a negative percent, an unknown SKU.</td><td>Not used.</td></tr>
+<tr><td class="num">55-60</td><td><b>SDE-3 adds, what I would watch:</b> "A day in shadow beside V1, uncapped: V3 is never above V1 and at most one paisa a line below, so any other gap is a bug or a duplicate SKU. Then counters: unknown SKUs priced at zero (alert on the first), orders where the cap binds, the p99."</td><td>Not used.</td></tr>
+</tbody></table>
+<p>The patch, the fix, and the checks that told them apart:</p>
+<pre>static long totalAi(List&lt;Line&gt; lines, List&lt;Item&gt; cat, int pct) {
+  long gross = 0;
+  for (Line l : lines)
+    for (Item i : cat)
+      if (i.sku().equals(l.sku())) gross += i.paise() * l.qty();
+  return (long) (gross * (100 - pct) / 100.0);   // truncates
+}
+static long discount(long gross, int pct) {
+  return (gross * pct + 50) / 100;               // half up
+}
+static long totalV2(List&lt;Line&gt; lines, List&lt;Item&gt; cat, int pct) {
+  long gross = 0;                      // the assistant's loop, kept
+  for (Line l : lines)
+    for (Item i : cat)
+      if (i.sku().equals(l.sku())) gross += i.paise() * l.qty();
+  return gross - discount(gross, pct);
+}
+// Test data: three = 3 lines of SKU S0 at 333 paise; edge = 1 of
+// S1 at 994; big = 20,000 random lines over cat's 500 SKUs;
+// price = cat as a map; check(c, msg) throws if c is false.
+check(totalAi(three, cat, 10) == 899, "passes the visible test");
+check(totalAi(edge, cat, 10) == 894, "...and is wrong at 994");
+check(totalV2(edge, cat, 10) == 895, "fix: 994 -> 99 off -> 895");
+check(discount(995, 10) == 100, "half up at the boundary");</pre>
+<p>The map version keeps V1's behaviour on an unknown SKU with <code>getOrDefault</code> (with <code>get</code>, the null throws on the multiply). It agrees with the scan only if each SKU is listed once: with a duplicate, V1 takes the last price and the kept loop adds both, a change worth saying aloud.</p>
+<pre>static long totalV3(List&lt;Line&gt; lines, Map&lt;String, Long&gt; price,
+                    int pct, long capPaise) {
+  long gross = 0;
+  for (Line l : lines)
+    gross += price.getOrDefault(l.sku(), 0L) * l.qty();
+  return gross - Math.min(discount(gross, pct), capPaise);
+}
+check(totalV3(three, price, 10, 50) == 949, "cap binds: 999 - 50");
+check(totalV3(three, price, 10, 500) == 899, "cap idle");
+check(totalV2(big, cat, 10) == totalV3(big, price, 10, Long.MAX_VALUE),
+      "scan and map agree on 20,000 lines");</pre>
+<p>Python habit: <code>round()</code> rounds half to even; an assistant can carry that into Java money code.</p>
+
+<h2>How the round is marked</h2>
+<p class="for">For: all levels.</p>
+<p>The author's construct; no company publishes a scoresheet. Score a recorded round: 2 clear, 1 partly, 0 missing; clean is 11 or more of 14 with no zero (the author's estimate, not measured).</p>
+<table><thead><tr><th>Row</th><th>Marked up</th><th>Marked down</th><th class="box">0-2</th></tr></thead><tbody>
+<tr><td>1. Hypothesis first</td><td>A guess from the failing test, said before any prompt</td><td>The problem pasted into the chat unread</td><td class="box"></td></tr>
+<tr><td>2. Rule clarified</td><td>One question on what is ambiguous, before code ("per line or per order?")</td><td>A rule assumed, or picked by the tool</td><td class="box"></td></tr>
+<tr><td>3. Prompts a reader can follow</td><td>Hypothesis, one constraint, a scope; plan first for anything over one function</td><td>The whole feature in one prompt; ten minutes arguing, not a fresh chat</td><td class="box"></td></tr>
+<tr><td>4. A separating test</td><td>An expected value worked by hand; a case the tool did not suggest</td><td>The first patch kept because the visible test passes; tests the tool wrote from the code's output</td><td class="box"></td></tr>
+<tr><td>5. The diff reviewed</td><td>The five-minute review (Move 4); each agent command approved; an unrequested cache costed before it is kept</td><td>Accept-all; an agent running commands unattended</td><td class="box"></td></tr>
+<tr><td>6. Ownership aloud</td><td>Your own reason for every line kept or rejected; narration while it works; open use</td><td>"The AI said so"; silence; allowed use hidden</td><td class="box"></td></tr>
+<tr><td>7. A close inside the time</td><td>Before time is up: what changed, what ran, what is unproved</td><td>Over time, or "it works" with nothing run</td><td class="box"></td></tr>
+</tbody></table>
+<h3>The bar by level: hire and strong hire</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>Rows 1, 4 and 6 clean; the tool may write code you can explain</td><td>Its wrong patch caught by your own case</td><td>Used within two minutes</td></tr>
+<tr><td>SDE-2</td><td>All seven rows; the optimisation costed before it is kept</td><td>An unrequested change rejected with its cost</td><td>Turned into one changed decision and its number</td></tr>
+<tr><td>SDE-3</td><td>Also the worked round's two SDE-3 rows: the cost priced, what you would watch</td><td>Failure paths found in your own review; the unproved list</td><td>Asked for late; gaps raised first</td></tr>
+<tr><td>Staff, Principal</td><td>Rarely this round; if so, a stop condition and the review rules below</td><td>What not to automate, with its reason</td><td>Rarely needed</td></tr>
+</tbody></table>
+<p>Three recurring faults, small enough to miss in a long diff:</p>
+<pre>// 1. A failed parse becomes a quiet zero
+try { return Long.parseLong(s); }
+catch (NumberFormatException e) { return 0; }
+
+// 2. Acknowledge before commit: a crash between loses the message
+q.ack(id);  db.save(id);
+// fix: db.save(id); q.ack(id);  (a retry may repeat: be idempotent)
+
+// 3. A test that mirrors the bug: 1st to 3rd inclusive is 3 days
+static int daysBetween(int from, int to) { return to - from; }
+check(daysBetween(1, 3) == 2, "passes, and encodes the bug");</pre>
+<p>Add the model-specific ones: a method missing from your library version, a constraint lost in a long chat, a symptom-only patch, SQL by concatenation, a secret in a log.</p>
+<p><b>Move 4: the five-minute diff review</b> (split is the author's estimate, not measured). Minute 1, scope: any change you did not ask for is suspect. 2, symbols: does every method, field and import exist in this version? 3, failure paths: catch blocks returning a default, acknowledgement before write, resources left open. 4, the rule: work one number by hand where rounding, order or boundaries matter. 5, tests: run them, then add one that fails on the old code and does not share the new code's assumption.</p>
+
+<h2>A second worked round: a service in three classes</h2>
+<p class="for">For: SDE-2, SDE-3.</p>
+<p>Candidate Harini Vasudevan and the repository are INVENTED. One Java 21 file: a <code>POST /topups</code> handler, a repository standing in for the database, and a rule: at most Rs 10,000 of top-ups a wallet a day. The red test sends 6 lakh paise twice, expecting a 422 the second time. As given (constructor, tests omitted):</p>
+<pre>record Request(String key, String wallet, long paise) {}
+record Response(int status, String body) {}
+final class WalletRepo {
+  final Map&lt;String, Long&gt; balance = new HashMap&lt;&gt;();
+  final Map&lt;String, Long&gt; today = new HashMap&lt;&gt;();
+  final Map&lt;String, Response&gt; seen = new HashMap&lt;&gt;();
+  long todayTotal(String w) { return today.getOrDefault(w, 0L); }
+  void credit(String w, long p) {
+    balance.merge(w, p, Long::sum); today.merge(w, p, Long::sum);
+  }
+}
+final class TopUpRule {
+  static final long DAY_CAP = 10_00_000;           // Rs 10,000 a day
+  static boolean allowsV1(long soFar, long paise) {
+    return paise &gt; 0 &amp;&amp; paise &lt;= DAY_CAP;
+  }
+}
+final class TopUpHandler {
+  final WalletRepo repo;
+  Response handleV1(Request q) {
+    if (!TopUpRule.allowsV1(repo.todayTotal(q.wallet()), q.paise()))
+      return new Response(422, "over the daily cap");
+    repo.credit(q.wallet(), q.paise());
+    return new Response(201, "balance " + repo.balance.get(q.wallet()));
+  }
+}</pre>
+<table><thead><tr><th>Minute</th><th>Harini says and does (INVENTED)</th><th>The assistant (INVENTED)</th></tr></thead><tbody>
+<tr><td class="num">0-8</td><td>No prompt. The five-step read ends on the rule: "<code>allowsV1</code> takes <code>soFar</code> and never reads it: a cap per request, not per day." Asks: "Is the cap on the day's total, and does a rejected top-up count?" Interviewer: "The day's total; no."</td><td>Not used.</td></tr>
+<tr><td class="num">8-16</td><td>Prompt: "Hypothesis: <code>allowsV1</code> ignores <code>soFar</code>. Change <code>TopUpRule</code> only; diff only." Works the boundary by hand: 6 then 4 lakh is exactly the cap, in; one paisa more, out; a 422 adds nothing, as <code>credit</code> runs after the check. Writes those three tests; keeps the patch.</td><td>Patch 1: <code>soFar + paise &lt;= DAY_CAP</code>. Right.</td></tr>
+<tr><td class="num">16-30</td><td>"Plan first, no code: clients retry on a timeout, so a retried top-up must credit once; each carries the client's key."</td><td>Patch 2, <code>handleAi</code>, replaying by wallet plus amount, and a test: the same request twice credits once.</td></tr>
+<tr><td class="num">30-35</td><td>Its test passes; the review below ends on her case.</td><td>Silent.</td></tr>
+<tr><td class="num">35-41</td><td>Rejects: "Two Rs 500 top-ups a day are both real; same request means same key." Writes <code>handleV2</code>.</td><td>Asked why not the key: it "might be missing". She: then a 400, not a guess.</td></tr>
+<tr><td class="num">41-55</td><td><b>SDE-3 adds, priced aloud:</b> "<code>seen</code> is memory: a deploy forgets it; two threads with one key both miss and both credit. In the service the key is a unique column written in the credit's transaction: the second insert fails and rolls back; the retry reads the stored answer. The map never evicts: 5 MB a day at 50,000 top-ups (invented) of 100 bytes."</td><td>Not used.</td></tr>
+<tr><td class="num">55-60</td><td>Changed: one line in the rule, one handler method. Ran: ten checks, the last two on <code>handleV2</code>'s 400 and a key per wallet. Unproved: the restart, the race, and a reused key with a new amount (a 409).</td><td>Not used.</td></tr>
+</tbody></table>
+<p><b>The review, aloud</b> (Move 4, on <code>handleAi</code>). Scope: "Only the handler changed; <code>containsKey</code> then <code>get</code> is a spare lookup." Symbols: "<code>containsKey</code>, the records, no new import: all exist." Failure paths: "<code>seen.put</code> runs after the credit: a crash between them and the retry credits twice. Unproved list." The rule: "A replayed 422 returns the stored 422: right." Tests: "Its one test shares the patch's idea of 'same'. Mine: k1, k1, k2 at Rs 500 should be Rs 1,000; it is Rs 500."</p>
+<pre>static boolean allows(long soFar, long paise) {  // patch 1, kept
+  return paise &gt; 0 &amp;&amp; soFar + paise &lt;= DAY_CAP;
+}
+Response handleAi(Request q) {                   // patch 2: retries
+  String k = q.wallet() + ":" + q.paise();       // its "same request"
+  if (repo.seen.containsKey(k)) return repo.seen.get(k);
+  Response r = handle(q);                        // V1 on allows
+  repo.seen.put(k, r);
+  return r;
+}
+Response handleV2(Request q) {                   // keyed by the client
+  if (q.key() == null || q.key().isBlank())
+    return new Response(400, "Idempotency-Key required");
+  return repo.seen.computeIfAbsent(q.wallet() + ":" + q.key(),
+      k -&gt; handle(q));                           // key per wallet
+}
+// rq(key, paise): a Request on wallet w1; h is fresh per group
+h.handleV1(rq("k1", 6_00_000));
+check(h.handleV1(rq("k2", 6_00_000)).status() == 201, "V1 takes 12 lakh");
+h.handle(rq("k1", 6_00_000));
+check(h.handle(rq("k2", 6_00_000)).status() == 422, "6 + 6 lakh: over");
+check(h.handle(rq("k3", 4_00_000)).status() == 201, "exactly the cap: in");
+check(h.handle(rq("k4", 1)).status() == 422, "one paisa over");
+check(h.repo.todayTotal("w1") == 10_00_000, "a 422 does not count");
+h.handleAi(rq("k1", 50_000)); h.handleAi(rq("k1", 50_000));
+check(h.repo.balance.get("w1") == 50_000, "retry credits once");
+h.handleAi(rq("k2", 50_000));
+check(h.repo.balance.get("w1") == 50_000, "2nd Rs 500 dropped: wrong");
+h.handleV2(rq("k1", 50_000)); h.handleV2(rq("k1", 50_000));
+h.handleV2(rq("k2", 50_000));
+check(h.repo.balance.get("w1") == 1_00_000, "V2: two keys, two credits");
+check(h.handleV2(rq(null, 50_000)).status() == 400, "no key: a 400");
+h.handleV2(new Request("k1", "w2", 50_000));
+check(h.repo.balance.get("w2") == 50_000, "k1 on w2: its own credit");</pre>
+<p>The run, 9 Nov 2026:</p>
+<pre>ok  V1 takes 12 lakh
+ok  6 + 6 lakh: over
+ok  exactly the cap: in
+ok  one paisa over
+ok  a 422 does not count
+ok  retry credits once
+ok  2nd Rs 500 dropped: wrong
+ok  V2: two keys, two credits
+ok  no key: a 400
+ok  k1 on w2: its own credit
+all checks passed</pre>
+
+<h2>The agentic build: 60 to 90 minutes with a coding agent</h2>
+<p class="for">For: SDE-1 to Staff.</p>
+<p>A newer variant gives you a short spec, a small or empty repository and a coding agent that edits files and runs commands, and asks for a working feature in 60 to 90 minutes. The agent types; you own the design and the review. Canva's pilot (the table above) is the only company page here that marks AI-assisted coding as a competency; the run and the marks below are the author's reading, not any company's rules. In Move 1, also ask which agent, which permissions, and whether it may run commands unattended.</p>
+<p>What is marked is the steering, not the volume. <b>Spec first:</b> three acceptance cases and one non-goal in a file before the first prompt. <b>Small verified steps:</b> one step a prompt, each ending green and committed, so a bad step costs one revert. <b>Every diff read</b> and every command approved. <b>Tests as the gate:</b> you set the expected values; an agent that edits a test to make it pass has broken the gate, so revert and say so. <b>Say when it is wrong,</b> aloud, with the case that proves it. The clock:</p>
+<figure class="fig"><svg viewBox="0 0 560 226" role="img" aria-label="Clock of a 60-minute agentic build, 90-minute marks in brackets: spec, plan, the step loop of diff read, test and commit, own edge cases, whole-diff review, close">
+<path class="fl" d="M112.0 22.0 A96 96 0 0 1 160.0 34.9 L138.0 73.0 A52 52 0 0 0 112.0 66.0 Z"/>
+<text x="131" y="51" text-anchor="middle">1</text>
+<path class="fl" d="M160.0 34.9 A96 96 0 0 1 203.3 88.3 L161.5 101.9 A52 52 0 0 0 138.0 73.0 Z"/>
+<text x="170" y="75" text-anchor="middle">2</text>
+<path class="fa" d="M203.3 88.3 A96 96 0 0 1 28.9 166.0 L67.0 144.0 A52 52 0 0 0 161.5 101.9 Z"/>
+<text x="142" y="190" text-anchor="middle" style="fill:#fff">3</text>
+<path class="fl" d="M28.9 166.0 A96 96 0 0 1 28.9 70.0 L67.0 92.0 A52 52 0 0 0 67.0 144.0 Z"/>
+<text x="38" y="122" text-anchor="middle">4</text>
+<path class="fl" d="M28.9 70.0 A96 96 0 0 1 64.0 34.9 L86.0 73.0 A52 52 0 0 0 67.0 92.0 Z"/>
+<text x="60" y="70" text-anchor="middle">5</text>
+<path class="fl" d="M64.0 34.9 A96 96 0 0 1 112.0 22.0 L112.0 66.0 A52 52 0 0 0 86.0 73.0 Z"/>
+<text x="93" y="51" text-anchor="middle">6</text>
+<text x="112" y="116" text-anchor="middle">60 min</text>
+<text x="112" y="131" text-anchor="middle">(90)</text>
+<text x="232" y="22" text-anchor="start">Minute marks for 60 minutes; a 90-minute build in brackets</text>
+<text x="232" y="50" text-anchor="start"><tspan font-weight="bold">1</tspan>  0-5 (0-8): spec file, three cases, one non-goal</text>
+<text x="232" y="78" text-anchor="start"><tspan font-weight="bold">2</tspan>  5-12 (8-18): a plan in small steps; permissions set</text>
+<text x="232" y="106" text-anchor="start"><tspan font-weight="bold">3</tspan>  12-40 (18-62): per step, read the diff, test, commit</text>
+<text x="232" y="134" text-anchor="start"><tspan font-weight="bold">4</tspan>  40-50 (62-77): your own edge cases; its errors aloud</text>
+<text x="232" y="162" text-anchor="start"><tspan font-weight="bold">5</tspan>  50-55 (77-84): the whole diff, commands checked</text>
+<text x="232" y="190" text-anchor="start"><tspan font-weight="bold">6</tspan>  55-60 (84-90): what ran, what is unproved, what next</text>
+<text x="232" y="216" text-anchor="start">Behind at 35 (52)? Cut scope aloud; never the tests.</text>
+</svg><figcaption>Figure 14.3. A clock for the agentic build; the filled sector is the loop that earns the marks (the author's pacing, not measured).</figcaption></figure>
+<p>Score it on the seven rows above, read for a build: row 2 is the spec file, row 3 the step plan, row 5 counts commands as well as diffs. A smaller feature whose gate held beats a finished one with a test the agent rewrote (author's judgement).</p>
+<div class="example"><span class="tag">INVENTED example: weak vs strong answer</span><p><b>Weak:</b> At minute 35, on step 4 of 7, the candidate types "keep going, finish the rest" and watches the agent write three files at once. At 58 two tests fail and there is no time to read why.</p><p><b>Strong:</b> "Minute 35, step 4 of 7: I am ten minutes behind. I am dropping step 6, the CSV export, and noting it. Next prompt: the failing test for the daily cap first, shown to me, then the code." Steps 5 and 7 land green by 52, leaving the review.</p><p><i>Annotation: the strong answer drives the clock aloud, cuts scope instead of tests and keeps one step a prompt; the interviewer hears the trade, not silence.</i></p></div>
+
+<h2>Practice loop: the AI writes, you find three defects</h2>
+<p class="for">For: all levels.</p>
+<figure class="fig"><svg viewBox="0 18 560 74" role="img" aria-label="Practice loop: ask a model to write a small module with three subtle defects listed in ROT13, review for 10 minutes, write one failing test per defect, decode the list and test your misses">
+<rect class="fl" x="8" y="26" width="128" height="58" rx="5"/><text x="72" y="48" text-anchor="middle">1. Generate (2 min)</text><text x="72" y="64" text-anchor="middle">plausible code,</text><text x="72" y="78" text-anchor="middle">3 hidden defects</text>
+<rect class="fa" x="148" y="26" width="128" height="58" rx="5"/><text x="212" y="48" text-anchor="middle" style="fill:#fff">2. Review (10 min)</text><text x="212" y="64" text-anchor="middle" style="fill:#fff">the five-minute</text><text x="212" y="78" text-anchor="middle" style="fill:#fff">diff review, aloud</text>
+<rect class="fl" x="288" y="26" width="128" height="58" rx="5"/><text x="352" y="48" text-anchor="middle">3. Prove (12 min)</text><text x="352" y="64" text-anchor="middle">one failing test</text><text x="352" y="78" text-anchor="middle">per defect found</text>
+<rect class="fl" x="428" y="26" width="124" height="58" rx="5"/><text x="490" y="48" text-anchor="middle">4. Reveal, score</text><text x="490" y="64" text-anchor="middle">decode the list,</text><text x="490" y="78" text-anchor="middle">test your misses</text>
+<path class="ac" d="M136 55 L148 55 M276 55 L288 55 M416 55 L428 55"/>
+</svg><figcaption>Figure 14.4. One loop, 30 minutes; the author's design, untested against a real round.</figcaption></figure>
+<ol>
+<li><b>Generate.</b> Prompt: "Write a [Java 21] class [Wallet with credit, debit and transfer / a rate limiter / a CSV importer], about 60 lines. Plant exactly three defects that compile and pass an obvious test: one wrong rule at a boundary, one swallowed or mis-ordered failure path, one concurrency or state slip. Do not mark them. Under the code, list them in ROT13." The list is now fixed but unread; copy the code only.</li>
+<li><b>Review aloud for 10 minutes.</b> The five-minute diff review, then five working one number by hand. Say each suspicion as a sentence: "if two threads call this, the balance check passes twice".</li>
+<li><b>Prove each.</b> One failing test per defect found; a suspicion without one does not count.</li>
+<li><b>Reveal and score.</b> Decode the list (<code>tr 'A-Za-z' 'N-ZA-Mn-za-m'</code>). A model can mis-state what it planted: a defect no failing test shows does not count. Found and proved = 2, found only = 1, missed = 0. The bar: six of six on three runs on different modules (the author's estimate, not measured), its 1.5 hours placed as chapter 5's gate F says. Make your next module the class you missed (boundary, failure path, state).</li>
+</ol>
+<p><b>The full round, alone.</b> The mock is this chapter's card in the appendix prompt kit; on chapter 5's weekly full-round line, alternate it with the assistant and without it. Record screen and voice; at minute 60, decode the bug's cause and score the recording yourself, the model's score a second opinion.</p>
+
+<h2>The AI concepts a design or AI round probes</h2>
+<p class="for">For: SDE-2, SDE-3, Staff, Principal.</p>
+<p>When, the template, and the trap a panel presses (the author's summary):</p>
+<table><thead><tr><th>Concept</th><th>When, and the template</th><th>Trap an interviewer presses</th></tr></thead><tbody>
+<tr><td>Tokens and context window</td><td>Tokens are word pieces counted by the model's tokenizer; the window caps input plus output on one request. Asked as "why not put every document in the prompt?" Template: a token budget per request for the system prompt, retrieved chunks, history and the answer.</td><td>Counting words, not tokens; forgetting the answer comes out of the same window; a full window drops text without an error. A bigger window costs more and answers slower.</td></tr>
+<tr><td>Prompt engineering</td><td>The system prompt (role, rules, output format), a few worked examples (few-shot) and the order of context. Asked as "the model ignores rule 3; fix it." Template: numbered rules, one example of the case it gets wrong, a check in code for the rule that matters.</td><td>A prompt edit is a code change: version it and re-run the evals. Three hand-tried examples are not evidence.</td></tr>
+<tr><td>Tool calling</td><td>The model asks to call a named function with JSON arguments; your code runs it and returns the result. Template: a narrow tool, arguments validated in code, errors returned as data, calls capped per turn.</td><td>"The model called the tool": no, your code did. Say what it checks first.</td></tr>
+<tr><td>Structured outputs</td><td>When the output feeds code. Template: a JSON schema, validate on receipt, one retry with the error message, then fail closed.</td><td>Valid shape is not a true answer: check values (ranges, ids exist).</td></tr>
+<tr><td>RAG</td><td>When answers must come from your documents or change daily. Template: chunk (by section, 200-500 tokens, small overlap), embed, store in a vector index, retrieve top k, rerank, answer with citations.</td><td>Failures are in retrieval: chunk cuts a table, rare terms missed by embeddings (add keyword search), no reranker, stale index. Score retrieval apart from generation.</td></tr>
+<tr><td>Vector database</td><td>Stores embeddings; returns the nearest k approximately, with metadata filters. Asked as "which store, and why?" Template: the database you already run, if it has a vector extension, until load says otherwise; the embedding model recorded per vector, everything re-embedded when it changes.</td><td>Approximate means some true neighbours are missed: measure recall on your own queries. Filters applied after the search return too few (next row).</td></tr>
+<tr><td>Permission-aware retrieval</td><td>When documents have readers (HR, contracts, tickets). Template: store each chunk's access list with it; filter by the asker's groups inside the search, before ranking; sync access changes within minutes.</td><td>Filtering after top k returns too few; a cache keyed without the groups leaks one user's answer to the next.</td></tr>
+<tr><td>Agent loop</td><td>When the path is unknown. Template: reason, act (tool), observe, repeat (the ReAct pattern, Yao et al., 2022); max steps, max cost per task, a stop condition, a log of every call.</td><td>No cap, no bound on the bill: know the worst case (worked below).</td></tr>
+<tr><td>Planning and reflection</td><td>Plan-and-execute: one call writes the steps, cheaper calls do them; a self-critique pass checks the result. Asked as "the agent loops or drifts; what do you change?" Template: a written plan with a done test per step, a re-plan on a failed step, a step cap.</td><td>The model shares its own blind spots: a test, a schema or a second source beats "check your work". Each pass is a full call; price it.</td></tr>
+<tr><td>Agent memory</td><td>The window is the only working memory. Template: recent turns verbatim, older ones summarised, durable facts (preferences, decisions) in a memory store outside, retrieved per turn.</td><td>Summaries drop constraints: pin rules at the top; test a rule from turn 1 at turn 40. Stored facts about a user are personal data, with retention and deletion.</td></tr>
+<tr><td>Multi-agent systems</td><td>An orchestrator hands parts to worker agents, each with its own prompt, tools and permissions. Asked as "would you use several agents?" Template: one agent first; split only for parallel parts or different permissions; structured handoffs; one cost cap per run.</td><td>Calls, cost and failure points multiply, and an early wrong answer travels on as fact. Two models agreeing is not a review.</td></tr>
+<tr><td>MCP</td><td>A standard protocol for a model app to call tools on separate servers. Template: one server per system, least-privilege credentials, an allowlist of tools.</td><td>Every connected server widens the attack surface; the specification calls tool descriptions untrusted unless the server is trusted and asks the user's consent before any tool call (MCP specification 2025-06-18, read 7 Nov 2026).</td></tr>
+<tr><td>Evals</td><td>Before shipping and on every prompt or model change. Template: 50 to 200 real cases with expected outputs, scored by code where possible, else by a judge model with a rubric; track the pass rate's interval.</td><td>18 of 20 cannot rank two prompts. Read the failures, grow the set, keep a held-out slice.</td></tr>
+<tr><td>Online eval and drift</td><td>After launch, as questions, documents or the vendor's model shift. Template: judge a redacted 1% of live answers; track hand-offs per version id; alert when a week leaves the baseline's interval; add new failures to the set.</td><td>A silent model update moves answers with no deploy: pin the version, re-run the offline set.</td></tr>
+<tr><td>Guardrails and prompt injection</td><td>Untrusted text the model reads (a web page, an email, a README) can carry instructions. Template: treat it as data; no private data plus untrusted input plus outbound action in one agent; sandbox, no secrets, human approval for writes and sends.</td><td>"Tell the model to ignore it" is not a control; code and permissions are (OWASP LLM01; Willison's "lethal trifecta").</td></tr>
+<tr><td>Fine-tune vs retrieve</td><td>Retrieve for facts that change or need citation. Fine-tune (often LoRA: train small adapter matrices, not the full weights; Hu et al., 2021) for a stable style, format or narrow skill with thousands of examples.</td><td>Fine-tuning does not reliably add facts: in Ovadia et al. (2023) retrieval beat it on new knowledge. Prompt first, then retrieval, then fine-tuning.</td></tr>
+<tr><td>Cost and latency</td><td>Tokens in and out set both. Template: cache the stable prefix, route easy requests to a small model, batch offline work, stream.</td><td>Output tokens cost more and are slower; long retrieved context raises both.</td></tr>
+</tbody></table>
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="Top: RAG path from documents through chunk, embed, vector index, retrieve, rerank to the model. Bottom: agent loop of model, tool, observation, with a step cap">
+<text x="10" y="16" text-anchor="start">Retrieval path (offline on the left, per question on the right)</text>
+<rect class="fl" x="8" y="26" width="76" height="40" rx="4"/><text x="46" y="50" text-anchor="middle">Documents</text>
+<rect class="fl" x="96" y="26" width="76" height="40" rx="4"/><text x="134" y="50" text-anchor="middle">Chunk</text>
+<rect class="fl" x="184" y="26" width="76" height="40" rx="4"/><text x="222" y="50" text-anchor="middle">Embed</text>
+<rect class="fa" x="272" y="26" width="86" height="40" rx="4"/><text x="315" y="50" text-anchor="middle" style="fill:#fff">Vector index</text>
+<rect class="fl" x="370" y="26" width="76" height="40" rx="4"/><text x="408" y="50" text-anchor="middle">Rerank</text>
+<rect class="fl" x="458" y="26" width="92" height="40" rx="4"/><text x="504" y="50" text-anchor="middle">Model + cite</text>
+<path class="ac" d="M84 46 L96 46 M172 46 L184 46 M260 46 L272 46 M358 46 L370 46 M446 46 L458 46"/>
+<text x="10" y="102" text-anchor="start">Agent loop</text>
+<rect class="fl" x="8" y="112" width="110" height="44" rx="4"/><text x="63" y="138" text-anchor="middle">Model decides</text>
+<rect class="fa" x="190" y="112" width="110" height="44" rx="4"/><text x="245" y="138" text-anchor="middle" style="fill:#fff">Your code runs tool</text>
+<rect class="fl" x="372" y="112" width="110" height="44" rx="4"/><text x="427" y="138" text-anchor="middle">Result to window</text>
+<path class="ac" d="M118 134 L190 134 M300 134 L372 134 M427 156 L427 174 L63 174 L63 156"/>
+<text x="500" y="172" text-anchor="end">stop at step cap</text>
+</svg><figcaption>Figure 14.5. Two diagrams to draw from memory; the filled box is where the control lives.</figcaption></figure>
+
+<h2>A worked LLM-feature design, with numbers</h2>
+<p class="for">For: SDE-2, SDE-3, Staff, Principal (to review).</p>
+<p>An LLM design prompt is a chapter 11 design plus four numbers: tokens, rupees per 1,000 requests, latency per stage, and an eval set's size.</p>
+<div class="example"><span class="tag">INVENTED example: an LLM feature, worked</span>
+<p><b>The prompt.</b> "Chhatri, an insurance app, has 40,000 help articles and 2 million questions a month. Design an assistant that answers from them." Every number is INVENTED; prices are the author's estimate (not measured).</p>
+<p><b>Load and cost.</b> "About 67,000 questions a day; if the peak hour carries a tenth, 1.9 a second, so I design for 5. Each question: an 800-token fixed prefix, five retrieved chunks of 400 tokens and 200 of question, so 3,000 in and 250 out. At Rs 0.10 per 1,000 input tokens and Rs 0.40 per 1,000 output, that is Rs 0.30 + 0.10: Rs 400 per 1,000 questions, about Rs 8 lakh a month. No prompt caching assumed: cache minimums run 512 to 4,096 tokens and a shorter prefix is not cached; on a model that caches these 800 at 0.1 times the input price (an assumption; some charge less), Rs 328. Three chunks would save Rs 80 per 1,000 if recall at 3 holds. At the 5-a-second design load that is 9 lakh input and 75,000 output tokens a minute: check both rate limits."</p>
+<p><b>Index and embeddings.</b> "Articles average about 1,200 tokens, so three chunks each: 120,000 chunks. At 1,024 dimensions in 4-byte floats that is 120,000 &times; 1,024 &times; 4, about 0.49 GB of vectors; the graph index roughly doubles it: about 1 GB, one node, no sharding. Embedding the corpus is 120,000 &times; 400, 4.8 crore tokens, about Rs 480 at an invented Rs 0.01 per 1,000. The running cost is the questions: 2 million &times; 200 tokens, 40 crore a month, Rs 4,000. A new embedding model is not a swap: two models' vectors cannot share an index, so the corpus is embedded again (Rs 480) into a second index, recall at 5 re-run on the 170, both indexes live through the shadow week (2 GB) before the version id moves."</p>
+<p><b>Latency, p95.</b> "Redact 30 ms, embed 40, hybrid search (approximate vector index plus keyword, top 50) 60, rerank to 5 at 150, first token 700: about 1.0 s against a 1.5 s budget. At an assumed 50 output tokens a second, the 250-token reply ends near 6 s; streaming makes that acceptable."</p>
+<p><b>Eval.</b> "200 past questions, redacted, each labelled with its answering article; 30 have none and must hand off to a person. Retrieval and generation are scored apart: recall at 5 on the 170 with an article, gate 90%; faithfulness (every claim backed by a cited chunk), by a judge model checked first against 50 human-graded answers, gate 95%; the 30 are scored on the hand-off alone. 153 of 170 has a 95% Wilson interval of 84.6 to 93.7% (the simpler Wald formula gives 85.5 to 94.5; every interval in this chapter is Wilson): this set tells 90% from 80%, not from 88%."</p>
+<p><b>Injection, fallback, rollout.</b> "Customer text is untrusted, so the assistant gets one read-only tool, article search; claims and policy changes stay in the app's forms, and replies link only to our domain. On a 429 or an outage: one retry with jitter, then a second model that passed the same eval, then no model: the top three articles and 'talk to an agent'. One version id covers prompt, model and retrieval settings, logged per call with tokens, stage latency and cost. A week in shadow, then 5% of users, then 25% and 100%; rollback is a flag; a cost alarm at 120% of the daily plan, a drift alarm when a week's judged 1% of live answers leaves the eval's interval."</p>
+<p><b>Abstain, cache, backpressure, the judge.</b> "Abstain: below a reranker score set on the 200 (27 of the 30 no-article questions fall under it, at most 5 of the 170: author's estimate, not measured), the user gets the top three articles and 'talk to an agent', no generation; the 5 count among the gate's 17 allowed misses. Cache: keyed on the redacted, normalised question and version id, purged when a cited article changes, only where redaction left no personal data, since every asker gets them. If a fifth of the 20 lakh repeat (INVENTED), 4 lakh skip the model at Rs 0.40: Rs 1.6 lakh of Rs 8 lakh a month. Backpressure: a 429 at the 5-a-second peak means we are over our rate; two retries each would send 15 a second. A token bucket at the contracted rate; a question waits at most 0.5 s (the 1.0 s p95 against the 1.5 s budget), then takes the fallback above. The judge agreed with the grader on 46 of the 50 (author's estimate, not measured); in 3 of the 4 others it passed what the grader failed, net 2 in 50 lenient, so a judged 95% is about 91% to a person: the gate reads 99% judged until a stricter judge prompt agrees on 49."</p>
+<p><b>Follow-up questions.</b> "'And for my mother?' retrieves nothing. A small model at a fifth of Chhatri's prices (Rs 0.02 and 0.08 per 1,000 tokens, invented) rewrites it from the last turn into a standalone question: 600 tokens in (instruction 100, question 200, answer 250, follow-up 50), 40 out, Rs 15 per 1,000; with a third of the 20 lakh as follow-ups (INVENTED), Rs 10,000 a month and 150 ms (author's estimate). Answer and cache key use the rewrite, never the chat. The eval set gains 40 redacted follow-ups, recall at 5 scored on the rewrite: 36 of 40 is 77 to 96%, enough to catch a broken rewrite."</p>
+<p><b>Personal data.</b> "Questions carry names, phone and policy numbers. The DPDP Rules, 2025 (Rule 6, listed to apply from 13 May 2027) ask the data fiduciary to mask or encrypt personal data, log access, keep the logs a year, and write safeguards into its contract with a processor, here the model provider. So I redact before the prompt and send the provider's contract to legal."</p>
+<p><i>Gave up / revisit when: fine-tuning (articles change weekly and must be cited), and Hindi and Tamil at launch; revisit when 10% of questions arrive in them.</i></p>
+<p><i>Annotation: up for the seven rows of the drill below. Down: twenty minutes on index internals, or "we will fine-tune" with no eval.</i></p></div>
+
+<h3>An agent with one write tool, worked</h3>
+<p class="for">For: SDE-2, SDE-3, Staff.</p>
+<div class="example"><span class="tag">INVENTED example: an agent design, worked</span>
+<p><b>The prompt.</b> "Mandi gets 12,000 'my payout did not arrive' tickets a month. Design an agent that resolves them." Every number is INVENTED.</p>
+<p><b>Tools.</b> "Three reads (the settlement, the bank's status for its UTR, help search) and one write, <code>requestRepayout(settlementId)</code>, which a support agent approves. My code checks the bank marked it failed, takes the amount from the settlement and allows one request per settlement."</p>
+<p><b>Steps and cost.</b> "Eight model calls, then a person. Each re-sends 2,000 tokens plus 700 per earlier step: worst case 8 &times; 2,000 + 700 &times; (0 + 1 + ... + 7) = 35,600 in and 8 &times; 150 = 1,200 out, about Rs 4 at Chhatri's prices. A usual ticket takes three calls, about Rs 1."</p>
+<p><b>Eval of each action.</b> "120 past tickets with the right end: re-payout 40, wait for the bank 60, a person 20. Gates: 108 right ends (90%, a 95% interval of about 83 to 94%); each call needed, with the right arguments; no wrong re-payout. Zero in the 80 that end otherwise (60 wait + 20 person) still allows a true rate near 4% (the rule of three: 3 &divide; 80), so the approval stays."</p>
+<p><i>Annotation: up for the write held in code and behind a person, the worst case computed, each action scored. Down: "the model decides when to re-pay".</i></p></div>
+
+<h3>Drill: an LLM-design round, scored</h3>
+<p class="for">For: SDE-2, SDE-3.</p>
+<p>A recorded 45-minute chapter 11 round, a partner or a model as interviewer: 5 minutes to clarify, 10 on numbers, 15 on retrieval and eval, 10 on fallback, injection and operating it, 5 to close. Score each row 0 to 2; clean is 12 or more of 14, no zero (author's estimate, not measured). The middle column quotes Chhatri at 2.</p>
+<table><thead><tr><th>Row</th><th>Scores 2, as in Chhatri</th><th class="box">0-2</th></tr></thead><tbody>
+<tr><td>1. Tokens and cost</td><td>Tokens in and out, then Rs per 1,000 and a month, aloud, matching the prompt's check number</td><td class="box"></td></tr>
+<tr><td>2. Latency per stage</td><td>Each stage in ms against a p95 budget; streaming for the long reply</td><td class="box"></td></tr>
+<tr><td>3. Eval size</td><td>A set size, a gate and its interval: 153 of 170 tells 90% from 80%, not from 88%</td><td class="box"></td></tr>
+<tr><td>4. Retrieval scored apart</td><td>Recall at 5 gated on its own, before faithfulness</td><td class="box"></td></tr>
+<tr><td>5. Fallback</td><td>Retry, a second model that passed the eval, then no model</td><td class="box"></td></tr>
+<tr><td>6. Injection held in permissions</td><td>One read-only tool; writes stay in the app's forms; never "tell the model to ignore it"</td><td class="box"></td></tr>
+<tr><td>7. Operate</td><td>One version id over prompt, model and retrieval; a shadow week, then 5%; a drift alarm on the judged 1% and a cost alarm at 120% of plan; rollback a flag</td><td class="box"></td></tr>
+</tbody></table>
+<div class="example"><span class="tag">INVENTED practice prompts, with check numbers</span>
+<ol>
+<li>"A broker's app answers from its 3,000 help pages: 3 lakh questions a month, 2,000 tokens in, 200 out." Check, at Chhatri's prices: Rs 280 per 1,000 questions, Rs 84,000 a month; the index, 9,000 chunks at 1,024 dimensions, about 37 MB.</li>
+<li>"A shopping app's search assistant: 30 lakh queries a day, a tenth in the peak hour, 1,200 tokens in each." Check: about 83 a second and 60 lakh input tokens a minute at peak, so ask the rate limit first.</li>
+<li>"An HR assistant for 8,000 employees over 12,000 policies; salary bands are for managers only." Check: 141 of 150 right is 94%, a 95% interval of about 89 to 97%, so it cannot claim a 95% gate; and a non-manager test user retrieves zero salary chunks.</li>
+</ol></div>
+<p>The bar: two clean runs on different prompts and days, from chapter 5's Design line (gate F).</p>
+
+<h2>An AI situation prompt: assistants for 400 engineers</h2>
+<p class="for">For: Staff, Principal.</p>
+<p>At Staff it is a situation, here in chapter 17's Kosh format.</p>
+<div class="example"><span class="tag">INVENTED example: an AI situation prompt, worked</span>
+<p><b>The prompt.</b> "Mandi, a B2B commerce company, has 400 engineers. The CTO wants AI coding assistants for everyone this year. You are the Staff engineer in developer productivity. What do you do?" Prices are the author's estimate (not measured).</p>
+<p><b>Minutes 0 to 15: clarify, frame, measure.</b> Asked, the interviewer says: ship faster without more incidents; about 120 engineers use personal accounts; Mandi holds merchants' payment data. "Two problems. Today's: our code in tools with no contract, fixed this month whatever else we choose. The CTO's: do assistants make us faster? My baseline is the last two quarters' data: say cycle time 3.2 days a pull request, change-failure rate 11%, review wait 9 hours."</p>
+<p><b>Minute 15: the push-back.</b> The CTO (the interviewer): "Seats are cheap. Why not all 400 now?" "I concede the date, not the measure. From month two all but eight matched control teams (64 people, teams of eight, invented) get seats: 216 beyond A's 120, Rs 3.7 lakh a month, Rs 11 lakh spent before the evidence. Revisit: if by month four the seated teams' cycle time has not beaten the control's, or the stop condition below trips, those 216 lapse at the monthly renewal."</p>
+<p><b>Minutes 15 to 30: options for one year</b>, at chapter 17's Rs 60 lakh per engineer-year and an invented Rs 1,700 per seat a month. C is B plus a gateway (servers, logs, evals) at an invented Rs 2 lakh a month, Rs 24 lakh; D is four rented GPUs at Rs 2 lakh a month each, Rs 96 lakh, with no seats.</p>
+<table><thead><tr><th>Option (1 year, Rs lakh, invented)</th><th>People</th><th>Seats or infra</th><th>Total</th></tr></thead><tbody>
+<tr><td>A. Approved tool for the 120, plus a policy</td><td class="num">30 (0.5 eng-yr)</td><td class="num">24.5</td><td class="num">54.5</td></tr>
+<tr><td>B. Seats for all 400</td><td class="num">60 (1.0)</td><td class="num">81.6</td><td class="num">141.6</td></tr>
+<tr><td>C. B plus a central LLM gateway</td><td class="num">180 (3.0)</td><td class="num">105.6</td><td class="num">285.6</td></tr>
+<tr><td>D. Self-hosted open-weights model</td><td class="num">180 (3.0)</td><td class="num">96</td><td class="num">276</td></tr>
+</tbody></table>
+<p>"A stops the leak; I ship it in month one regardless. At chapter 17's 1,800 hours a year an engineer costs about Rs 3,300 an hour, so a Rs 20,400 seat pays back at about six hours saved a year: price does not decide B, evidence does, and two controlled studies disagree. With Copilot, developers wrote one small HTTP server 55.8% faster (Peng et al., 2023); 16 experienced developers on mature open-source projects took 19% longer with AI and believed they were 20% faster (Becker et al., METR, 2025). Neither is our code; a pilot measures ours. C's gateway serves teams building LLM features (two today). D buys data residency at C's cost with a likely weaker model. So: A now, B through a pilot, C later, D only if a data rule binds."</p>
+<p><b>Minute 25, the CTO:</b> "Why four GPUs?" "Assumed until a rented pair is benchmarked: a 70 B model on H100-class GPUs, 80 GB, 3.35 TB/s, 2 PFLOP/s at 8 bits."</p>
+<pre>Weights   70 B parameters x 1 byte                     70 GB
+KV        2 x 80 layers x 8 heads x 128 x 2 B   0.33 MB/token
+Load      240 of 400 active, one a minute: 4/s;
+          2,000 tokens in, 200 out
+Streams   200 at 25 tokens/s = 8 s; 4 x 8 = 32 at once
+KV, all   32 x 2,200 x 0.33 MB                         23 GB
+Memory    (70 + 23) x 1.1 runtime = 102 GB: two GPUs
+Decode    35 + 11.5 GB read a GPU a step: 14 ms, 72/s max
+Prefill   8,000 tokens/s x 2 x 70 B = 1.1 of 4 PFLOP/s
+Four      a pair for the peak, a pair for a dead GPU or zone</pre>
+<p>"At 16 bits, (140 + 23) x 1.1 = 179 GB: past a pair, and 8 heads split by 4, not 3: eight GPUs, D's Rs 96 lakh becomes 192."</p>
+<p><b>Minutes 30 to 40: a rollout with a way back.</b> "Month one: the policy (no secrets or merchant data in prompts, the author owns the diff, review stays human, agents in a container that ask before they write), personal accounts blocked on laptops, licence scanning in CI, and the contract to legal. Months two to four: 42 seated teams (A's 15 and 27 more) against eight control teams without seats; only the eight are picked by me (volunteers self-select) from the 280 outside A's 120, whose month-one tool would contaminate a control; juniors keep a weekly no-assistant bug. Eight a side detects about 1.5 standard deviations of teams' quarter-to-quarter cycle-time change; 42 against 8 about 1.1 (t-test, 80% power, 5% two-sided), so 15% needs that deviation at 13% or less. The baseline quarters measure it; if wider, 16 control teams (34 against 16 detects about 0.9) or 'cannot tell'. The stop condition, written on day one: change failure up 2 points or review wait up 20% for two months. Rollback is cancelling the monthly seats. The pilot costs managers about 100 hours and adoption 1,000 (minute 35), on their roadmaps, not mine."</p>
+<p><b>Minute 35, the CTO:</b> "What is in that contract, and who teaches 400 people?" "Four clauses, mine to write, legal's to sign in month one: no training on our prompts, code or completions, no vendor staff reading them without consent; deletion within 30 days, zero retention where offered; processing in a named region, India if a merchant contract requires it, else option D; exit, 90 days' notice of a model, price or terms change, our logs exported. Adoption, in hours: a 90-minute session per team as seats arrive, 50 teams of eight, 600 engineer-hours; ten champions, one per five teams, two hours a week for the pilot's 13 weeks, 260; a 20-minute policy quiz each, 133. About 1,000 hours at Rs 3,300: Rs 33 lakh, Rs 8,250 an engineer, five months of a seat, so year one breaks even at about 8.7 hours saved, not six."</p>
+<p><b>Minutes 40 to 45: owners and measures.</b> "Developer productivity owns the tool, the policy and the numbers; security owns the data rules and, with legal, the contract; each manager owns adoption. No agent holds secrets, reads untrusted text and pushes, all at once. Monthly: cycle time, change failure, review wait, reviewer hours, active seats."</p>
+<p><i>Gave up / revisit when: the gateway and self-hosting wait; revisit when three teams ship LLM features, or a contract requires code to stay in India.</i></p>
+<p><i>Annotation: up for splitting the leak from the CTO's question, a concession priced with a revisit, price shown not to decide, studies with their limits, a matched pilot with a stop, managers' hours named. Down: ten minutes comparing assistant features.</i></p></div>
+
+<h2>When tools draft half the diffs: review, worked</h2>
+<p class="for">For: SDE-3, Staff, Principal.</p>
+<p>After Mandi's pilot, review wait rose 15% and pull requests grew by a third. The Staff engineer's rules:</p>
+<div class="example"><span class="tag">INVENTED example: review rules after the pilot</span>
+<ul>
+<li><b>Size.</b> Over 400 changed lines, generated files aside, a change is split.</li>
+<li><b>Attest.</b> The author lists what the assistant drafted and the tests run; a line the author cannot explain sends it back.</li>
+<li><b>Tier by risk.</b> Payment, login and data-deletion code: two approvals, one from the owning team. An agent never approves or merges.</li>
+<li><b>Reviewer hours.</b> 20% over baseline for two months drops the cap to 250.</li>
+<li><b>Audit.</b> Monthly, a Staff engineer re-reviews 20 random assistant-drafted merges. 3 misses in 20 has a 95% interval of about 5% to 36%, so rules change on 60 pooled, except a miss in payment code, which reopens that tier at once.</li>
+</ul></div>
+
+<h2>At Principal: an AI vision on one page</h2>
+<p class="for">For: Principal.</p>
+<p>Asked where the company should be with AI in two to three years: chapter 17's one-page vision, here for Mandi after the pilot and B's rollout.</p>
+<div class="example"><span class="tag">INVENTED example: an AI vision, worked</span>
+<pre>WHERE WE ARE   400 seats (option B), Rs 141.6 lakh a year,
+               owned by developer productivity; personal
+               accounts blocked. Pilot, 42 teams against 8:
+               cycle time 3.2 to 2.7 days, the others flat;
+               change failure 11% to 11.5%, review wait up
+               15%, inside the stop. Two teams hold their
+               own model keys.
+WHERE WE MUST  By 2028 every model call goes through one
+BE AND WHY     gateway with a budget per team, because
+               merchants' payment data must reach only
+               models we hold a contract for.
+BET 1          The gateway, per-team token budgets and one
+               shared eval service: C less B, Rs 144 lakh a
+               year. Wrong in 6 months if under three teams
+               ship through it.
+BET 2          Rent models, train none, and keep a second
+               vendor's model passing each feature's eval:
+               half an engineer, Rs 30 lakh a year. Wrong in
+               6 months if a feature passes on neither
+               vendor, or a contract makes code or data stay
+               in India: then D, Rs 276 lakh.
+BET 3          A merchant help assistant built like Chhatri.
+               At 5 lakh questions and 50,000 tickets (Rs
+               200 each) a month: tokens Rs 24 lakh a year,
+               two engineers on its on-call Rs 120 lakh, a
+               support lead (Rs 20 lakh a year) on the eval
+               set half time Rs 10 lakh: Rs 154 lakh. Wrong
+               in 6 months if under 95% faithful on a
+               held-out set, or if tickets fall by less
+               than 15% (Rs 180 lakh).
+BET 4          The product: reorder suggestions in the buyer
+               app, ranked by a model trained on our orders,
+               a small model writing each reason. The moat
+               is our orders; the model is rented (Bet 2).
+               Three engineers, Rs 180 lakh; 30 reasons a
+               month to 4 lakh buyers at Rs 0.0084 (300
+               tokens in, 30 out, a fifth of Chhatri's
+               prices), Rs 12 lakh. Our take, 2% of 12 lakh
+               orders a month at Rs 6,000, is Rs 17,280 lakh
+               a year: Rs 192 lakh pays at 1.1% more orders
+               a buyer, not clicks. Wrong in 6 months if a
+               10% holdout (±1% a month at an SD of 3
+               orders, INVENTED) shows under 1.1%.
+WHAT STOPS    Counting accepted suggestions or lines as
+               productivity. Teams signing their own model
+               contracts. Any agent merging to main or
+               changing payment code without a person.
+HOW WE KNOW    Quarterly: teams and spend on the gateway
+               (Bet 1); features with a passing second
+               model (Bet 2); cycle time, change failure.
+               Monthly: Bet 3's faithfulness and tickets;
+               Bet 4's holdout.
+WHO DECIDES    CTO: budgets. Security: a veto on any agent
+               with write access. Developer productivity:
+               the measures.
+GOVERNANCE     One inventory of model uses, kept by the
+               gateway. A new use is signed by its
+               director and security, with an eval set and
+               a budget line; merchant data adds legal.
+               The board, quarterly: spend against plan,
+               AI-caused incidents, the next kill test.
+TALENT         Platform ML owns the gateway, evals and
+               vendors: Bets 1 and 2's two and a half
+               engineers, one hired for evals, the rest
+               grown from the two teams with keys today.
+               Product teams keep their features and eval
+               sets: no new headcount.</pre>
+<p><i>Annotation: up for the pilot's result first, a bet priced with its people, three stops that cost someone, a veto named, who signs a new use. Down: a list of tools.</i></p></div>
+
+<h3>A Principal review of the Chhatri design</h3>
+<p class="for">For: Staff, Principal.</p>
+<p>Bet 3 copies Chhatri; review that design to all six rows of chapter 17's "The review rubric", blocking only what is expensive to reverse.</p>
+<div class="example"><span class="tag">INVENTED example: reviewing the Chhatri design</span>
+<p><b>What I ask, then price.</b> "What does a wrong answer cost?" The team: 1 wrong answer in 50 is acted on, a complaint costing Rs 2,000 to settle (invented). "So each point of faithfulness lost, at 20 lakh questions a month, is 20,000 wrong answers, 400 complaints, Rs 8 lakh a month: the whole token bill. Hence 95%, not 90%."</p>
+<p><b>What I block, and what lifts it.</b> Launch on a set the prompt's authors tuned against: lifts when 50 held-out questions pass both gates and 29 of the 30 reach a person. Policy numbers sent to a provider whose contract lacks Rule 6's safeguards, since sent data cannot be recalled: lifts when legal signs or redaction is proven on all 200. "Rule 6 applies from 13 May 2027 and the provider asks 12 weeks' notice to change its terms (invented), so legal sends the request by 18 Feb 2027, or launch waits for redaction."</p>
+<p><b>Owners, and what would change my mind.</b> "The support lead grows the 200 from each month's escalations; legal owns the contract and the date; the Chhatri team keeps every other choice. A quarter's complaints showing wrong answers rarely acted on would move the gate to 90%."</p>
+<p><b>What I let go.</b> Model, chunk size, the vector store: a day's change behind the version id and the eval. "Approve with the two conditions; the rest is yours."</p></div>
+
+<h2>"How do you use AI at work?"</h2>
+<p class="for">For: all levels.</p>
+<p>Asked even in loops with no tool. Six parts, each pre-empting a follow-up:</p>
+<table><thead><tr><th>Part</th><th>Follow-up it pre-empts</th></tr></thead><tbody>
+<tr><td>One real task</td><td>"Give me an example."</td></tr>
+<tr><td>What went to the tool, and why</td><td>"Why not all of it?"</td></tr>
+<tr><td>How you checked it</td><td>"How do you know it was right?"</td></tr>
+<tr><td>Once it was wrong, or you rejected it</td><td>"Has it misled you?"</td></tr>
+<tr><td>What you own</td><td>"Whose design was it?"</td></tr>
+<tr><td>What you do without it</td><td>"Could you do this alone?"</td></tr>
+</tbody></table>
+<p>Mention confidentiality only if true: no employer code in public tools, or an approved one.</p>
+<div class="example"><span class="tag">INVENTED example</span><p><b>Weak:</b> "I use AI for pretty much everything; it writes most of my code and I review it." "Review it how?" has no answer.</p>
+<p><b>Stronger:</b> "Last month I moved our refund job to a queue consumer. The approved assistant drafted the consumer and retry wrapper, boilerplate. I wrote the idempotency check myself, because a double refund costs money. One duplicate-message test failed: the draft acknowledged the message before the database write; I moved the acknowledgement after the commit. Without the tool the work is slower, not different. This quarter I tagged 14 changes as assistant-drafted; 3 needed rework after review, against 5 of 31 for the rest: too few to call a difference, so I report both numbers, not a win."</p></div>
+<h3>Student version, worked</h3>
+<p class="for">For: Intern, SDE-1.</p>
+<p>Use a college project or internship task, at one-feature scale.</p>
+<div class="example"><span class="tag">INVENTED example: a student answer</span><p>"In my final-year project, a seat-booking app in Spring Boot, the assistant drafted the controller and test setup. I wrote the booking rule myself: two students must never get one seat. My test booked the same seat twice at once; its check-then-insert let both through. A unique constraint on seat and slot fixed it; I own the rule and that test. To learn, I attempt first, ask for a hint, and solve one problem a week with no tool."</p></div>
+<p><b>Senior version, SDE-3.</b> "Your team wants assistants; what do you do?" Give the Mandi situation at one team's scale: the policy, six people for six weeks (six seats, billed for two months, Rs 20,400), 30 closed tasks redone and scored by your tests against the last six weeks' cycle time and rework, a stop if rework rises a third, and "six people cannot prove a speed-up". If you have not run a team, say it is a proposal.</p>
+
+<h2>Preparing with a model without losing the skill</h2>
+<p class="for">For: all levels.</p>
+<p>Answer closed-book against a timer; ask the model for gaps one question at a time, never a rewrite; re-answer a day later with the chat closed and verify its claims by running code. In one school study (Bastani et al., PNAS 2025, via coverage) students who practised with a plain chatbot did worse afterwards than those with none; a hint-only tutor largely removed the harm. The protocol is the author's design.</p>
+
+<h2>The integrity line</h2>
+<p class="for">For: all levels.</p>
+<p>Not stated means not allowed: ask in writing (Move 1). Allowed: use it openly; never submit output you have not read.</p>
+<p><b>AI-run first screens.</b> Some first screens have no person. On Mercor's page an AI interviewer asks role-specific questions for about 20 minutes; video, audio and an AI transcript are kept and cannot be downloaded; an official interview can be retaken up to three times, a retake resets your progress and hiring managers see the count; practice interviews are unlimited and not shared; AI tools only for grammar and wording. Run a practice interview first and answer as you would a person: one example, its number, your part. It wants a camera, your full face and a quiet room; in a shared flat, book both, and a backup connection, the day before.</p>
+
+<div class="verdict"><span class="tag">Takeaway</span><p>A hypothesis before the first prompt, a case the tool did not suggest, your own reason for every line kept, and the rules in writing.</p></div>
+
+<p><b>Practice with an AI:</b> the prompt kit in the appendix has 1 card for this chapter.</p>
+
+<h2 class="src">Sources</h2><div class="sources"><ol>
+<li>Canva Engineering blog (S. Newton), 11 Jun 2025. https://canva.dev/blog/engineering/yes-you-can-use-ai-in-our-interviews, read 31 Oct, 4 Nov and 1 Dec 2026.</li>
+<li>Sonar, AI-use guidelines for interviewing, undated. https://www.sonarsource.com/de/legal/ai-use-guidelines-for-interviewing/, read 31 Oct, 4 Nov and 1 Dec 2026.</li>
+<li>Anthropic, candidate AI guidance, updated 10 Jul 2025. https://www.anthropic.com/candidate-ai-guidance, read 31 Oct and 1 Dec 2026.</li>
+<li>Moneywise via Yahoo Finance, 14 May 2026, citing Business Insider (original not read). https://finance.yahoo.com/sectors/technology/articles/asking-kid-math-test-without-151500986.html, read 31 Oct 2026.</li>
+<li>404 Media (J. Koebler), 29 Jul 2025, paywalled, visible text read. https://www.404media.co/meta-is-going-to-let-job-candidates-use-ai-during-coding-tests/, read 31 Oct 2026.</li>
+<li>IT Pro, 14 Mar 2025, citing Business Insider. https://itpro.com/business/careers-and-training/amazon-bans-ai-tools-during-job-interviews, read 31 Oct 2026.</li>
+<li>Anthropic, Claude Code docs, "Permission modes". https://code.claude.com/docs/en/permission-modes, read 2 Nov 2026. Cursor, docs, Agent overview. https://cursor.com/docs/agent/overview, read 2 Nov 2026.</li>
+<li>Anthropic, Claude docs, tool use overview. https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview, read 31 Oct 2026. OpenAI, API docs, function calling. https://developers.openai.com/api/docs/guides/function-calling, read 31 Oct 2026.</li>
+<li>Anthropic, Claude docs, "Prompt caching". https://platform.claude.com/docs/en/build-with-claude/prompt-caching, read 2 and 4 Nov 2026.</li>
+<li>OWASP GenAI Security Project, "LLM01:2025 Prompt Injection". https://genai.owasp.org/llmrisk/llm01-prompt-injection/, read 1 Nov 2026. S. Willison, "The lethal trifecta for AI agents", 16 Jun 2025, https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/, practitioner post, read 1 Nov 2026.</li>
+<li>Yao et al., "ReAct: Synergizing Reasoning and Acting in Language Models", arXiv 2210.03629, 2022; Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models", arXiv 2106.09685, 2021; O. Ovadia et al., "Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs", arXiv 2312.05934, 2023; abstracts read 8 Nov 2026 (Yao, Hu) and 7 Nov 2026 (Ovadia).</li>
+<li>Model Context Protocol, specification 2025-06-18, "Security and Trust &amp; Safety". https://modelcontextprotocol.io/specification/2025-06-18, read 7 Nov 2026.</li>
+<li>Bastani et al., "Generative AI Without Guardrails Can Harm Learning", <i>PNAS</i> 122 (26), 2025, doi 10.1073/pnas.2422633122; figures from coverage: Knowledge at Wharton, 27 Aug 2024, https://knowledge.wharton.upenn.edu/article/without-guardrails-generative-ai-can-harm-education/, read 8 Nov 2026; journal page not opened.</li>
+<li>Mercor, talent docs, AI interview, undated. https://talent.docs.mercor.com/support/ai-interview.md, read 31 Oct and 1 Dec 2026.</li>
+<li>S. Peng et al., "The Impact of AI on Developer Productivity: Evidence from GitHub Copilot", arXiv 2302.06590, 2023, abstract read 4 Nov 2026. J. Becker et al. (METR), "Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity", arXiv 2507.09089, 2025, abstract read 4 Nov 2026.</li>
+<li>Digital Personal Data Protection Rules, 2025, G.S.R. 846(E), 13 Nov 2025, Rule 6 and the commencement dates, as reproduced at https://www.dpdpa.in/dpdpa_rules_2025/Rule_6.htm and Rule_0.htm, read 4 Nov 2026 (a mirror; the Gazette copy was not opened).</li>
+<li>Hiring pages with no AI policy: Google, "How we hire", https://www.google.com/about/careers/applications/how-we-hire/; Meta, SWE onsite prep, https://www.metacareers.com/swe-prep-onsite/; Amazon, interview loop, https://atoz.amazon/en-us/jobs/hiring-process/interview-loop (amazon.jobs redirects there; its interview-prep page returned 404); all read 1 Dec 2026.</li>
+<li>Not verified: any Indian firm's AI round; Meta, Google and Amazon formats beyond the coverage; provider prices and rate limits; GPU memory, bandwidth and speed. All else here is the author's INVENTED construct. Both worked rounds' Java passed all checks with <code>java --source 21</code> (JDK 25), 4, 8 and 9 Nov 2026.</li>
+</ol></div>

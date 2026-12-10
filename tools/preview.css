@@ -1,0 +1,27 @@
+:root { --ink: #0d1230; --mute: #566080; --line: #dadff0; --soft: #f3f5f9; --accent: #1e3bd4; --warn: #b25507; color-scheme: light; }
+body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+main { max-width: 44rem; margin: 0 auto; padding: 24px 16px 80px; }
+h2 { margin-top: 2em; font-size: 1.5rem; line-height: 1.2; } h3 { margin-top: 1.6em; } .lede { font-size: 1.15rem; }
+code, pre { font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; } pre { background: var(--soft); padding: 12px; border-radius: 8px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; } th { background: var(--soft); }
+td.num { text-align: right; font-variant-numeric: tabular-nums; } td.box { width: 1.4em; }
+.callout, .example, .ask, .verdict { margin: 1.2em 0; padding: 12px 16px; border-radius: 10px; background: var(--soft); }
+.callout { box-shadow: inset 4px 0 0 var(--accent); } .callout.warn { box-shadow: inset 4px 0 0 var(--warn); }
+.example { background: none; outline: 2px dashed var(--line); } .verdict { background: var(--ink); color: #fff; }
+.tag { display: block; font: 700 12px/1.4 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.verdict .tag { color: #fff; } .callout.warn .tag { color: var(--warn); }
+figure { margin: 1.4em 0; } figure svg { display: block; width: 100%; height: auto; } figcaption { font-size: 13.5px; color: var(--mute); margin-top: 6px; }
+figure.fig svg text { font: 11px system-ui, sans-serif; fill: var(--ink); }
+figure.fig svg .ln { stroke: var(--ink); stroke-width: 1; fill: none; } figure.fig svg .ac { stroke: var(--accent); stroke-width: 1.4; fill: none; }
+figure.fig svg .fl { fill: var(--soft); stroke: var(--ink); stroke-width: 1; } figure.fig svg .fa { fill: var(--accent); }
+figure.fig.sm svg { width: 78%; margin: 0 auto; }
+h2.src { font-size: 1.1rem; } .sources { font-size: 13.5px; color: var(--mute); overflow-wrap: anywhere; }
+/* scenes: every part shown at once (the site draws them one at a time) */
+figure.scene { max-width: 520px; margin: 30px auto; padding: 16px; border-radius: 20px; box-shadow: inset 0 0 0 1.5px var(--line); }
+figure.scene svg { font: 17px/1.2 system-ui, sans-serif; color: var(--ink); overflow: visible; }
+figure.scene svg :is(path, line, polyline, rect, circle, ellipse) { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+figure.scene svg .fill { fill: color-mix(in oklab, currentColor 16%, transparent); } figure.scene svg .solid { fill: currentColor; }
+figure.scene svg .thick { stroke-width: 9; } figure.scene svg .dash { stroke-dasharray: 5 7; } figure.scene svg text { fill: currentColor; stroke: none; }
+figure.scene svg .sm { font-size: 14px; } figure.scene svg .big { font-size: 24px; } figure.scene ol { font-size: 15px; }
+.c-code { color: #2b4eff; } .c-sd { color: #b5309f; } .c-beh { color: #b25507; } .c-go { color: #0e7a52; } .c-mute { color: #566080; } .c-miss { color: #b42318; } .c-ink { color: var(--ink); }

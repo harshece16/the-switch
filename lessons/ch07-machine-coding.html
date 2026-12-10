@@ -1,0 +1,1589 @@
+<!-- title: Machine coding and low-level design | blurb: The machine-coding round in Java 21: what you hand over, a vague prompt, one complete tested parking lot driven from stdin, the new-requirement follow-up, a seat hold as a state machine, a tic-tac-toe build with undo, concurrency with one lock and with none, a rate limiter, a notification broker, a worked Staff review and versioning across services, the Staff bar with two review drills, a 45-minute design-only script with persistence, and a timed drill. -->
+
+<p class="lede">A machine-coding round asks you to build a small program that runs, in your own editor, under a clock, from a one-page problem such as a parking lot. Someone then reads the code for three things: the core use cases run from a driver, each class has one job with its behaviour next to its data, and a new requirement lands without rewriting what works. Patterns serve the third; none is a goal. One parking lot runs through the chapter, from first run to threads; a seat hold, tic-tac-toe, an expiring cache and a notification broker show four other shapes. All code is Java 21 and was run.</p>
+
+<div class="callout levels"><span class="tag">Read this if you are</span>
+<p><b>Intern:</b> skim · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skip</p>
+<p>Skim means: the lede, the figures, the tables and the sections marked for your level. Staff: read it if your loop has this round. Skip: a Principal loop has no machine coding (author's estimate, not measured); its design review is chapter 17, "How the loop differs", and chapter 11. Principal: if a loop has an LLD or code-design round anyway, read this chapter as Staff (chapter 17 says the same), then "The Staff bar, and two review drills". The coding round is chapter 7.</p></div>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>General information, not career advice, and no guarantee of any result. No employer publishes its machine-coding rubric, so how rounds run and are marked is the author's judgement, labelled; every example is invented.</p></div>
+
+<h2>What you hand over, and the clock</h2>
+
+<p>You hand over a project folder: models, the one rule that varies behind an interface, exceptions, a driver that calls each use case and prints the result, and checks that fail loudly. Figure 9.1 is the plan for 90 minutes; for 45, shrink each stretch. Two rules always hold: run the code after every must-have, not once at the end; and in the first ten minutes write the scope in five lines, saying aloud what is out. The last eight minutes are five lines of notes: in, out, the one pattern and why, ceilings, how to run.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 126" role="img" aria-label="Timeline of a 90 minute machine coding round in six segments"><defs><marker id="xo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="xa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="xc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><text x="10" y="16" font-size="8.5" text-anchor="start" fill="#14171f" font-weight="700">The 90 minutes, drawn to scale (every 6 pixels is one minute)</text><rect x="10.0" y="30" width="60.0" height="34" fill="#f3f5f9" stroke="#14171f"/><text x="40.0" y="50" font-size="7.5" text-anchor="middle" fill="#14171f">0-10</text><rect x="70.0" y="30" width="60.0" height="34" fill="#f3f5f9" stroke="#14171f"/><text x="100.0" y="50" font-size="7.5" text-anchor="middle" fill="#14171f">10-20</text><rect x="130.0" y="30" width="210.0" height="34" fill="#1e3bd4" stroke="#14171f"/><text x="235.0" y="50" font-size="8.5" text-anchor="middle" fill="#fff" style="fill:#fff">Must-haves, run after each</text><rect x="340.0" y="30" width="90.0" height="34" fill="#f3f5f9" stroke="#14171f"/><text x="385.0" y="50" font-size="8.5" text-anchor="middle" fill="#14171f">Error paths</text><rect x="430.0" y="30" width="72.0" height="34" fill="#f3f5f9" stroke="#14171f"/><text x="466.0" y="50" font-size="8.5" text-anchor="middle" fill="#14171f">Extension</text><rect x="502.0" y="30" width="48.0" height="34" fill="#f3f5f9" stroke="#14171f"/><text x="526.0" y="50" font-size="7.5" text-anchor="middle" fill="#14171f">82-90</text><polyline points="40.0,64 40.0,72" fill="none" stroke="#14171f" stroke-width="1"/><text x="40.0" y="82" font-size="7.5" text-anchor="middle" fill="#14171f">Clarify, scope</text><polyline points="100.0,64 100.0,84" fill="none" stroke="#14171f" stroke-width="1"/><text x="100.0" y="94" font-size="7.5" text-anchor="middle" fill="#14171f">Models, stubs</text><polyline points="385.0,64 385.0,72" fill="none" stroke="#14171f" stroke-width="1"/><text x="385.0" y="82" font-size="7.5" text-anchor="middle" fill="#14171f">Errors</text><polyline points="466.0,64 466.0,84" fill="none" stroke="#14171f" stroke-width="1"/><text x="466.0" y="94" font-size="7.5" text-anchor="middle" fill="#14171f">Extend</text><polyline points="526.0,64 526.0,72" fill="none" stroke="#14171f" stroke-width="1"/><text x="526.0" y="82" font-size="7.5" text-anchor="middle" fill="#14171f">Clean</text><text x="10" y="118" font-size="7.5" text-anchor="start" fill="#14171f">Minute marks: 0, 10, 20, 55, 70, 82, 90. The lot is built through the extension; typing stops at 82.</text></svg><figcaption>Figure 9.1. The 90-minute plan (author's estimate, not measured; no company's rule).</figcaption></figure>
+
+<div class="example"><span class="tag">INVENTED example: weak vs strong answer</span>
+<p>Minute 60 of 90 on the parking lot: version one runs; the monthly pass and the lock are both unstarted.</p>
+<p><b>Weak:</b> "I'll finish the thread-safety first, then the pass." At minute 88 neither runs, the driver throws, and the notes are never written.</p>
+<p><b>Strong:</b> "Minute 60. Version one runs; the pass and the lock are open. The pass is the likelier request, so the lock shrinks to one <code>synchronized</code> on <code>park</code> and <code>leave</code>, with a comment naming the ceiling. Pass first, typing stops at 82."</p>
+<p><i>Annotation: the cut is said aloud, chosen by what will be asked, and leaves running code with a stated ceiling.</i></p></div>
+
+<h2>A vague prompt: questions before code</h2>
+
+<p>Author's judgement (not measured): some rounds hand you one line, and early marks go to whoever turns it into questions that decide the design, with a default for each.</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>The whole prompt: "Build the discount part of a food-ordering app." The candidate takes two minutes and asks before drawing anything.</p>
+<table>
+<thead><tr><th>Question</th><th>What it decides</th><th>If the interviewer shrugs, I assume</th></tr></thead>
+<tbody>
+<tr><td>Percent, flat, free delivery, first order only?</td><td>The size of the <code>Coupon</code> interface</td><td>Percent with a cap, flat with a minimum</td></tr>
+<tr><td>Can two discounts apply to one order?</td><td>One coupon, or a list with an order</td><td>One per order; stacking is the follow-up</td></tr>
+<tr><td>Rupees with decimals, or whole paise?</td><td>The type of every amount, rounding</td><td>Whole paise in a <code>long</code>, percent floors</td></tr>
+<tr><td>One process or several servers?</td><td>Whether a lock is enough</td><td>One process; I say what changes with two</td></tr>
+</tbody></table>
+<p>Then four spoken lines: "One coupon per order, whole paise, no per-user limits, one process. Out: tax, stock, payment. The discount rule varies, so that is the interface. Stop me if any of this is wrong." <i>Signal: each question is tied to a class or a type, not asked for comfort; the defaults are written down, so an unanswered question costs nothing.</i></p></div>
+
+<h2>One complete design: a parking lot</h2>
+
+<p class="for">For: Intern to Staff.</p>
+
+<p>The problem is invented. A lot has small, medium and large spots (the code also declares XL, to show what adding a size costs). A bike fits any spot, a car needs medium or large, a truck needs large. On exit it charges Rs 10, 20 or 40 per started hour for a bike, car or truck, minimum one hour. Money is integer paise; time is passed in as whole minutes, so tests are deterministic. In scope: park, leave, free count, swappable pricing, refusal of a full lot and of an unknown ticket. Said aloud as out of scope: payment methods, persistence, cameras, several floors and gates, and threads.</p>
+
+<figure class="fig sm"><svg style="width:62%;display:block;margin:0 auto" viewBox="0 0 560 452" role="img" aria-label="Class diagram of the parking lot: nine of the ten types of version one and their relations; the tenth, Reason, is named in the caption"><defs><marker id="co" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="ca" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="cc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><rect class="fl" x="10" y="10" width="160" height="54" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="90.0" y="21" font-size="7.5" text-anchor="middle" fill="#14171f">interface</text><text x="90.0" y="31" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">PricingStrategy</text><line x1="10" y1="35" x2="170" y2="35" stroke="#14171f" stroke-width="0.6"/><text x="15" y="45.0" font-size="8" fill="#14171f">fee(vehicle, mins) -&gt; paise</text><rect class="fl" x="10" y="118" width="160" height="54" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="90.0" y="129" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">HourlyRate</text><line x1="10" y1="133" x2="170" y2="133" stroke="#14171f" stroke-width="0.6"/><text x="15" y="143.0" font-size="8" fill="#14171f">switch: paise per hour</text><text x="15" y="152.5" font-size="8" fill="#14171f">fee(vehicle, minutes)</text><rect class="fa" x="200" y="100" width="160" height="86" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="280.0" y="111" font-size="9" font-weight="700" text-anchor="middle" fill="#fff" style="fill:#fff">ParkingLot</text><line x1="200" y1="115" x2="360" y2="115" stroke="#fff" stroke-width="0.6"/><text x="205" y="125.0" font-size="8" fill="#fff" style="fill:#fff">spots: List&lt;Spot&gt;</text><text x="205" y="134.5" font-size="8" fill="#fff" style="fill:#fff">pricing: PricingStrategy</text><text x="205" y="144.0" font-size="8" fill="#fff" style="fill:#fff">tickets: TicketRepository</text><text x="205" y="153.5" font-size="8" fill="#fff" style="fill:#fff">rule: sizes per vehicle</text><text x="205" y="163.0" font-size="8" fill="#fff" style="fill:#fff">park, leave, freeCount</text><rect class="fl" x="395" y="10" width="150" height="68" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="470.0" y="21" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">Spot</text><line x1="395" y1="25" x2="545" y2="25" stroke="#14171f" stroke-width="0.6"/><text x="400" y="35.0" font-size="8" fill="#14171f">spotId</text><text x="400" y="44.5" font-size="8" fill="#14171f">size: SpotSize</text><text x="400" y="54.0" font-size="8" fill="#14171f">occupiedBy: id or null</text><line x1="395" y1="59" x2="545" y2="59" stroke="#14171f" stroke-width="0.6"/><text x="400" y="70.0" font-size="8" fill="#14171f">isFree, take, free</text><rect class="fl" x="395" y="95" width="150" height="34" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="470.0" y="106" font-size="7.5" text-anchor="middle" fill="#14171f">enum</text><text x="470.0" y="116" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">SpotSize</text><line x1="395" y1="120" x2="545" y2="120" stroke="#14171f" stroke-width="0.6"/><text x="400" y="130.0" font-size="8" fill="#14171f">SMALL MEDIUM LARGE XL</text><rect class="fl" x="200" y="240" width="160" height="58" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="280.0" y="251" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">TicketRepository</text><line x1="200" y1="255" x2="360" y2="255" stroke="#14171f" stroke-width="0.6"/><text x="205" y="265.0" font-size="8" fill="#14171f">rows: id -&gt; Ticket</text><text x="205" y="274.5" font-size="8" fill="#14171f">add, get, remove, size</text><rect class="fl" x="395" y="240" width="150" height="70" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="470.0" y="251" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">Ticket</text><line x1="395" y1="255" x2="545" y2="255" stroke="#14171f" stroke-width="0.6"/><text x="400" y="265.0" font-size="8" fill="#14171f">ticketId</text><text x="400" y="274.5" font-size="8" fill="#14171f">vehicle: VehicleType</text><text x="400" y="284.0" font-size="8" fill="#14171f">spotId</text><text x="400" y="293.5" font-size="8" fill="#14171f">entryMin (record)</text><rect class="fl" x="395" y="352" width="150" height="34" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="470.0" y="363" font-size="7.5" text-anchor="middle" fill="#14171f">enum</text><text x="470.0" y="373" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">VehicleType</text><line x1="395" y1="377" x2="545" y2="377" stroke="#14171f" stroke-width="0.6"/><text x="400" y="387.0" font-size="8" fill="#14171f">BIKE, CAR, TRUCK</text><rect class="fl" x="10" y="320" width="186" height="30" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="103.0" y="331" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">ParkingError(reason)</text><polyline points="90,118 90,64" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#co)"/><text x="94" y="94" font-size="7.5" text-anchor="start" fill="#14171f">realises</text><polyline points="200,112 185,112 185,37 170,37" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#ca)"/><text x="176" y="24" font-size="7.5" text-anchor="end" fill="#14171f">injected</text><path d="M355,122 L360,118 L365,122 L360,126 Z" fill="#fff" stroke="#14171f" stroke-width="1"/><polyline points="365,122 380,122 380,40 395,40" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#ca)"/><text x="371" y="80" font-size="7.5" text-anchor="end" fill="#14171f">1..*</text><polyline points="470,78 470,95" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#ca)"/><path d="M275,190 L280,186 L285,190 L280,194 Z" fill="#fff" stroke="#14171f" stroke-width="1"/><polyline points="280,194 280,240" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#ca)"/><text x="286" y="220" font-size="7.5" text-anchor="start" fill="#14171f">1</text><polyline points="360,172 380,172 380,255 395,255" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#ca)"/><text x="375" y="212" font-size="7.5" text-anchor="end" fill="#14171f">creates</text><polyline points="360,285 395,285" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#ca)"/><text x="377" y="280" font-size="7.5" text-anchor="middle" fill="#14171f">0..*</text><polyline points="470,310 470,352" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#ca)"/><polyline points="545,28 554,28 554,262 545,262" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#ca)"/><text x="553" y="150" font-size="7.5" text-anchor="end" fill="#14171f">by id</text><polyline points="215,186 103,320" fill="none" stroke="#14171f" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#ca)"/><text x="150" y="262" font-size="7.5" text-anchor="start" fill="#14171f">throws</text><text x="215" y="402" font-size="7.5" text-anchor="start" fill="#14171f">Legend (UML): hollow diamond = aggregation, parts</text><text x="215" y="414" font-size="7.5" text-anchor="start" fill="#14171f">made outside and passed in; 1, 1..*, 0..* = how many;</text><text x="215" y="426" font-size="7.5" text-anchor="start" fill="#14171f">dashed = depends on, or realises (hollow head);</text><text x="215" y="438" font-size="7.5" text-anchor="start" fill="#14171f">solid hollow head = is-a; open head = refers to.</text></svg><figcaption>Figure 9.2. The design (version one). A spot holds its ticket by id, so spot and ticket never point at each other. One error type carries a reason (enum Reason: LOT_FULL, UNKNOWN_TICKET, BAD_EXIT, SPOT_MISSING).</figcaption></figure>
+
+<p>Which sizes a vehicle may use is a table, smallest first, not a comparison of enum positions, which breaks silently when a size is added; with the table, XL was one constant and one name per row.</p>
+
+<h3>The code</h3>
+
+<p>One file, run with <code>java --source 21 ParkingLot.java</code>. The checks throw <code>AssertionError</code>, so no flag is needed.</p>
+
+<pre>import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ParkingLot {
+  enum VehicleType { BIKE, CAR, TRUCK }
+  enum SpotSize { SMALL, MEDIUM, LARGE, XL }
+  enum Reason { LOT_FULL, UNKNOWN_TICKET, BAD_EXIT, SPOT_MISSING }
+
+  /** The one error the driver catches; reason says which. */
+  static class ParkingError extends RuntimeException {
+    final Reason reason;
+    ParkingError(Reason reason, String msg) {
+      super(msg);
+      this.reason = reason;
+    }
+  }
+
+  interface PricingStrategy {
+    long fee(VehicleType vehicle, int minutes); // paise
+  }
+
+  /** Rs 10 / 20 / 40 per started hour, minimum one hour. */
+  static class HourlyRate implements PricingStrategy {
+    public long fee(VehicleType vehicle, int minutes) {
+      long hours = Math.max(1, (minutes + 59L) / 60); // long: no wrap
+      // no default branch: a new VehicleType will not compile here
+      long perHour = switch (vehicle) {
+        case BIKE -&gt; 1000;
+        case CAR -&gt; 2000;
+        case TRUCK -&gt; 4000;
+      };
+      return Math.multiplyExact(perHour, hours); // throws, never wraps
+    }
+  }
+
+  /** Sizes a vehicle may use, smallest first. No ordinal compares. */
+  static Map&lt;VehicleType, List&lt;SpotSize&gt;&gt; defaultRule() {
+    var r = new EnumMap&lt;VehicleType, List&lt;SpotSize&gt;&gt;(VehicleType.class);
+    r.put(VehicleType.BIKE, List.of(SpotSize.SMALL, SpotSize.MEDIUM,
+        SpotSize.LARGE, SpotSize.XL));
+    r.put(VehicleType.CAR, List.of(SpotSize.MEDIUM, SpotSize.LARGE,
+        SpotSize.XL));
+    r.put(VehicleType.TRUCK, List.of(SpotSize.LARGE, SpotSize.XL));
+    return r;
+  }
+
+  static class Spot {
+    final String spotId;
+    final SpotSize size;
+    private String occupiedBy; // ticket id, null when free
+    Spot(String spotId, SpotSize size) {
+      this.spotId = spotId;
+      this.size = size;
+    }
+    boolean isFree() { return occupiedBy == null; }
+    void take(String ticketId) { occupiedBy = ticketId; }
+    void free() { occupiedBy = null; }
+  }
+
+  record Ticket(String ticketId, VehicleType vehicle, String spotId,
+                int entryMin) {}
+
+  static class TicketRepository {
+    private final Map&lt;String, Ticket&gt; rows = new HashMap&lt;&gt;();
+    void add(Ticket t) { rows.put(t.ticketId(), t); }
+    Ticket get(String id) {
+      Ticket t = rows.get(id);
+      if (t == null) {
+        throw new ParkingError(Reason.UNKNOWN_TICKET, id);
+      }
+      return t;
+    }
+    void remove(String id) { rows.remove(id); }
+    int size() { return rows.size(); }
+  }
+
+  private final List&lt;Spot&gt; spots;
+  private final PricingStrategy pricing;
+  private final Map&lt;VehicleType, List&lt;SpotSize&gt;&gt; rule;
+  private final TicketRepository tickets;
+  private int nextId = 1;
+
+  ParkingLot(List&lt;Spot&gt; spots, PricingStrategy pricing,
+      Map&lt;VehicleType, List&lt;SpotSize&gt;&gt; rule, TicketRepository tickets) {
+    if (List.of(VehicleType.values()).stream()   // every type, some size
+        .anyMatch(v -&gt; rule.getOrDefault(v, List.of()).isEmpty())) {
+      throw new IllegalArgumentException("rule misses a vehicle type");
+    }
+    this.spots = spots;
+    this.pricing = pricing;
+    this.rule = rule;
+    this.tickets = tickets;
+  }
+
+  private Spot findSpot(VehicleType vehicle) {
+    for (SpotSize size : rule.get(vehicle)) { // smallest allowed first
+      for (Spot s : spots) {
+        if (s.isFree() &amp;&amp; s.size == size) return s;
+      }
+    }
+    throw new ParkingError(Reason.LOT_FULL, "no free spot for " + vehicle);
+  }
+
+  Ticket park(VehicleType vehicle, int nowMin) {
+    if (nowMin &lt; 0) throw new IllegalArgumentException("time &lt; 0");
+    Spot spot = findSpot(vehicle);          // every check first
+    var ticket = new Ticket("T" + nextId++, vehicle, spot.spotId, nowMin);
+    spot.take(ticket.ticketId());           // then the only mutations
+    tickets.add(ticket);
+    return ticket;
+  }
+
+  long leave(String ticketId, int nowMin) {
+    Ticket t = tickets.get(ticketId);       // UNKNOWN_TICKET
+    if (nowMin &lt; t.entryMin()) {
+      throw new ParkingError(Reason.BAD_EXIT, "exit before entry");
+    }
+    long fee = pricing.fee(t.vehicle(), nowMin - t.entryMin());
+    Spot spot = spotById(t.spotId());       // SPOT_MISSING, still a check
+    spot.free();                            // then the only mutations
+    tickets.remove(ticketId);
+    return fee;
+  }
+
+  private Spot spotById(String id) {
+    for (Spot s : spots) if (s.spotId.equals(id)) return s;
+    throw new ParkingError(Reason.SPOT_MISSING, id);
+  }
+
+  int freeCount() {
+    int n = 0;
+    for (Spot s : spots) if (s.isFree()) n++;
+    return n;
+  }
+</pre>
+
+<p><code>findSpot</code> walks sizes smallest first, so a bike takes a large spot only when no smaller one is free. <code>(minutes + 59L) / 60</code> counts started hours in integers, so no floating point touches money; the fee is whole paise in a <code>long</code>, because an <code>int</code> wraps: a truck leaving at minute 999,999,999 was charged -2,052,808,736 paise. <code>Math.multiplyExact</code> throws rather than wrap if a later rule multiplies further, and <code>park</code> refuses a negative time, so a stay never goes below zero.</p>
+
+<p>Two guards cover a new vehicle type such as SCOOTER: the <code>switch</code> in <code>HourlyRate</code> has no default, so the file will not compile without a rate, and the constructor refuses a size table that misses a type or gives it no size, where <code>park</code> would throw NullPointerException, or refuse that vehicle as LOT_FULL with spots free.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 120" role="img" aria-label="Flow of the leave method: checks before mutations"><defs><marker id="wo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#14171f" stroke-width="1"/></marker><marker id="wa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker><marker id="wc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#1e3bd4" stroke-width="1.2"/></marker></defs><text x="10" y="14" font-size="8.5" text-anchor="start" fill="#14171f" font-weight="700">leave(): every check first, then the only changes</text><rect class="fl" x="10" y="28" width="120" height="40" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="70.0" y="39" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">get ticket</text><line x1="10" y1="43" x2="130" y2="43" stroke="#14171f" stroke-width="0.6"/><text x="15" y="53.0" font-size="8" fill="#14171f">raises UNKNOWN_TICKET</text><rect class="fl" x="150" y="28" width="120" height="40" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="210.0" y="39" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">exit &gt;= entry?</text><line x1="150" y1="43" x2="270" y2="43" stroke="#14171f" stroke-width="0.6"/><text x="155" y="53.0" font-size="8" fill="#14171f">raises BAD_EXIT</text><polyline points="130,48 150,48" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#wa)"/><rect class="fl" x="290" y="28" width="120" height="40" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="350.0" y="39" font-size="9" font-weight="700" text-anchor="middle" fill="#14171f">price, find spot</text><line x1="290" y1="43" x2="410" y2="43" stroke="#14171f" stroke-width="0.6"/><text x="295" y="53.0" font-size="8" fill="#14171f">raises SPOT_MISSING</text><polyline points="270,48 290,48" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#wa)"/><rect x="10" y="26" width="400" height="44" fill="none" stroke="#14171f" stroke-dasharray="4 3"/><text x="210" y="82" font-size="8" text-anchor="middle" fill="#14171f">checks: if any fails, nothing has changed</text><rect class="fa" x="430" y="28" width="120" height="40" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="490.0" y="39" font-size="9" font-weight="700" text-anchor="middle" fill="#fff" style="fill:#fff">free, remove</text><line x1="430" y1="43" x2="550" y2="43" stroke="#fff" stroke-width="0.6"/><text x="435" y="53.0" font-size="8" fill="#fff" style="fill:#fff">the only mutations</text><polyline points="410,48 430,48" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#wa)"/><text x="10" y="108" font-size="7.5" text-anchor="start" fill="#14171f">return fee last. A raise anywhere on the left leaves the lot exactly as it was.</text></svg><figcaption>Figure 9.3. The rule the tests pin down: nothing changes until every check has passed.</figcaption></figure>
+
+<p>Figure 9.3 is "validate before mutate": mark each line check or change; a check after a change is the bug. Easy to miss is the spot lookup in <code>leave</code>, which fails if the ticket store and the spot list disagree, say after a restore.</p>
+
+<pre>  // ---- driver and tests (same file, so checks can read private fields)
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new AssertionError(msg);
+  }
+
+  static void expect(Reason why, Runnable r) {
+    try {
+      r.run();
+    } catch (ParkingError e) {
+      if (e.reason == why) return;
+      throw new AssertionError("wrong reason " + e.reason);
+    }
+    throw new AssertionError("no error, wanted " + why);
+  }
+
+  static ParkingLot lot(SpotSize... sizes) {
+    var spots = new ArrayList&lt;Spot&gt;();
+    for (int i = 0; i &lt; sizes.length; i++) {
+      spots.add(new Spot("P" + i, sizes[i]));
+    }
+    return new ParkingLot(spots, new HourlyRate(), defaultRule(),
+        new TicketRepository());
+  }
+
+  static void demo() {
+    var lot = new ParkingLot(List.of(new Spot("S1", SpotSize.SMALL),
+        new Spot("M1", SpotSize.MEDIUM), new Spot("L1", SpotSize.LARGE)),
+        new HourlyRate(), defaultRule(), new TicketRepository());
+    var bike = lot.park(VehicleType.BIKE, 0);
+    var car = lot.park(VehicleType.CAR, 10);
+    System.out.println("bike -&gt; " + bike.spotId() + " | car -&gt; "
+        + car.spotId() + " | free: " + lot.freeCount());
+    var truck = lot.park(VehicleType.TRUCK, 20);
+    System.out.println("truck -&gt; " + truck.spotId() + " | free: "
+        + lot.freeCount());
+    try {
+      lot.park(VehicleType.CAR, 30);
+    } catch (ParkingError e) {
+      System.out.println("refused: " + e.getMessage());
+    }
+    long fee = lot.leave(car.ticketId(), 100);
+    System.out.println("car left after 90 min, fee paise: " + fee
+        + " | free: " + lot.freeCount());
+    try {
+      lot.leave("T99", 101);
+    } catch (ParkingError e) {
+      System.out.println("unknown ticket: " + e.getMessage());
+    }
+  }
+
+  static void tests() {
+    // bike takes the smallest fitting spot
+    check(lot(SpotSize.LARGE, SpotSize.SMALL).park(VehicleType.BIKE, 0)
+        .spotId().equals("P1"), "smallest fitting");
+    // truck needs LARGE or XL
+    expect(Reason.LOT_FULL, () -&gt; lot(SpotSize.MEDIUM)
+        .park(VehicleType.TRUCK, 0));
+    // a full lot refuses and changes nothing
+    var full = lot(SpotSize.MEDIUM);
+    var first = full.park(VehicleType.CAR, 0);
+    expect(Reason.LOT_FULL, () -&gt; full.park(VehicleType.CAR, 5));
+    check(full.tickets.size() == 1, "ticket count");
+    check(!full.spots.get(0).isFree(), "spot still taken");
+    // fee, free, and the one-hour minimum
+    var l2 = lot(SpotSize.MEDIUM, SpotSize.SMALL);
+    var t2 = l2.park(VehicleType.CAR, 0);
+    check(l2.leave(t2.ticketId(), 90) == 4000, "90 min car");
+    check(l2.freeCount() == 2, "freed");
+    var t3 = l2.park(VehicleType.BIKE, 0);
+    check(l2.leave(t3.ticketId(), 1) == 1000, "minimum hour");
+    // a stay near the int limit: long paise, no wrap, never negative
+    var l3 = lot(SpotSize.LARGE);
+    var t5 = l3.park(VehicleType.TRUCK, 0);
+    check(l3.leave(t5.ticketId(), Integer.MAX_VALUE) == 143_165_580_000L,
+        "no overflow");
+    try {                                   // and a negative time is input
+      lot(SpotSize.SMALL).park(VehicleType.BIKE, -1);
+      throw new AssertionError("negative time accepted");
+    } catch (IllegalArgumentException expected) { }
+    // unknown ticket and exit before entry keep state
+    var l4 = lot(SpotSize.SMALL);
+    var t4 = l4.park(VehicleType.BIKE, 50);
+    expect(Reason.UNKNOWN_TICKET, () -&gt; l4.leave("T404", 60));
+    expect(Reason.BAD_EXIT, () -&gt; l4.leave(t4.ticketId(), 10));
+    check(l4.freeCount() == 0 &amp;&amp; l4.tickets.size() == 1, "kept state");
+    // pricing is swappable: a lambda is a strategy
+    var l6 = new ParkingLot(List.of(new Spot("P0", SpotSize.SMALL)),
+        (v, m) -&gt; 500, defaultRule(), new TicketRepository());
+    var t6 = l6.park(VehicleType.BIKE, 0);
+    check(l6.leave(t6.ticketId(), 999) == 500, "flat fee");
+    // XL works through the rule table; a bike still prefers SMALL
+    check(lot(SpotSize.XL).park(VehicleType.TRUCK, 0)
+        .spotId().equals("P0"), "xl");
+    check(lot(SpotSize.XL, SpotSize.SMALL).park(VehicleType.BIKE, 0)
+        .spotId().equals("P1"), "pref");
+    // leave fails on a missing spot BEFORE mutating anything
+    var repo = new TicketRepository();
+    repo.add(new Ticket("T7", VehicleType.CAR, "GHOST", 0));
+    var l9 = new ParkingLot(new ArrayList&lt;&gt;(List.of(
+        new Spot("P0", SpotSize.MEDIUM))), new HourlyRate(),
+        defaultRule(), repo);
+    expect(Reason.SPOT_MISSING, () -&gt; l9.leave("T7", 30));
+    check(repo.size() == 1 &amp;&amp; l9.freeCount() == 1, "failed leave");
+    // a rule that gives a type no size is refused at start-up
+    var partial = new EnumMap&lt;VehicleType, List&lt;SpotSize&gt;&gt;(defaultRule());
+    partial.put(VehicleType.TRUCK, List.of());
+    try {
+      new ParkingLot(List.of(), new HourlyRate(), partial,
+          new TicketRepository());
+      throw new AssertionError("partial rule accepted");
+    } catch (IllegalArgumentException expected) { }
+  }
+
+  public static void main(String[] args) {
+    demo();
+    tests();
+    System.out.println("tests passed");
+  }
+}
+</pre>
+
+<h3>The run</h3>
+
+<p>Exit status 0; the driver prints:</p>
+
+<pre>bike -&gt; S1 | car -&gt; M1 | free: 1
+truck -&gt; L1 | free: 0
+refused: no free spot for CAR
+car left after 90 min, fee paise: 4000 | free: 1
+unknown ticket: T99
+tests passed
+</pre>
+
+<p>Ceilings to say aloud, unprompted: search and mutation are two steps, so this lot is not thread-safe; <code>findSpot</code> and <code>spotById</code> scan lists, wrong for thousands of spots; time is an argument, where a real system injects a clock like it injects pricing.</p>
+
+<h2>"Now add X": a requirement that moves the design</h2>
+
+<p class="for">For: Intern to Staff.</p>
+
+<p>The likeliest follow-up is "add a monthly pass for cars" (author's estimate, not measured). A pass belongs to a holder, and <code>fee(vehicle, minutes)</code> does not know who parked, so a second strategy alone cannot work: the ticket must carry a plate and the interface must take the ticket. The pass wraps a base strategy and skips it for a covered car: a decorator that can short-circuit, which the proxy row also fits, so say both if asked; the invented rule is that it covers cars only, billed elsewhere. The design part of the diff, version one to two:</p>
+
+<pre>@@ -5,2 +5,3 @@
+ import java.util.Map;
++import java.util.Set;
+ 
+@@ -21,3 +22,3 @@
+   interface PricingStrategy {
+-    long fee(VehicleType vehicle, int minutes); // paise
++    long fee(Ticket ticket, int minutes); // paise
+   }
+@@ -26,6 +27,6 @@
+   static class HourlyRate implements PricingStrategy {
+-    public long fee(VehicleType vehicle, int minutes) {
++    public long fee(Ticket ticket, int minutes) {
+       long hours = Math.max(1, (minutes + 59L) / 60); // long: no wrap
+       // no default branch: a new VehicleType will not compile here
+-      long perHour = switch (vehicle) {
++      long perHour = switch (ticket.vehicle()) {
+         case BIKE -&gt; 1000;
+@@ -38,2 +39,17 @@
+ 
++  /** Cars whose plate holds a pass pay nothing; others pay the base. */
++  static class MonthlyPass implements PricingStrategy {
++    private final Set&lt;String&gt; plates;
++    private final PricingStrategy base;
++    MonthlyPass(Set&lt;String&gt; plates, PricingStrategy base) {
++      this.plates = plates;
++      this.base = base;
++    }
++    public long fee(Ticket ticket, int minutes) {
++      boolean covered = ticket.vehicle() == VehicleType.CAR
++          &amp;&amp; plates.contains(ticket.plate());
++      return covered ? 0 : base.fee(ticket, minutes);
++    }
++  }
++
+   /** Sizes a vehicle may use, smallest first. No ordinal compares. */
+@@ -62,4 +78,4 @@
+ 
+-  record Ticket(String ticketId, VehicleType vehicle, String spotId,
+-                int entryMin) {}
++  record Ticket(String ticketId, VehicleType vehicle, String plate,
++                String spotId, int entryMin) {}
+ 
+@@ -106,6 +122,7 @@
+ 
+-  Ticket park(VehicleType vehicle, int nowMin) {
++  Ticket park(VehicleType vehicle, String plate, int nowMin) {
+     if (nowMin &lt; 0) throw new IllegalArgumentException("time &lt; 0");
+     Spot spot = findSpot(vehicle);          // every check first
+-    var ticket = new Ticket("T" + nextId++, vehicle, spot.spotId, nowMin);
++    var ticket = new Ticket("T" + nextId++, vehicle, plate,
++        spot.spotId, nowMin);
+     spot.take(ticket.ticketId());           // then the only mutations
+@@ -120,3 +137,3 @@
+     }
+-    long fee = pricing.fee(t.vehicle(), nowMin - t.entryMin());
++    long fee = pricing.fee(t, nowMin - t.entryMin());
+     Spot spot = spotById(t.spotId());       // SPOT_MISSING, still a check
+</pre>
+
+<p>Every caller of <code>park</code> changes. One command adds an invented plate to all of them:</p>
+
+<pre>sed -i.bak \
+  -e 's/park(VehicleType\.[A-Z]*, /&amp;"KA00", /' \
+  -e 's/Ticket("T7", VehicleType\.CAR, /&amp;"KA00", /' ParkingLot.java
+</pre>
+
+<p>One check goes at the end of <code>tests()</code>; the file then printed <code>tests passed</code>:</p>
+
+<pre>    var pass = new MonthlyPass(Set.of("KA01"), new HourlyRate());
+    var l10 = new ParkingLot(List.of(new Spot("P0", SpotSize.MEDIUM),
+        new Spot("P1", SpotSize.SMALL)), pass, defaultRule(),
+        new TicketRepository());
+    var c = l10.park(VehicleType.CAR, "KA01", 0);
+    var b = l10.park(VehicleType.BIKE, "KA01", 0);
+    check(l10.leave(c.ticketId(), 500) == 0, "pass car free");
+    check(l10.leave(b.ticketId(), 60) == 1000, "bike not covered");
+</pre>
+
+<p>Measured with <code>diff</code> on the design change alone: 25 lines added, 8 removed (50 and 25 with the callers' sed and the pass check). <code>findSpot</code>, the size table and the checks in <code>leave</code> did not change; every caller and fee rule did. A pass request partly tests whether you notice that identity enters pricing (the author's reading).</p>
+
+<p>Other follow-ups are placed, not built: Figure 9.4 sorts five by what they change.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="Table of five follow-ups to the parking lot: what each changes and what each leaves alone"><rect class="fa" x="10" y="6" width="540" height="26" fill="#1e3bd4" stroke="#14171f" stroke-width="1"/><text x="18" y="23" font-size="11" font-weight="700" fill="#fff" style="fill:#fff">the follow-up</text><text x="128" y="23" font-size="11" font-weight="700" fill="#fff" style="fill:#fff">what changes</text><text x="372" y="23" font-size="11" font-weight="700" fill="#fff" style="fill:#fff">what stays</text><rect class="fl" x="10" y="32" width="540" height="30" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="18" y="51" font-size="11" font-weight="700" fill="#14171f">monthly pass</text><text x="128" y="51" font-size="11" fill="#14171f">interface takes Ticket; Ticket gets a plate</text><text x="372" y="51" font-size="11" fill="#14171f">findSpot, size table, checks</text><rect class="fl" x="10" y="62" width="540" height="30" fill="#fff" stroke="#14171f" stroke-width="1"/><text x="18" y="81" font-size="11" fill="#14171f">floors and gates</text><text x="128" y="81" font-size="11" fill="#14171f">SpotAssigner strategy; ticket notes gate</text><text x="372" y="81" font-size="11" fill="#14171f">pricing, repository</text><rect class="fl" x="10" y="92" width="540" height="30" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="18" y="111" font-size="11" fill="#14171f">EV spots</text><text x="128" y="111" font-size="11" fill="#14171f">one SpotSize constant, one name per row</text><text x="372" y="111" font-size="11" fill="#14171f">compiler lists the missing rows</text><rect class="fl" x="10" y="122" width="540" height="30" fill="#fff" stroke="#14171f" stroke-width="1"/><text x="18" y="141" font-size="11" fill="#14171f">dynamic pricing</text><text x="128" y="141" font-size="11" fill="#14171f">another decorator on the base rule</text><text x="372" y="141" font-size="11" fill="#14171f">lot, spots, tickets</text><rect class="fl" x="10" y="152" width="540" height="30" fill="#f3f5f9" stroke="#14171f" stroke-width="1"/><text x="18" y="171" font-size="11" fill="#14171f">gates in parallel</text><text x="128" y="171" font-size="11" fill="#14171f">one lock, then a compare-and-set per spot</text><text x="372" y="171" font-size="11" fill="#14171f">every check in leave</text></svg><figcaption>Figure 9.4. Where each follow-up lands on the lot. Only the pass edits an interface other code calls, so say that edit first.</figcaption></figure>
+
+<h3>The second round: your own code, extended</h3>
+
+<p>Some loops (author's estimate, not measured) bring you back for a second session on the code you handed in: a reader you have not met asks why, then gives a change to make live. Prepare in four moves. <b>Keep a one-page map in your head:</b> the interface that varies, the one place state changes, the lock and what it guards, and the three things you cut for time. <b>Defend a choice</b> as decision, alternative, cost: "a map by ticket id, since <code>leave</code> looks up by id; a list would scan; the cost is a second structure to keep in step." Name a flaw before the reader finds it. <b>Extend without a rewrite:</b> name the row of Figure 9.4 the request falls in, make the edit that touches an interface first, run the old checks, add one for the new rule. If it does not fit, say so and cost it: a rewrite named beats one hidden. <b>Rehearse:</b> a day after a build, close the folder, redraw the class box from memory, then diff it against the code.</p>
+
+<h2>Commands on stdin, and the folder</h2>
+
+<p class="for">For: Intern to Staff.</p>
+
+<p>Some rounds run your program on input lines and expect exact output (author's judgement, not measured). The driver is one loop: split, call the lot, print one line, and turn every error into a line, so bad input does not end the run. Added to version two with imports of <code>Arrays</code> and <code>Scanner</code>, it serves stdin when spot sizes are passed as arguments:</p>
+
+<pre>  /** One command per line, one output line per command. */
+  static void serve(Scanner in, ParkingLot lot) {
+    while (in.hasNextLine()) {
+      String[] w = in.nextLine().trim().split("\\s+");
+      if (w[0].isEmpty()) continue;           // blank line
+      try {
+        String out = switch (w[0]) {
+          case "park" -&gt; {
+            var t = lot.park(VehicleType.valueOf(w[1]), w[2],
+                Integer.parseInt(w[3]));
+            yield t.ticketId() + " " + t.spotId();
+          }
+          case "leave" -&gt; "" + lot.leave(w[1],
+              Integer.parseInt(w[2]));
+          case "free" -&gt; "" + lot.freeCount();
+          default -&gt; "error BAD_COMMAND";
+        };
+        System.out.println(out);
+      } catch (ParkingError e) {
+        System.out.println("error " + e.reason);
+      } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
+        System.out.println("error BAD_INPUT"); // bad name or number
+      }
+    }
+  }
+
+  public static void main(String[] args) {
+    if (args.length &gt; 0) {                    // spot sizes: serve stdin
+      serve(new Scanner(System.in), lot(Arrays.stream(args)
+          .map(SpotSize::valueOf).toArray(SpotSize[]::new)));
+      return;
+    }
+    demo();
+</pre>
+
+<p>Run as <code>java --source 21 ParkingLot.java SMALL MEDIUM LARGE &lt; in.txt</code>, each input (left) printed one line (right); a saved expected file under <code>diff</code> is the check to keep:</p>
+
+<pre>park CAR KA01 0       T1 P1
+park BIKE KA02 5      T2 P0
+free                  1
+leave T1 90           4000
+park SCOOTER KA03 9   error BAD_INPUT
+leave T9 10           error UNKNOWN_TICKET
+park TRUCK KA04 20    T3 P2
+park TRUCK KA05 21    error LOT_FULL
+leave T3 999999999    66666668000
+park BIKE KA06 -5     error BAD_INPUT
+fly                   error BAD_COMMAND
+park CAR              error BAD_INPUT
+</pre>
+
+<p>When the round wants a project rather than one file, split by reason to change:</p>
+
+<pre>parking/
+  Main.java            stdin driver
+  ParkingLot.java      park, leave, freeCount
+  model/               VehicleType, SpotSize, Spot, Ticket
+  pricing/             PricingStrategy, HourlyRate, MonthlyPass
+  store/               TicketRepository
+  error/               ParkingError, Reason
+  ParkingLotTest.java  the checks (JUnit if the project has it)
+  NOTES.md             the five lines of notes
+</pre>
+
+<p>In packages, nested classes become public types and tests read state through methods (<code>isFree</code>, <code>size</code>); ask in minute one whether one file will do.</p>
+
+<h2>A second shape: a seat hold as a state machine</h2>
+
+<p class="for">For: Intern, SDE-1, SDE-2, SDE-3.</p>
+
+<p>The other common shape moves one object through states: a vending machine, an elevator, a booking (author's estimate, not measured). The prompt (INVENTED): a user holds a seat for five minutes and confirms it while the hold lasts; an unconfirmed hold lapses. Table first, then code.</p>
+
+<table>
+<thead><tr><th>State</th><th>Event</th><th>Guard</th><th>Next</th><th>Else refuse</th></tr></thead>
+<tbody>
+<tr><td>FREE</td><td>hold</td><td>none</td><td>HELD, 300 s</td><td>none</td></tr>
+<tr><td>HELD</td><td>confirm</td><td>same user, not lapsed</td><td>BOOKED</td><td>NOT_HOLDER (lapsed: NOT_HELD)</td></tr>
+<tr><td>HELD</td><td>clock reaches expiry</td><td>checked on every read</td><td>FREE</td><td>none</td></tr>
+<tr><td>HELD, BOOKED</td><td>hold</td><td>none</td><td>unchanged</td><td>TAKEN</td></tr>
+<tr><td>FREE, BOOKED</td><td>confirm</td><td>none</td><td>unchanged</td><td>NOT_HELD</td></tr>
+</tbody></table>
+
+<p>Three states earn an enum and one guarded method per event. Expiry needs no timer thread: every read goes through <code>Seat.state(now)</code>, which frees a lapsed hold first, and the injected clock lets a test move time instead of sleeping.</p>
+
+<pre>import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.LongSupplier;
+
+public class SeatHold {
+  enum State { FREE, HELD, BOOKED }
+  enum Reason { NO_SEAT, TAKEN, NOT_HELD, NOT_HOLDER }
+
+  static class BookingError extends RuntimeException {
+    final Reason reason;
+    BookingError(Reason reason, String seatId) {
+      super(reason + " " + seatId);
+      this.reason = reason;
+    }
+  }
+
+  static void require(boolean ok, Reason why, String seatId) {
+    if (!ok) throw new BookingError(why, seatId);
+  }
+
+  static class Seat {
+    private State state = State.FREE;
+    private String holder;            // the user, while HELD or BOOKED
+    private long expiresAt;           // seconds, while HELD
+
+    State state(long now) {
+      if (state == State.HELD &amp;&amp; now &gt;= expiresAt) {
+        state = State.FREE;           // HELD -&gt; FREE: expiry, lazily
+        holder = null;
+      }
+      return state;
+    }
+  }
+
+  static final long HOLD_SECONDS = 300;
+  private final Map&lt;String, Seat&gt; seats = new HashMap&lt;&gt;();
+  private final LongSupplier clock;   // seconds; a test moves it
+
+  SeatHold(List&lt;String&gt; seatIds, LongSupplier clock) {
+    for (String id : seatIds) seats.put(id, new Seat());
+    this.clock = clock;
+  }
+
+  private Seat seat(String id) {
+    Seat s = seats.get(id);
+    require(s != null, Reason.NO_SEAT, id);
+    return s;
+  }
+
+  /** FREE -&gt; HELD for five minutes. */
+  synchronized void hold(String seatId, String user) {
+    long now = clock.getAsLong();
+    Seat s = seat(seatId);
+    require(s.state(now) == State.FREE, Reason.TAKEN, seatId);
+    s.state = State.HELD;
+    s.holder = user;
+    s.expiresAt = now + HOLD_SECONDS;
+  }
+
+  /** HELD -&gt; BOOKED, only by the holder, only before expiry. */
+  synchronized void confirm(String seatId, String user) {
+    Seat s = seat(seatId);
+    require(s.state(clock.getAsLong()) == State.HELD,
+        Reason.NOT_HELD, seatId);
+    require(s.holder.equals(user), Reason.NOT_HOLDER, seatId);
+    s.state = State.BOOKED;
+  }
+
+  synchronized State stateOf(String seatId) {
+    return seat(seatId).state(clock.getAsLong());
+  }
+
+  synchronized void holdAll(List&lt;String&gt; seatIds, String user) {
+    var ids = Set.copyOf(seatIds);          // "A3, A3" is one seat
+    long now = clock.getAsLong();
+    for (String id : ids) {                 // every check first
+      require(seat(id).state(now) == State.FREE, Reason.TAKEN, id);
+    }
+    for (String id : ids) hold(id, user);   // then the only changes
+  }
+</pre>
+
+<p>The file printed <code>tests passed</code>; with the expiry line removed it failed at the first NOT_HELD. The checks begin as below; the rest pin each refusal, a booking that never lapses, the 299 and 300 second edge, and a duplicate seat.</p>
+
+<pre>  // check and expect as in the parking lot, catching BookingError
+    long[] now = {0};                       // the clock the test moves
+    var show = new SeatHold(List.of("A1", "A2", "A3"), () -&gt; now[0]);
+    show.hold("A2", "ravi");
+    now[0] = 300;                           // ravi's five minutes are up
+    expect(Reason.NOT_HELD, () -&gt; show.confirm("A2", "ravi"));
+    show.hold("A2", "tara");                // the expired seat is free
+    expect(Reason.TAKEN, () -&gt; show.holdAll(List.of("A3", "A2"), "ravi"));
+    check(show.stateOf("A3") == State.FREE, "all or none");
+</pre>
+
+<p><b>The extension the interviewer adds:</b> "a family holds four seats, all or none". It is <code>holdAll</code>, Figure 9.3 over a list: every seat checked, then every hold. The trap is a duplicate: without <code>Set.copyOf</code>, "A3, A3" passes both checks, holds A3, then refuses it, a half-done group (the run showed it). Placed, not built: release by the holder (one more row) and two servers, where a conditional update sets HELD only where the seat is FREE or lapsed.</p>
+
+<p><b>What the interviewer marks</b> (author's judgement, not measured). Up: the table first; each refusal named, the seat left as it was; state changed only inside the class; <code>synchronized</code> on each event, since a hold is the lot's check-then-act. Down: two booleans (<code>isHeld</code>, <code>isBooked</code>) that can both be true; a timer thread per hold; a test that sleeps five minutes; a confirm that books a lapsed hold.</p>
+
+<h2>A third shape for a campus round: tic-tac-toe</h2>
+
+<p class="for">For: Intern, SDE-1.</p>
+
+<p>Campus rounds often set a game (author's judgement, not measured). The prompt (INVENTED): two players take turns on an n by n board; report a win or draw, and refuse a bad move with its reason. No rule varies, so no interface; the lot's checks carry over.</p>
+
+<pre>public class TicTacToe {
+  enum Mark { X, O }
+  enum Status { PLAYING, X_WON, O_WON, DRAW }
+  enum Reason { OFF_BOARD, TAKEN, GAME_OVER }
+
+  static class MoveError extends RuntimeException {
+    final Reason reason;
+    MoveError(Reason r) { super(r.name()); reason = r; }
+  }
+
+  private final int n;
+  private final Mark[][] cells;         // null means empty
+  private Mark turn = Mark.X;
+  private Status status = Status.PLAYING;
+  private int moves;
+
+  TicTacToe(int n) {
+    if (n &lt; 3) throw new IllegalArgumentException("board below 3");
+    this.n = n;
+    cells = new Mark[n][n];
+  }
+
+  Status play(int r, int c) {
+    if (status != Status.PLAYING) throw new MoveError(Reason.GAME_OVER);
+    if (r &lt; 0 || r &gt;= n || c &lt; 0 || c &gt;= n) {
+      throw new MoveError(Reason.OFF_BOARD);
+    }
+    if (cells[r][c] != null) throw new MoveError(Reason.TAKEN);
+    cells[r][c] = turn;                 // every check passed: change
+    moves++;
+    if (wins(r, c)) status = turn == Mark.X ? Status.X_WON : Status.O_WON;
+    else if (moves == n * n) status = Status.DRAW;
+    turn = turn == Mark.X ? Mark.O : Mark.X;
+    return status;
+  }
+
+  /** Only lines through the last move can change. */
+  private boolean wins(int r, int c) {
+    Mark m = cells[r][c];
+    boolean row = true, col = true, dia = r == c, anti = r + c == n - 1;
+    for (int i = 0; i &lt; n; i++) {
+      row &amp;= cells[r][i] == m;
+      col &amp;= cells[i][c] == m;
+      dia &amp;= cells[i][i] == m;
+      anti &amp;= cells[i][n - 1 - i] == m;
+    }
+    return row || col || dia || anti;
+  }
+
+  // ---- tests
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new AssertionError(msg);
+  }
+
+  static void expect(Reason why, Runnable r) {
+    try { r.run(); } catch (MoveError e) { if (e.reason == why) return; }
+    throw new AssertionError("wanted " + why);
+  }
+
+  static Status playAll(TicTacToe g, int... rc) {  // row, col, row, col
+    Status s = null;
+    for (int i = 0; i &lt; rc.length; i += 2) s = g.play(rc[i], rc[i + 1]);
+    return s;
+  }
+
+  public static void main(String[] args) {
+    var g = new TicTacToe(3);
+    check(playAll(g, 0,0, 1,0, 0,1, 1,1, 0,2) == Status.X_WON, "row");
+    expect(Reason.GAME_OVER, () -&gt; g.play(2, 2));
+    var d = new TicTacToe(3);
+    check(playAll(d, 0,0, 0,1, 0,2, 1,1, 2,1, 2,0, 1,0, 1,2, 2,2)
+        == Status.DRAW, "draw");
+    var big = new TicTacToe(4);         // O takes the anti-diagonal
+    check(playAll(big, 0,0, 0,3, 1,0, 1,2, 2,2, 2,1, 1,1, 3,0)
+        == Status.O_WON, "4 by 4");
+    var t = new TicTacToe(3);
+    t.play(1, 1);
+    expect(Reason.TAKEN, () -&gt; t.play(1, 1));
+    expect(Reason.OFF_BOARD, () -&gt; t.play(3, 0));
+    check(t.turn == Mark.O &amp;&amp; t.moves == 1, "a refusal changed nothing");
+    System.out.println("tests passed");
+  }
+}
+</pre>
+
+<p>It printed <code>tests passed</code>; with the GAME_OVER line in <code>play</code> deleted, it failed with <code>wanted GAME_OVER</code>. Say aloud: n is an argument, so "make it 4 by 4" is free.</p>
+
+<p><b>Now add undo.</b> A move has an exact inverse, so a stack of moves is the history (the Command row). Import <code>ArrayDeque</code> and <code>Deque</code>, add <code>NO_MOVE</code> to <code>Reason</code>, then:</p>
+
+<pre>  // beside the other fields
+  record Move(int r, int c) {}
+  private final Deque&lt;Move&gt; history = new ArrayDeque&lt;&gt;();
+
+  // in play, after moves++
+    history.push(new Move(r, c));
+
+  void undo() {
+    if (history.isEmpty()) throw new MoveError(Reason.NO_MOVE);
+    Move m = history.pop();
+    cells[m.r()][m.c()] = null;
+    moves--;
+    turn = turn == Mark.X ? Mark.O : Mark.X;
+    status = Status.PLAYING;
+  }
+
+  // in main, before the println
+    var u = new TicTacToe(3);
+    expect(Reason.NO_MOVE, u::undo);
+    g.undo();                         // takes back X's win
+    check(g.play(2, 2) == Status.PLAYING &amp;&amp; g.turn == Mark.O, "undo");
+</pre>
+
+<p>It printed <code>tests passed</code> again.</p>
+
+<h2>Concurrency</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff (SDE-1 if the recruiter says threads are in scope).</p>
+<p>Chapter 6 teaches the theory under this section: races, locks, the classic problems, the Java memory model and thread pools.</p>
+
+<p>Two gates picking the same spot is a common senior follow-up (author's judgement, not measured). A race needs state two threads share, at least one writing, and two steps another thread can come between. It takes three shapes, each in Figure 9.5 with its fix. <b>Check-then-act</b>: a spot is free when checked and taken when you act. <b>Read-modify-write</b>: <code>count++</code> reads, adds, writes, and erases a write made in between. <b>Publish</b>: an object becomes visible before it is fully built.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="Three race shapes as two-thread timelines: check-then-act, read-modify-write and publish, each with its fix"><defs><marker id="rca" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs><text transform="translate(12,92) rotate(-90)" text-anchor="middle" fill="#14171f">time</text><polyline points="20,42 20,138" fill="none" stroke="#14171f" stroke-width="1" marker-end="url(#rca)"/><line x1="201" y1="8" x2="201" y2="190" stroke="#14171f" stroke-width="0.6" stroke-dasharray="3 3"/><line x1="378" y1="8" x2="378" y2="190" stroke="#14171f" stroke-width="0.6" stroke-dasharray="3 3"/><text x="113" y="16" text-anchor="middle" font-weight="700" fill="#14171f">Check-then-act</text><text x="290" y="16" text-anchor="middle" font-weight="700" fill="#14171f">Read-modify-write</text><text x="467" y="16" text-anchor="middle" font-weight="700" fill="#14171f">Publish</text><text x="69" y="34" text-anchor="middle" fill="#14171f">thread A</text><text x="157" y="34" text-anchor="middle" fill="#14171f">thread B</text><text x="246" y="34" text-anchor="middle" fill="#14171f">thread A</text><text x="334" y="34" text-anchor="middle" fill="#14171f">thread B</text><text x="423" y="34" text-anchor="middle" fill="#14171f">thread A</text><text x="511" y="34" text-anchor="middle" fill="#14171f">thread B</text><rect class="fl" x="30" y="42" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="69" y="56" text-anchor="middle" fill="#14171f">free=1? yes</text><rect class="fl" x="118" y="68" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="157" y="82" text-anchor="middle" fill="#14171f">free=1? yes</text><rect class="fl" x="30" y="94" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="69" y="108" text-anchor="middle" fill="#14171f">take spot</text><rect class="fl" x="118" y="120" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="157" y="134" text-anchor="middle" fill="#14171f">take spot</text><rect class="fl" x="207" y="42" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="246" y="56" text-anchor="middle" fill="#14171f">read n=0</text><rect class="fl" x="295" y="68" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="334" y="82" text-anchor="middle" fill="#14171f">read n=0</text><rect class="fl" x="207" y="94" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="246" y="108" text-anchor="middle" fill="#14171f">write n=1</text><rect class="fl" x="295" y="120" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="334" y="134" text-anchor="middle" fill="#14171f">write n=1</text><rect class="fl" x="384" y="42" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="423" y="56" text-anchor="middle" fill="#14171f">put(p)</text><rect class="fl" x="472" y="68" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="511" y="82" text-anchor="middle" fill="#14171f">get(p)</text><rect class="fl" x="472" y="94" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="511" y="108" text-anchor="middle" fill="#14171f">reads null</text><rect class="fl" x="384" y="120" width="78" height="20" fill="#f3f5f9" stroke="#14171f"/><text x="423" y="134" text-anchor="middle" fill="#14171f">p.name=Asha</text><text x="113" y="158" text-anchor="middle" fill="#14171f">two cars, one spot</text><text x="290" y="158" text-anchor="middle" fill="#14171f">two hits, n=1</text><text x="467" y="158" text-anchor="middle" fill="#14171f">half-built seen</text><rect class="fa" x="30" y="166" width="166" height="22" fill="#1e3bd4" stroke="#14171f"/><text x="113" y="181" text-anchor="middle" fill="#fff" style="fill:#fff">fix: one lock</text><rect class="fa" x="207" y="166" width="166" height="22" fill="#1e3bd4" stroke="#14171f"/><text x="290" y="181" text-anchor="middle" fill="#fff" style="fill:#fff">fix: one atomic step</text><rect class="fa" x="384" y="166" width="166" height="22" fill="#1e3bd4" stroke="#14171f"/><text x="467" y="181" text-anchor="middle" fill="#fff" style="fill:#fff">fix: final fields, safe put</text></svg><figcaption>Figure 9.5. The three race shapes, one bad order each (invented). For publish, field order is not enough in Java: B needs final fields or a safe hand-over.</figcaption></figure>
+
+<p>Fixing the lot is the check-then-act case: <code>findSpot</code> and <code>spot.take</code> must run under one lock, so <code>park</code>, <code>leave</code> and <code>freeCount</code> become <code>synchronized</code> (unlocked, <code>freeCount</code> reads spots while a park writes them). A passing test proves little, since the bad interleaving may not occur, so the test forces it: a hook between check and act makes two threads meet there, timing out on the locked lot rather than hanging. The diff from version two with its driver to version three, then the test, placed after <code>tests()</code>:</p>
+
+<pre>@@ -8,2 +8,6 @@
+ import java.util.Set;
++import java.util.concurrent.BrokenBarrierException;
++import java.util.concurrent.CyclicBarrier;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.TimeoutException;
+ 
+@@ -102,2 +106,3 @@
+   private int nextId = 1;
++  Runnable gap = () -&gt; { };  // test hook between check and act
+ 
+@@ -124,5 +129,6 @@
+ 
+-  Ticket park(VehicleType vehicle, String plate, int nowMin) {
++  synchronized Ticket park(VehicleType vehicle, String plate, int nowMin) {
+     if (nowMin &lt; 0) throw new IllegalArgumentException("time &lt; 0");
+     Spot spot = findSpot(vehicle);          // every check first
++    gap.run();
+     var ticket = new Ticket("T" + nextId++, vehicle, plate,
+@@ -134,3 +140,3 @@
+ 
+-  long leave(String ticketId, int nowMin) {
++  synchronized long leave(String ticketId, int nowMin) {
+     Ticket t = tickets.get(ticketId);       // UNKNOWN_TICKET
+@@ -151,3 +157,3 @@
+ 
+-  int freeCount() {
++  synchronized int freeCount() {
+     int n = 0;
+@@ -303,3 +309,3 @@
+ 
+-  public static void main(String[] args) {
++  public static void main(String[] args) throws Exception {
+     if (args.length &gt; 0) {                    // spot sizes: serve stdin
+@@ -311,2 +317,3 @@
+     tests();
++    twoGates();
+     System.out.println("tests passed");
+</pre>
+
+<pre>  static void twoGates() throws Exception {
+    var lot = lot(SpotSize.MEDIUM, SpotSize.MEDIUM);
+    var meet = new CyclicBarrier(2);
+    lot.gap = () -&gt; {                // both threads reach the gap, if able
+      try {
+        meet.await(300, TimeUnit.MILLISECONDS);
+      } catch (TimeoutException | BrokenBarrierException e) {
+        // locked: the other thread cannot get in, so do not wait forever
+      } catch (InterruptedException e) {
+        throw new AssertionError(e);
+      }
+    };
+    var spots = new String[2];
+    var ts = new Thread[2];
+    for (int i = 0; i &lt; 2; i++) {
+      int k = i;
+      ts[i] = new Thread(() -&gt;
+          spots[k] = lot.park(VehicleType.CAR, "G" + k, 0).spotId());
+      ts[i].start();
+    }
+    for (var t : ts) t.join();
+    check(!spots[0].equals(spots[1]), "same spot twice: " + spots[0]);
+    check(lot.freeCount() == 0 &amp;&amp; lot.tickets.size() == 2, "state");
+  }
+</pre>
+
+<p>With <code>twoGates</code> pasted in, the patched file printed <code>tests passed</code> in five runs of five; with <code>synchronized</code> removed it failed three of three with <code>same spot twice: P0</code>, both threads having checked before either acted (one 8-core laptop).</p>
+
+<table>
+<thead><tr><th>Tool</th><th>Use when</th><th>Trap</th></tr></thead>
+<tbody>
+<tr><td><code>synchronized</code> or one <code>ReentrantLock</code></td><td>A check and an act on shared state must be one step; the default for a machine-coding build</td><td>One lock makes every gate wait; the next section removes it</td></tr>
+<tr><td><code>ConcurrentHashMap</code></td><td>Independent keys; <code>putIfAbsent</code> or <code>compute</code> for check-then-act</td><td>Two separate calls (<code>get</code> then <code>put</code>) are still a race</td></tr>
+<tr><td><code>AtomicInteger</code>, <code>compareAndSet</code></td><td>One counter or one slot</td><td>Two atomics are not atomic together</td></tr>
+<tr><td>Immutable records</td><td>Objects read by many threads: final fields, handed over through a concurrent map or a lock</td><td>A mutable object put in a shared map before it is filled</td></tr>
+</tbody></table>
+
+<p>Two locks bring deadlock: a transfer holding account A waits for B while another holding B waits for A; the fix is one global order, lower id first. A lock also ends at one process; with two servers the guard moves to the database (the 45-minute script shows how).</p>
+
+<h2>Beyond one lock: a compare-and-set per spot</h2>
+
+<p class="for">For: SDE-3, Staff.</p>
+
+<p>The senior follow-up to the lock is "a thousand gates at nine in the morning". Version four drops the lock: each spot claims itself with one compare-and-set, so gates collide only on the same spot, and the loser tries the next. Because <code>Spot</code> owned its field, the change is the spot's insides, the loop and <code>park</code>:</p>
+
+<pre>  static class Spot {
+    // spotId, size and the constructor as in version one
+    private final AtomicReference&lt;String&gt; occupiedBy =
+        new AtomicReference&lt;&gt;(); // ticket id, null when free
+    boolean isFree() { return occupiedBy.get() == null; }
+    boolean take(String ticketId) { // one atomic check-and-set
+      return occupiedBy.compareAndSet(null, ticketId);
+    }
+    void free() { occupiedBy.set(null); }
+  }
+
+  private Spot findSpot(VehicleType vehicle, String ticketId) {
+    for (SpotSize size : rule.get(vehicle)) { // smallest allowed first
+      for (Spot s : spots) {
+        if (!s.isFree() || s.size != size) continue;
+        gap.run();
+        if (s.take(ticketId)) return s; // lost the race: try the next
+      }
+    }
+    throw new ParkingError(Reason.LOT_FULL, "no free spot for " + vehicle);
+  }
+
+  Ticket park(VehicleType vehicle, String plate, int nowMin) {
+    if (nowMin &lt; 0) throw new IllegalArgumentException("time &lt; 0");
+    String id = "T" + nextId.getAndIncrement(); // a refusal burns one
+    Spot spot = findSpot(vehicle, id);      // the check and the take
+    var ticket = new Ticket(id, vehicle, plate, spot.spotId, nowMin);
+    tickets.add(ticket);
+    return ticket;
+  }
+</pre>
+
+<p><code>nextId</code> becomes an <code>AtomicInteger</code>, and the <code>synchronized</code> keywords and the old hook line go. The ticket map becomes a <code>ConcurrentHashMap</code>, whose <code>remove(id, t)</code> succeeds for one caller only; it is the last check in <code>leave</code>, so two exits on one ticket charge once:</p>
+
+<pre>  static class TicketRepository {
+    private final Map&lt;String, Ticket&gt; rows = new ConcurrentHashMap&lt;&gt;();
+    // add, get and size as in version one
+    boolean remove(String id, Ticket t) { return rows.remove(id, t); }
+  }
+
+  long leave(String ticketId, int nowMin) {
+    Ticket t = tickets.get(ticketId);       // UNKNOWN_TICKET
+    if (nowMin &lt; t.entryMin()) {
+      throw new ParkingError(Reason.BAD_EXIT, "exit before entry");
+    }
+    long fee = pricing.fee(t, nowMin - t.entryMin());
+    Spot spot = spotById(t.spotId());       // SPOT_MISSING, still a check
+    gap.run();
+    if (!tickets.remove(ticketId, t)) {     // the last check: one exit wins
+      throw new ParkingError(Reason.UNKNOWN_TICKET, ticketId);
+    }
+    spot.free();                            // then the only mutation
+    return fee;
+  }
+</pre>
+
+<p>The same <code>twoGates</code> test, its hook now between <code>isFree</code> and <code>take</code>, passed five runs of five with no lock; with <code>take</code> as a plain set, it failed three of three with <code>same spot twice: P0</code>. A second test, two threads leaving one ticket and meeting at the hook in <code>leave</code>, charged once in five of five; with the result of <code>remove</code> ignored, it charged twice in three of three.</p>
+
+<p>The costs, said aloud: <code>park</code> is no longer one step, so for an instant a spot is taken with no ticket, and <code>freeCount</code> is a snapshot (fine for a display board, wrong for an audit); a refused park burns an id; the scan is still linear. The middle option is one lock per spot size: a car in MEDIUM never waits for a truck, though a car falling through to LARGE takes the truck's lock; each park holds one lock at a time, so no lock order is needed. Author's judgement (not measured): in a 90-minute build, ship the single lock and offer this version.</p>
+
+<h2>A rate limiter: one token bucket per key</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff.</p>
+
+<p>The prompt (INVENTED): "Each API key may send 10 at once, then 10 a second; refuse the rest." Scope aloud: one process, one limit for every key; limits per plan, several servers and a retry-after time are out. The cache's injected clock carries over, and refill happens on each call, with no timer thread. Tokens count in thousandths, so elapsed milliseconds times the rate per second is exact in a <code>long</code>. Refill, check and take are one step inside <code>ConcurrentHashMap.compute</code>, which holds other updates to that key until it returns (its javadoc).</p>
+
+<pre>import java.util.Map;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
+
+public class RateLimiter {
+  record Bucket(long milli, long atMs, boolean ok) {} // milli: 1/1000
+  private final long capacity, perSecond;
+  private final LongSupplier clock;        // ms; a test moves it
+  private final Map&lt;String, Bucket&gt; buckets =
+      new ConcurrentHashMap&lt;&gt;();
+  Runnable gap = () -&gt; { };                // test hook inside the step
+
+  RateLimiter(long capacity, long perSecond, LongSupplier clock) {
+    if (capacity &lt; 1 || perSecond &lt; 1) {
+      throw new IllegalArgumentException("limits must be &gt; 0");
+    }
+    this.capacity = capacity;
+    this.perSecond = perSecond;
+    this.clock = clock;
+  }
+
+  /** Refill by elapsed time, capped; then take a token or refuse. */
+  private Bucket step(Bucket b) {
+    long now = clock.getAsLong(), full = capacity * 1000;
+    long milli = b == null ? full : Math.min(full,
+        b.milli() + Math.max(0, now - b.atMs()) * perSecond);
+    gap.run();
+    boolean ok = milli &gt;= 1000;
+    return new Bucket(ok ? milli - 1000 : milli, now, ok);
+  }
+
+  boolean allow(String key) {                  // one atomic step per key
+    return buckets.compute(key, (k, b) -&gt; step(b)).ok();
+  }
+
+  static int burst(RateLimiter r, String key, int n) {
+    int allowed = 0;
+    for (int i = 0; i &lt; n; i++) if (r.allow(key)) allowed++;
+    return allowed;
+  }
+
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new AssertionError(msg);
+  }
+
+  public static void main(String[] args) throws Exception {
+    long[] now = {999};
+    var r = new RateLimiter(10, 10, () -&gt; now[0]); // 10 at once, 10 a s
+    int edge = burst(r, "k1", 10);
+    now[0] = 1_000;
+    System.out.println("edge: " + edge + " at 999 ms, "
+        + burst(r, "k1", 10) + " at 1,000 ms");
+    check(burst(r, "k2", 11) == 10, "k2 has its own 10");
+    int got = 0;
+    for (now[0] = 1_050; now[0] &lt;= 2_000; now[0] += 50) {
+      got += burst(r, "k2", 1);            // 20 polls, half a token each
+    }
+    check(got == 10, "polled every 50 ms, got " + got + " of 10");
+    now[0] = 61_000;
+    check(burst(r, "k2", 20) == 10, "an idle minute: still 10");
+    var one = new RateLimiter(1, 1, () -&gt; 0L);
+    var meet = new CyclicBarrier(2);
+    one.gap = () -&gt; {                      // two threads meet, if able
+      try {
+        meet.await(300, TimeUnit.MILLISECONDS);
+      } catch (Exception e) { }            // timed out: the other waits
+    };
+    var taken = new AtomicInteger();
+    Runnable take = () -&gt; {
+      if (one.allow("k9")) taken.incrementAndGet();
+    };
+    var a = Thread.ofPlatform().start(take);
+    var b = Thread.ofPlatform().start(take);
+    a.join();
+    b.join();
+    check(taken.get() == 1, "one token taken " + taken.get() + " times");
+    System.out.println("tests passed");
+  }
+}
+</pre>
+
+<p>It printed, five runs of five:</p>
+
+<pre>edge: 10 at 999 ms, 0 at 1,000 ms
+tests passed
+</pre>
+
+<p>Each break failed three runs of three. <code>get</code>, <code>step</code>, <code>put</code> in place of <code>compute</code>: <code>one token taken 2 times</code>. Whole tokens (elapsed times rate over 1,000, floored): <code>polled every 50 ms, got 0 of 10</code>, as each poll's half token is dropped. No <code>Math.min</code>: <code>an idle minute: still 10</code>.</p>
+
+<p><b>Interviewer.</b> A client sends 10 at 999 ms and 10 at 1,000 ms. What gets through?</p>
+<p><b>Candidate.</b> "A fixed window passes all 20, since the second window starts empty (chapter 11, "The four algorithms, and the race run"). The bucket printed 10, then 0: a millisecond refills a hundredth of a token. Its own bound is burst plus refill, 10 + 10 = 20 in any one second. If the contract is never more than 10 in a rolling second, that key needs a sliding window (compared in the same chapter)."</p>
+<p><i>Signal: the edge answered with a run, and the bucket's own bound said unprompted.</i></p>
+
+<p>Ceilings, said aloud: across servers the step moves into the shared store, one atomic script per key; a limit per plan is a map read in <code>step</code>; an idle full bucket can be dropped, since a new key starts full; <code>Math.max</code> guards a clock that steps back.</p>
+
+<h2>A producer-consumer build: a notification broker</h2>
+
+<p class="for">For: SDE-3, Staff (SDE-2 if threads are in scope).</p>
+
+<p>The other common threads prompt (author's judgement, not measured), INVENTED: "Orders publish events; SMS, push and mail subscribe; a slow subscriber must not hold up the others." The bounded queue and its blocking calls are built from blank in chapter 7, "A concurrency problem from blank: the bounded blocking queue"; here the library queue is used and the work is fan-out. The same product at system scale is a different round, chapter 11, "Design 6: a notification system". In 45 minutes (author's estimate, not measured):</p>
+
+<ul>
+<li><b>0 to 5, scope aloud.</b> "One process, in memory. Each subscriber gets its own bounded queue and thread; when its queue is full, publish drops the message for that subscriber and counts it, never waiting. Order holds per subscriber. Out: storage, retries, crash recovery."</li>
+<li><b>5 to 30:</b> <code>Message</code>, <code>Subscription</code> (queue, handler, counters), the topic map; run after each method. <b>30 to 45:</b> the forced test, three breakages, probes.</li>
+</ul>
+
+<pre>import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+
+public class Broker {
+  record Message(String topic, String body) {}
+
+  /** One subscriber: its own bounded queue, drained by its own task. */
+  static class Subscription {
+    final String name;
+    final BlockingQueue&lt;Message&gt; queue;
+    final Consumer&lt;Message&gt; handler;
+    final AtomicLong dropped = new AtomicLong();
+    final AtomicLong failed = new AtomicLong();
+    Subscription(String name, int capacity, Consumer&lt;Message&gt; handler) {
+      this.name = name;
+      this.queue = new ArrayBlockingQueue&lt;&gt;(capacity);
+      this.handler = handler;
+    }
+    void drain() {                      // runs until the pool stops
+      try {
+        while (true) {
+          Message m = queue.take();
+          try {
+            handler.accept(m);
+          } catch (RuntimeException e) {
+            failed.incrementAndGet();   // a bad handler hurts itself
+          }
+        }
+      } catch (InterruptedException e) {
+        // close(): stop quietly
+      }
+    }
+  }
+
+  private final Map&lt;String, List&lt;Subscription&gt;&gt; topics =
+      new ConcurrentHashMap&lt;&gt;();
+  private final ExecutorService pool =
+      Executors.newVirtualThreadPerTaskExecutor(); // a thread each
+
+  Subscription subscribe(String topic, String name, int capacity,
+      Consumer&lt;Message&gt; handler) {
+    var s = new Subscription(name, capacity, handler);
+    topics.computeIfAbsent(topic, t -&gt; new CopyOnWriteArrayList&lt;&gt;())
+        .add(s);                        // one atomic step per topic
+    pool.execute(s::drain);
+    return s;
+  }
+
+  /** Never waits: a full queue drops for that subscriber only. */
+  int publish(String topic, String body) {
+    var m = new Message(topic, body);
+    int queued = 0;
+    for (var s : topics.getOrDefault(topic, List.of())) {
+      if (s.queue.offer(m)) queued++;
+      else s.dropped.incrementAndGet();
+    }
+    return queued;
+  }
+
+  void close() { pool.shutdownNow(); }
+
+  // ---- tests
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new AssertionError(msg);
+  }
+
+  static void slowDoesNotBlock() throws InterruptedException {
+    var b = new Broker();
+    var inHandler = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var fastGot = new CountDownLatch(5);
+    var slow = b.subscribe("order", "sms", 2, m -&gt; {
+      inHandler.countDown();              // sms took o1 and is stuck
+      try {
+        release.await();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    b.subscribe("order", "push", 8, m -&gt; fastGot.countDown());
+    var mailTried = new CountDownLatch(5);
+    b.subscribe("order", "mail", 8, m -&gt; {
+      mailTried.countDown();
+      throw new IllegalStateException("mail server down");
+    });
+    b.publish("order", "o1");
+    check(inHandler.await(1, TimeUnit.SECONDS), "sms never started");
+    for (int i = 2; i &lt;= 5; i++) b.publish("order", "o" + i);
+    check(fastGot.await(1, TimeUnit.SECONDS), "push stalled");
+    check(mailTried.await(1, TimeUnit.SECONDS), "a throw killed mail");
+    check(slow.dropped.get() == 2, "sms keeps o2, o3; drops o4, o5");
+    release.countDown();
+    b.close();
+  }
+
+  public static void main(String[] args) throws InterruptedException {
+    slowDoesNotBlock();
+    System.out.println("tests passed");
+  }
+}
+</pre>
+
+<p>It printed <code>tests passed</code> five of five. A latch pins SMS inside its handler, as <code>twoGates</code> pins two gates, so the bad order happens every run: SMS holds o1, queues o2 and o3, drops o4 and o5; push gets all five; mail fails all five and keeps going. Broken once each, the test caught all three: a one-thread pool failed with <code>push stalled</code>; <code>put</code> for <code>offer</code> hung <code>publish</code> until killed at 12 seconds; no catch in <code>drain</code> failed with <code>a throw killed mail</code>. The one-thread break also hangs the JVM: its pool thread is no daemon and waits in <code>release.await()</code>; <code>jcmd &lt;pid&gt; Thread.print</code> shows it.</p>
+
+<p>"Why drop, not block?" "Blocking hands the slowest subscriber's speed to every publisher; an SMS outage would stop checkout. A subscriber that must lose nothing gets a bigger queue, an alert on <code>dropped</code>, or an outbox."</p>
+
+<p>"And if the process dies?" "The queues are lost, as I said in minute one. The fix is an outbox: the event row commits in the order's transaction; a sender publishes rows with no <code>sent_at</code>, then sets it, so a crash between the two sends twice; each subscriber records the id with its own change and skips an id already seen." On the board (SQLite 3.51.0; <code>changes()</code> printed 1, then 0):</p>
+
+<pre>CREATE TABLE orders (order_id INTEGER PRIMARY KEY, total INTEGER NOT NULL);
+CREATE TABLE outbox (event_id INTEGER PRIMARY KEY, topic TEXT NOT NULL,
+  body TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER);
+CREATE TABLE seen (event_id INTEGER PRIMARY KEY);
+
+BEGIN;                           -- the order and its event: both or neither
+INSERT INTO orders VALUES (77, 4000);
+INSERT INTO outbox (event_id, topic, body) VALUES (77, 'order', 'o77');
+COMMIT;
+
+INSERT OR IGNORE INTO seen VALUES (77);
+SELECT changes();                       -- 1: first time, handle it
+INSERT OR IGNORE INTO seen VALUES (77);
+SELECT changes();                       -- 0: a repeat, skip it
+</pre>
+
+<p>The sender is one loop, run every second: unsent rows oldest first, once each per pass; a failed row goes again next pass, and after <code>MAX_TRIES</code> it is parked for a human, so one poisoned event never stalls the rest. A 60-line file printed <code>tests passed</code>: with the broker down for two passes and event 78 always refused, 77 went on pass 3 and 78 was parked after pass 5.</p>
+
+<pre>  static final int MAX_TRIES = 5;
+
+  void pass(long now) {
+    for (Row r : unsent()) {        // sent_at IS NULL AND tries &lt; 5
+      r.tries++;                    // committed before the send
+      if (send.test(r)) r.sentAt = now;
+      else if (r.tries == MAX_TRIES) poison.add(r.eventId);
+    }
+  }
+</pre>
+
+<p>"Ceilings: one process, the newest message dropped, a thread per subscriber (virtual, so waiting is cheap; author's judgement, not measured)."</p>
+
+<h3>SDE-3: close, a gauge, ten times the load</h3>
+
+<p>The probe: "Deploys restart this daily. What does <code>close</code> lose, and how does on-call see trouble?" <code>shutdownNow</code> loses the queues. The changed parts: close refuses new messages and drains to a deadline; a gauge counts per subscription.</p>
+
+<pre>  // in Subscription: two new fields
+    final AtomicLong handled = new AtomicLong();
+    volatile boolean closing;
+  // in drain: while (true) and take() become
+        while (!closing || !queue.isEmpty()) {
+          Message m = queue.poll(50, TimeUnit.MILLISECONDS);
+          if (m == null) continue;      // idle: look at closing again
+  // and after handler.accept(m):
+            handled.incrementAndGet();
+
+  // publish: a new first line
+    if (closed) throw new IllegalStateException("broker closed");
+
+  // close() replaced
+  private volatile boolean closed;
+  boolean close(long millis) throws InterruptedException {
+    closed = true;
+    topics.values().forEach(l -&gt; l.forEach(s -&gt; s.closing = true));
+    pool.shutdown();
+    if (pool.awaitTermination(millis, TimeUnit.MILLISECONDS)) return true;
+    pool.shutdownNow();                 // interrupt a stuck handler
+    return false;
+  }
+
+  List&lt;String&gt; gauge() {
+    return topics.values().stream().flatMap(List::stream)
+        .map(s -&gt; s.name + " depth " + s.queue.size() + " handled "
+            + s.handled + " dropped " + s.dropped + " failed " + s.failed)
+        .toList();
+  }
+
+  // slowDoesNotBlock: b.close() becomes
+    check(b.close(1_000), "close left work behind");
+    b.gauge().forEach(System.out::println);
+
+  // new; main calls it second (import java.util.concurrent.locks.*)
+  static void closeDrains() throws InterruptedException {
+    var b = new Broker();
+    var mail = b.subscribe("order", "mail", 64,
+        m -&gt; LockSupport.parkNanos(2_000_000)); // 2 ms each
+    for (int i = 1; i &lt;= 50; i++) b.publish("order", "o" + i);
+    check(b.close(1_000), "close left work behind");
+    check(mail.handled.get() == 50, "lost " + (50 - mail.handled.get()));
+  }
+</pre>
+
+<p>Five of five runs:</p>
+
+<pre>sms depth 0 handled 3 dropped 2 failed 0
+push depth 0 handled 5 dropped 0 failed 0
+mail depth 0 handled 0 dropped 0 failed 5
+tests passed
+</pre>
+
+<p>Broken once each, <code>closeDrains</code> failed: the old close lost 50; <code>while (!closing)</code> lost about 49; no <code>shutdown</code> and wait, <code>close left work behind</code>. A handler that never returns, three published: <code>close(200)</code> false, gauge <code>depth 2</code>. Ceiling: a publish racing close can strand a message, shown as depth.</p>
+
+<p>Reading it: each row sums to the five published. Rising <code>dropped</code>: too slow; alert. All failed, none handled (mail): broken, not slow; page its owner; more queue hides it. Depth near capacity, none dropped: behind, not losing. The deadline must beat 50 messages at 2 ms = 100 ms; it is 1,000.</p>
+
+<p>"Ten times the publishers?" INVENTED rates: push handles 500 a second (2 ms each) against 100 sent today, 1,000 at ten times. The extra 500 a second fills its queue of 8 in 16 ms (8 / 500 s), then <code>dropped</code> climbs 500 a second; a queue of 8,000 delays that 16 seconds. Fix: three queues per subscription by order id mod 3, each drained alone: 333 a second each against 500, one order still in order, the handler thread-safe (author's estimate, not measured).</p>
+
+<h2>What a Staff candidate adds</h2>
+
+<p class="for">For: SDE-3, Staff.</p>
+
+<p>Author's judgement (not measured): Staff adds judgement about change, shown best by reviewing code you did not write. Read in order: does it run, does any method change state before its checks, what do threads share, where does the likely change land, what do the tests pin. Then write three comments, costliest first, each with the line and the fix.</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p>Other teams own fee rules behind <code>PricingStrategy</code>, so the pull request for the pass keeps the old method and adds the new one as a default:</p>
+<pre>  interface PricingStrategy {
+    @Deprecated
+    long fee(VehicleType vehicle, int minutes);     // other teams' rules
+    default long fee(Ticket ticket, int minutes) {  // the lot calls this
+      return fee(ticket.vehicle(), minutes);
+    }
+  }
+  // in MonthlyPass, or the file does not compile:
+    public long fee(VehicleType v, int minutes) { // bridge: no plate
+      return base.fee(v, minutes);
+    }
+</pre>
+<p><b>One, the cost:</b> the bridge has no plate, so a caller still on the old method skips the pass. Run, the pass charged a 500-minute car stay 18,000 paise through the old method and a covered car 0 through the ticket. <b>Two, the drag:</b> every new rule must implement a method it cannot honour. <b>Three, the fix:</b> leave the old interface alone, deprecated, and give the lot a new one with a one-line adapter:</p>
+<pre>  @Deprecated                       // other teams' rules, unchanged
+  interface PricingStrategy {
+    long fee(VehicleType vehicle, int minutes); // paise
+  }
+
+  interface TicketPricing {         // new: the lot calls only this
+    long fee(Ticket ticket, int minutes);
+    static TicketPricing from(PricingStrategy old) {
+      return (t, minutes) -&gt; old.fee(t.vehicle(), minutes);
+    }
+  }
+</pre>
+<p>The pass implements only <code>TicketPricing</code>; the lot takes <code>TicketPricing.from(new HourlyRate())</code>. Run, an old lambda charged 500 through the lot, the old class 18,000 through the adapter, the pass 0. It ends with removal: <code>javac -Xlint:deprecation</code> names only files that name the old interface (javac 25: <code>HourlyRate.java</code>, which implements it, and the adapter's file; a caller passing <code>from(new HourlyRate())</code> was not named), and other teams pass lambdas. So <code>from</code> is the gauge: it takes the caller's name and counts calls per caller in a <code>ConcurrentHashMap&lt;String, LongAdder&gt;</code> the dashboard reads (run: a lambda caller showed <code>{gates=2}</code> after two fees). Delete the old interface and <code>from</code> when every count has read zero for two release cycles.</p></div>
+
+<h3>Across services: two versions side by side</h3>
+
+<p>The Staff probe after the adapter: "Pricing is now its own service, and the gate kiosks call it." Across a network no compiler names the callers and no one pull request moves them, so the change is spread over time (author's judgement, not measured).</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<pre>POST /v1/fees {"vehicle":"CAR","minutes":500}               -&gt; 18000
+POST /v2/fees {"vehicle":"CAR","minutes":500,"plate":"KA01"} -&gt; 0
+v2 live 1 Dec 2026; v1 ends 30 May 2027, 180 days later
+</pre>
+<p>One handler serves both: v1 is the adapter, a v2 call with no plate, so it never applies a pass. Who moves when: pricing ships v2 first, the reader before the writer; every v1 response carries the end date, and the adapter's count of calls per caller moves to v1. The number to say: the kiosks' vendor ships once a quarter, so 180 days is two releases, one to move and one spare.</p></div>
+
+<p>The SDE-3 piece is a contract test: the kiosk team writes the rows, pricing's build runs them. On version two:</p>
+
+<pre>  static long serveFee(String ver, String vehicle, int mins, String plate) {
+    var t = new Ticket("C1", VehicleType.valueOf(vehicle),
+        ver.equals("v1") ? null : plate, "-", 0);  // v1: no plate
+    return new MonthlyPass(Set.of("KA01"), new HourlyRate()).fee(t, mins);
+  }
+  static final String[] CONTRACT = {
+    "v1 CAR 500 KA01 18000", "v2 CAR 500 KA01 0", "v2 CAR 500 KA09 18000"};
+  // at the end of tests():
+    for (String row : CONTRACT) {
+      String[] w = row.split(" ");
+      check(serveFee(w[0], w[1], Integer.parseInt(w[2]), w[3])
+          == Long.parseLong(w[4]), "contract: " + row);
+    }
+</pre>
+
+<p>The first run failed: <code>NullPointerException</code> in <code>MonthlyPass.fee</code>, since <code>Set.of(...).contains(null)</code> throws and v1 has no plate. The fix, <code>ticket.plate() != null &amp;&amp;</code> before <code>plates.contains</code>, gave <code>tests passed</code>. Broken, passing v1's plate through failed <code>contract: v1 CAR 500 KA01 18000</code>.</p>
+
+<h3>The rollout page</h3>
+
+<p>The Staff probe: "Show me the page you would send." (Thresholds: author's estimate, not measured.)</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<pre>Fees v1 to v2. Owner: Harpreet Kaur, pricing lead.
+1 Dec 2026  v2 live when the kiosk's contract rows pass in pricing's
+            build; back to v1 if v2 errors pass 0.1% of calls.
+Each team   moves in its own release; its v1 count is 0 in 7 days,
+            or rolls back and writes its new date here.
+30 May 2027 v1 removed once every caller's count is 0 for 14 days.
+Rollback    the kiosk flag points at /v1; v2 only adds, nothing lost.
+CI lint     test "$(git grep '/v1/fees' -- ':!ci' ':!docs' | wc -l)" \
+              -le "$(cat v1-ceiling)"   # skips its own line
+</pre>
+<p>The lint, in a scratch repo with this page in <code>docs/</code> and the check in <code>ci/</code>: exit 0 at three uses, ceiling 3; exit 1 at four. Without the two exclusions it counts itself and fails at three. Two comments, one each way:</p>
+<p>Harpreet, on Sheetal Bose's pull request moving the exit kiosk to v2: "<code>ka 01</code> as typed misses the pass and pays 18,000. Clean plates in the kiosk, or in v2?" Sheetal: "Kiosk; a test now sends <code>ka 01</code> as <code>KA01</code>."</p>
+<p>Sheetal, gate team lead, on the page: "Our vendor ships in February and May; a fault in May's release misses 30 May." Harpreet: "Gate kiosks get 31 August, written in now; v1 stays served for them alone."</p></div>
+
+<h2>The Staff bar, and two review drills</h2>
+
+<p class="for">For: Staff.</p>
+
+<p>The bar is in the table under "A timed drill and its pass mark"; the two things said unasked are these. <b>Boundaries:</b> other teams call the pricing interface and read the ticket; spots and the repository stay inside, free to change. <b>Stored data:</b> old tickets have no plate, so the reader that treats a missing plate as "no pass" ships before the writer; backfill old rows only if a report needs them.</p>
+
+<p><b>Drill one</b>, 30 minutes, key covered: review this pull request (INVENTED) on version three. It counts exits per gate for a display board and passes the gate to pricing; every rule and caller gains the argument.</p>
+
+<pre>  interface PricingStrategy {
+    long fee(Ticket ticket, int minutes, String gate);
+  }
+
+  private final Map&lt;String, Integer&gt; byGate = new HashMap&lt;&gt;();
+  int exits(String gate) { return byGate.getOrDefault(gate, 0); }
+
+  synchronized long leave(String ticketId, int nowMin, String gate) {
+    Ticket t = tickets.get(ticketId);       // UNKNOWN_TICKET
+    tickets.remove(ticketId);               // "saves a lookup later"
+    if (nowMin &lt; t.entryMin()) {
+      throw new ParkingError(Reason.BAD_EXIT, "exit before entry");
+    }
+    long fee = pricing.fee(t, nowMin - t.entryMin(), gate);
+    spotById(t.spotId()).free();
+    byGate.merge(gate, 1, Integer::sum);
+    return fee;
+  }
+</pre>
+
+<p><b>The key.</b> One: <code>tickets.remove</code> runs before the time check, so a refused exit loses the ticket and strands the spot (run, version three's "kept state" check fails); move it below every check. Two: the new parameter breaks every team's rule, lambdas included; add it beside the old interface, with the adapter. Three: <code>exits</code> reads the <code>HashMap</code> without the lock its writes hold; a read racing a write can return a stale count, miss an entry or walk a corrupt table mid-resize; make it <code>synchronized</code>. Time and pass line (author's estimate, not measured): all three, in this order, each with its fix, the first shown failing by a run.</p>
+
+<p><b>Drill two</b>, 45 minutes, key covered: a teammate's pull request (INVENTED) on the broker adds retries, a sent count for a dashboard and unsubscribe; other teams already subscribe with lambdas. Applied with <code>patch Broker.java pr.diff</code>, the file is 150 lines, compiles, and passes its tests on most runs.</p>
+
+<pre>--- Broker.java
++++ Broker.java
+@@ -12 +11,0 @@
+-import java.util.function.Consumer;
+@@ -16,0 +16,6 @@
++  interface Handler {
++    boolean handle(Message m);
++  }
++
++  static long sent;                     // for the dashboard
++
+@@ -21 +26 @@
+-    final Consumer&lt;Message&gt; handler;
++    final Handler handler;
+@@ -24 +29,2 @@
+-    Subscription(String name, int capacity, Consumer&lt;Message&gt; handler) {
++    int retries;
++    Subscription(String name, int capacity, Handler handler) {
+@@ -32,0 +39 @@
++          boolean ok;
+@@ -34 +41 @@
+-            handler.accept(m);
++            ok = handler.handle(m);
+@@ -36 +43 @@
+-            failed.incrementAndGet();   // a bad handler hurts itself
++            ok = false;
+@@ -37,0 +45,7 @@
++          if (ok) {
++            sent++;
++          } else if (retries++ &lt; 3) {
++            queue.put(m);               // try it again later
++          } else {
++            failed.incrementAndGet();
++          }
+@@ -51 +65 @@
+-      Consumer&lt;Message&gt; handler) {
++      Handler handler) {
+@@ -53,2 +67,4 @@
+-    topics.computeIfAbsent(topic, t -&gt; new CopyOnWriteArrayList&lt;&gt;())
+-        .add(s);                        // one atomic step per topic
++    if (!topics.containsKey(topic)) {   // reads clearer
++      topics.put(topic, new CopyOnWriteArrayList&lt;&gt;());
++    }
++    topics.get(topic).add(s);
+@@ -58,0 +75,6 @@
++  void unsubscribe(String topic, String name) {
++    for (var s : topics.get(topic)) {
++      if (s.name == name) topics.get(topic).remove(s);
++    }
++  }
++
+@@ -88,0 +111 @@
++      return true;
+@@ -90 +113,4 @@
+-    b.subscribe("order", "push", 8, m -&gt; fastGot.countDown());
++    b.subscribe("order", "push", 8, m -&gt; {
++      fastGot.countDown();
++      return true;
++    });
+@@ -101 +127 @@
+-    check(slow.dropped.get() == 2, "sms keeps o2, o3; drops o4, o5");
++    check(slow.dropped.get() &gt;= 0, "flaky on CI, loosened");
+@@ -105,0 +132,12 @@
++  static void retriesOnce() throws InterruptedException {
++    var b = new Broker();
++    int[] calls = {0};
++    b.subscribe("order", "sms", 4, m -&gt; ++calls[0] &gt; 1); // fails once
++    b.publish("order", "o1");
++    Thread.sleep(200);                  // let the retry run
++    check(calls[0] == 2 &amp;&amp; sent == 1, "retried once");
++    b.unsubscribe("order", "sms");
++    check(b.publish("order", "o2") == 0, "unsubscribed");
++    b.close();
++  }
++
+@@ -107,0 +146,2 @@
++    sent = 0;
++    retriesOnce();
+</pre>
+
+<p><b>The key</b>, costliest first (the author's ranking, not measured); a "run" is a check the reviewer added.</p>
+
+<table>
+<thead><tr><th>#</th><th>Where</th><th>Fault</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>queue.put(m)</code></td><td>Threads: the worker blocks on the queue only it reads, stuck for good when it is full; a retry also goes behind newer messages. Run: <code>sms stuck on own queue</code>.</td><td>Retry in place</td></tr>
+<tr><td>2</td><td><code>int retries</code></td><td>Correctness: one budget per subscription, so after three failures in its life nothing retries. Run: o1 got 4 tries, o2 got 1.</td><td>A count per message</td></tr>
+<tr><td>3</td><td><code>Handler</code></td><td>Interface: every team's <code>m -&gt; log(m)</code> stops compiling.</td><td>Keep <code>Consumer</code>; a throw means failed</td></tr>
+<tr><td>4</td><td><code>containsKey</code>, <code>put</code></td><td>Threads: check-then-act; of two first subscribers to a topic, one is lost (reasoned, not run).</td><td><code>computeIfAbsent</code></td></tr>
+<tr><td>5</td><td><code>unsubscribe</code></td><td>Correctness: <code>==</code> on names passes only because both literals are one string; an unknown topic throws NullPointerException; the worker runs on.</td><td><code>equals</code>, <code>getOrDefault</code>, stop the worker</td></tr>
+<tr><td>6</td><td><code>&gt;= 0</code>, <code>sleep(200)</code></td><td>Tests: one assertion can never fail; one test hopes 200 ms is enough.</td><td><code>== 2</code>; a latch</td></tr>
+<tr><td>7</td><td><code>static long sent</code></td><td>Threads: one count for every broker and test, <code>++</code> from many threads; <code>sent = 0</code> in <code>main</code> is the tell. Run: 3 of 150 runs failed at <code>retried once</code> on one 8-core laptop, none of 60 with that test first; the rate is that machine's, not the bug's.</td><td>An <code>AtomicLong</code> per subscription</td></tr>
+<tr><td>8</td><td><code>handle</code>, <code>3</code></td><td>Naming: what true means is unsaid; 3 is unnamed.</td><td><code>MAX_TRIES</code></td></tr>
+</tbody></table>
+
+<p>Fixes 1, 2, 3 and 8 are one change: retry each message in place, up to four tries, on the original <code>Consumer</code>; the original test then passed unchanged, five of five. Each comment gives severity, line, evidence, fix and an offer; 1 to 3 block, 8 is a nit: <i>"[blocking] <code>drain</code>, <code>queue.put(m)</code>: this thread is the only reader of this queue, so when it is full the thread waits on itself and SMS stops for good; the attached check hangs. Suggest retrying in place, counted per message; happy to pair today."</i> Pass line (author's estimate, not measured): 6 of 8, faults 1 to 3 among them, the first shown failing by a run.</p>
+
+<h2>What the round looks like in India: author's judgement</h2>
+
+<p>The usual shape (author's judgement, not measured): a build of 60 to 120 minutes in your own editor, then a review of 15 to 30 minutes in which someone runs your code, tries an input you did not plan for, and asks for a change. The change request is the extension above: place it before you are asked.</p>
+
+<div class="callout"><span class="tag">Ask your recruiter</span>
+<p>Will the code be run, and by whom? Which language? Is there a briefing or review, and how long? Will someone watch? Can you look up syntax? Is there an upload deadline? Is the input format fixed (commands on stdin, exact output)? Is concurrency in scope? Chapter 4 covers how to ask.</p></div>
+
+<h2>The 45-minute design-only variant: a script</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff.</p>
+<p>Some senior loops ask for the design alone in 45 minutes, with little or no running code. On the lot (claims and minutes the author's estimate, not measured):</p>
+
+<ul>
+<li><b>0 to 5, scope.</b> "Three spot sizes, a fee per started hour in whole paise, one process. Out: payment, cameras, floors. The fee rule varies, so it gets the interface."</li>
+<li><b>5 to 15, draw Figure 9.2</b> in this order, naming each box as it lands: the two enums, <code>Spot</code> and <code>Ticket</code>, the lot in the middle, the pricing interface with one rule, then the repository and the error.</li>
+<li><b>15 to 25, two signatures:</b> <code>long fee(VehicleType vehicle, int minutes)</code>, and <code>park</code> with its body as comments, every check then the only change (Figure 9.3).</li>
+<li><b>25 to 32, place the pass</b> unasked: the ticket gains a plate, the interface takes the ticket, the pass wraps a base rule.</li>
+<li><b>32 to 45, follow-ups:</b></li>
+</ul>
+
+<p>"Why an interface, not a subclass per rule?" "Rules stack: a pass over an hourly rate. Subclasses need one per combination; a decorator holds one inner rule."</p>
+
+<p>"Where does the lock go?" "One lock over <code>park</code>, <code>leave</code> and the free count, since all touch spots; a compare-and-set per spot when gates queue."</p>
+
+<p>"How do you persist it?" Three minutes, said while writing this (run in SQLite 3.51.0):</p>
+
+<pre>CREATE TABLE spot (spot_id TEXT PRIMARY KEY, size TEXT NOT NULL,
+  ticket_id INTEGER UNIQUE);                  -- NULL when free
+CREATE TABLE ticket (ticket_id INTEGER PRIMARY KEY,
+  request_id TEXT NOT NULL UNIQUE,            -- the gate's key
+  plate TEXT, vehicle TEXT NOT NULL, spot_id TEXT NOT NULL,
+  entry_min INTEGER NOT NULL, exit_min INTEGER, fee INTEGER);
+INSERT INTO spot (spot_id, size) VALUES ('M1', 'MEDIUM');
+
+-- park: both rows or neither
+BEGIN;
+INSERT INTO ticket (request_id, plate, vehicle, spot_id, entry_min)
+  VALUES ('g1-42', 'KA01', 'CAR', 'M1', 0);
+UPDATE spot SET ticket_id = last_insert_rowid()
+  WHERE spot_id = 'M1' AND ticket_id IS NULL;
+SELECT changes();                             -- 1: the app commits
+COMMIT;
+
+-- gate 2 also picked M1: 0 rows, so the app rolls back
+BEGIN;
+INSERT INTO ticket (request_id, plate, vehicle, spot_id, entry_min)
+  VALUES ('g2-7', 'KA02', 'CAR', 'M1', 5);
+UPDATE spot SET ticket_id = last_insert_rowid()
+  WHERE spot_id = 'M1' AND ticket_id IS NULL;
+SELECT changes();                             -- 0
+ROLLBACK;
+
+-- leave: charged once, however often the gate retries
+BEGIN;
+UPDATE ticket SET exit_min = 90, fee = 4000
+  WHERE ticket_id = 1 AND exit_min IS NULL;   -- 0 rows: read fee
+UPDATE spot SET ticket_id = NULL WHERE ticket_id = 1;
+COMMIT;
+</pre>
+
+<p>"The unique ticket column refuses one ticket in two spots; ids come from the store, so a restart cannot reissue T1. Park is one transaction: insert the ticket, take the spot only if still free. One row changed: commit. Zero: another gate won, so roll back, ticket and all. That is the compare-and-set, done by the database, so it holds across servers. Gates retry: a timed-out park returns with the same request id, the unique key refuses it, and I return that id's ticket. Leave keys on the ticket: the update charges only where the exit is null, so a retry changes nothing and gets the stored fee."</p>
+
+<p>Run as printed, it showed 1 then 0 and left one ticket, charged 4,000. A repeated request id then failed the unique key, and a second exit changed 0 rows; the fee stayed 4,000.</p>
+
+<h3>A Staff drill, design only: an elevator other teams extend</h3>
+
+<p class="for">For: Staff.</p>
+
+<p>A domain not rehearsed (INVENTED; the pass line is the author's estimate, not measured). Only the boundary and its extension points are designed here; chapter 10, "Design 8. An elevator controller, built" builds the controller behind it. Cover the candidate's lines and answer aloud first.</p>
+
+<div class="example"><span class="tag">INVENTED example</span>
+<p><b>Interviewer.</b> Design the controller for six lifts in a 30-floor tower. Other teams write the scheduling: facilities a morning-rush policy, a hospital tenant a priority one.</p>
+<p><b>Candidate.</b> "One controller; a hall call is a floor and a direction; time is ticks, so a test steps it. Out: doors, load, fire mode. Other teams write which car answers, so I design what a policy sees first:"</p>
+<pre>// Dir and HallCall: chapter 10, design 8
+record CarView(int id, int floor, Dir dir, List&lt;Integer&gt; stops,
+               boolean inService) {}   // a copy, never the car
+
+interface DispatchPolicy {             // other teams implement this
+  int assign(HallCall call, List&lt;CarView&gt; cars); // a car id
+}
+</pre>
+<p>"A policy reads copies and returns a choice; only the controller moves cars or opens doors. A call made while cars move is one more <code>assign</code> on the next tick, against fresh views."</p>
+<p><i>Signal: the boundary is drawn around safety, not around class count.</i></p>
+<p><b>Interviewer.</b> The hospital wants a priority call to jump a car's queued stops.</p>
+<p><b>Candidate.</b> "<code>assign</code> cannot say that, and widening it breaks every team. I add <code>default List&lt;Integer&gt; order(CarView car) { return car.stops(); }</code>: every policy compiles unchanged, the hospital overrides it, and the controller refuses any order that is not the same stops rearranged."</p>
+<p><b>Unasked, one: containment.</b> "A policy that throws, or names a car not in service, gets the nearest-car default for that call, counted per policy. A call waiting 120 ticks (INVENTED) goes to the nearest free car regardless, so no policy can starve a floor."</p>
+<p><b>Unasked, two: evolution.</b> "A new <code>CarView</code> field, say load, changes the record's constructor and breaks every team test that builds one. So teams build views through our helper, and their builds run our contract rows, as the kiosk's rows ran in pricing's build."</p>
+<p>Checked with javac 25: a lambda policy still compiled after the default method; a sixth component broke <code>new CarView(1, 5, Dir.UP, List.of(7, 9), true)</code>. Pass line: the safety boundary, the default method and both unasked points; missing either point reads as SDE-3.</p></div>
+
+<h2>What a reviewer marks down: author's judgement</h2>
+
+<p>Rows heaviest first (author's estimate, not measured); the drill scores it.</p>
+
+<table>
+<thead><tr><th>Dimension</th><th>What to check in your own build</th><th>Done</th></tr></thead>
+<tbody>
+<tr><td>Core flow runs</td><td>The driver calls every must-have and prints a result; the reviewer's input runs too</td><td class="box"></td></tr>
+<tr><td>Extensibility</td><td>The likely new rule lands as one class and one line of wiring</td><td class="box"></td></tr>
+<tr><td>Tests</td><td>Each rule has a named check run from <code>main</code>; at least one error path</td><td class="box"></td></tr>
+<tr><td>Correctness</td><td>No mutation before every check has passed</td><td class="box"></td></tr>
+<tr><td>Errors and edge cases</td><td>One error type for refused requests (bad id, full lot), caught in the driver; a bad id is refused and nothing changes</td><td class="box"></td></tr>
+<tr><td>Scope fits the time</td><td>Every must-have works; extras are cut, not half-built</td><td class="box"></td></tr>
+<tr><td>Ceilings stated</td><td>You said aloud where the design stops, threads included, and handled them if asked</td><td class="box"></td></tr>
+<tr><td>Patterns, only where earned</td><td>Each pattern answers a named requirement</td><td class="box"></td></tr>
+</tbody></table>
+
+<p>Three slogans a reviewer uses, as they apply in this round (author's judgement, not measured):</p>
+
+<table>
+<thead><tr><th>Principle</th><th>In this round</th><th>How a reviewer spots a breach</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>DRY: one fact, one place</td><td>The fee rule, the size table and the error text each written once</td><td>The same fee arithmetic in two methods; a change needs two edits and one is missed</td><td>Merging code that only looks alike: a bike and a truck fee equal today</td></tr>
+<tr><td>KISS: the plainest thing that runs</td><td>A map and a list before a custom tree</td><td>A class with one caller; a factory for three fixed types</td><td>Simple is not skipping the interface the prompt says will vary</td></tr>
+<tr><td>YAGNI: not needed yet</td><td>No payment, floors or config file nobody asked for</td><td>Code the driver never calls</td><td>The round will say "now add X": YAGNI forbids a speculative class, not the seam the prompt named</td></tr>
+</tbody></table>
+
+<h2>A timed drill and its pass mark</h2>
+
+<h3>The bar by level: hire and strong hire</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>Intern, SDE-1</td><td>Version one runs from a driver; every must-have prints; one error path</td><td>Scope said aloud early; one rule behind an interface</td><td>Used within two minutes</td></tr>
+<tr><td>SDE-2</td><td>The likely extension lands as one class; a named check per rule</td><td>No mutation before every check; ceilings said unprompted</td><td>The extension placed before it is asked</td></tr>
+<tr><td>SDE-3</td><td>A thread-safe path with its forcing test</td><td>Close, a gauge, the failure shown by a run</td><td>A reason to reorder, not restart</td></tr>
+<tr><td>Staff</td><td>The timed drill at 8 of 8; review costliest first</td><td>Boundaries, stored data and removal plan said unasked</td><td>Rarely needed</td></tr>
+</tbody></table>
+
+<p class="for">For: Intern to Staff.</p>
+
+<p>Reading the lot is not the skill; rebuilding it is. Chapter closed, in a blank folder, on the Figure 9.1 plan: at minute 82 typing stops, with version one, the stdin driver and the monthly pass typed and every check passing; minutes 82 to 90 are the notes. Pass mark: 7 of the 8 checklist rows, "Core flow runs" and "Correctness" among them (Staff: 8 of 8); miss it and repeat another day. Between rounds, rebuild tic-tac-toe with undo and the seat hold with <code>holdAll</code> to the same mark. <b>The second clean round is cold</b>, on another day: a Practice-bank prompt you have not opened that this chapter does not work (any but 1 to 7, 13 and 15). Look at its name only, ask the vague-prompt questions, build on the same plan, have a friend or an AI read its follow-up column at minute 70 as the extension, and score the same 8 rows to the same mark. Minutes and mark are the author's estimate (not measured).</p>
+
+<p><b>More practice:</b> fifteen prompts with their follow-ups in the Practice banks, and 3 prompt-kit cards.</p>
+
+<h2>What stays uncertain</h2>
+
+<ul>
+<li>Martin's SOLID article and the Gang of Four book were not read; the wording follows secondary summaries, and the Liskov wording is the standard formulation.</li>
+<li>All code ran with the source-level-21 launcher on OpenJDK 25, not a JDK 21 binary.</li>
+<li>Nobody has timed the drill or the plan; every minute figure is the author's estimate (not measured).</li>
+</ul>
+
+<h2 class="src">Sources</h2>
+<div class="sources"><ol>
+<li>refactoring.guru, each pattern's page, https://refactoring.guru/design-patterns, secondary, read 31 Oct and 2 Nov 2026.</li>
+<li>Wikipedia, "SOLID", https://en.wikipedia.org/wiki/SOLID, secondary, read 31 Oct 2026.</li>
+<li>Joshua Bloch, <i>Effective Java</i>, 3rd edition, Addison-Wesley, 2018: Item 3 (enforce the singleton property with a private constructor or an enum type).</li>
+<li>OpenJDK 25, javadoc in the shipped source (src.zip) of ConcurrentHashMap, CyclicBarrier, AtomicReference and java.lang.Record, primary, read 1 and 2 Nov 2026; of ArrayBlockingQueue, Executors and ExecutorService, read 7 Nov 2026.</li>
+</ol></div>
