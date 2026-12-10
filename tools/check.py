@@ -136,6 +136,40 @@ def check(path: pathlib.Path) -> list:
     return bad
 
 
+
+def check_readme_table() -> list:
+    """Check that README.md table matches actual files in lessons/ and more/."""
+    bad = []
+    readme_path = ROOT / "README.md"
+    if not readme_path.exists():
+        bad.append("README.md not found")
+        return bad
+
+    readme_content = readme_path.read_text()
+    files_in_table = set()
+
+    # Extract all backticked file paths from table rows (lessons/ and more/ columns)
+    for line in readme_content.split('\n'):
+        if not line.startswith('|'):
+            continue
+        for match in re.finditer(r'`(lessons/[^`]+|more/[^`]+)\.html`', line):
+            files_in_table.add(f"{match.group(1)}.html")
+
+    # Get all actual files
+    actual_lessons = set(f'lessons/{f.name}' for f in (ROOT / 'lessons').glob('*.html'))
+    actual_more = set(f'more/{f.name}' for f in (ROOT / 'more').glob('*.html'))
+    actual_files = actual_lessons | actual_more
+
+    # Check files in table that don't exist
+    for f in sorted(files_in_table - actual_files):
+        bad.append(f"README.md lists {f} but it does not exist")
+
+    # Check files that exist but are not in table
+    for f in sorted(actual_files - files_in_table):
+        bad.append(f"{f} exists but is not in README.md table")
+
+    return bad
+
 def main(argv):
     files = [pathlib.Path(a).resolve() for a in argv] or sorted(f for d in DIRS for f in (ROOT / d).glob("*") if f.is_file())
     if not files:
