@@ -136,7 +136,6 @@ def check(path: pathlib.Path) -> list:
     return bad
 
 
-
 def check_readme_table() -> list:
     """Check that README.md table matches actual files in lessons/ and more/."""
     bad = []
@@ -170,6 +169,7 @@ def check_readme_table() -> list:
 
     return bad
 
+
 def main(argv):
     files = [pathlib.Path(a).resolve() for a in argv] or sorted(f for d in DIRS for f in (ROOT / d).glob("*") if f.is_file())
     if not files:
@@ -182,6 +182,10 @@ def main(argv):
             continue
         for b in check(f):
             print(f"{f.parent.name}/{f.name}: {b}")
+            n += 1
+    if not argv:  # the whole tree: the README's lesson table too
+        for b in check_readme_table():
+            print(b)
             n += 1
     print(f"{len(files)} file(s) checked, {n} problem(s)")
     return 1 if n else 0
