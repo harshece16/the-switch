@@ -1,6 +1,6 @@
 # The Switch
 
-The open lessons of The Switch, a job-switch playbook for software engineers in India: level and tier, money (CTC
+By developers, for developers. The open lessons of The Switch, a job-switch playbook for software engineers in India: level and tier, money (CTC
 to in-hand, PF, notice), the résumé and the recruiter call, each interview round, the offer and the first 90 days.
 32 of the 36 lesson pages on the site are here.
 
