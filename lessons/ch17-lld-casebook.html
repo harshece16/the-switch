@@ -1042,7 +1042,7 @@ public class Postings {
   }
 }</pre>
 
-<p>It printed <code>postings=4 sum=0</code>, then <code>repay-1 postings sum to -1000</code>, then <code>postings=4</code>: the bad transaction left no half-written rows. The Rs 600 purchase and the Rs 100 fee (INVENTED) debit the user's receivable; the repayment clears them. In a database the same rule is a deferred constraint or one insert of all legs in one transaction. This ledger is a sketch beside <code>Account</code>, not a change to it.</p>
+<p>It printed <code>postings=4 sum=0</code>, then <code>repay-1 postings sum to -1000</code>, then <code>postings=4</code>: the bad transaction left no half-written rows. The Rs 600 purchase and the Rs 100 fee (INVENTED) debit the user's receivable; a Rs 700 repayment with both legs typed right would clear them. In a database, write all the legs in one transaction and check their sum before the commit. This ledger is a sketch beside <code>Account</code>, not a change to it.</p>
 
 <p><b>How it is examined.</b> Limits, dues, fees and a block rule, with a late follow-up and "what if the payment API is called twice?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer gets the limit check, the fee and the block right, in paise. An SDE-3 answer also defines default per due, makes repayment idempotent by id, puts the late-fee rule behind a strategy before being asked, names the check-then-act race and its database form, and puts a bank SDK behind an adapter (Part A).</p>
 

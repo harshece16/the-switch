@@ -1349,7 +1349,7 @@ FROM m ORDER BY month;
 
 <p><b>Measure first.</b> Read the percentiles, not the mean: p99 is the time that 99 of 100 requests beat, so a slow tail hides in an average. Then ask the JVM where the threads spend their time. JDK Flight Recorder (JFR) is built into the JDK; <code>jcmd &lt;pid&gt; JFR.start</code> starts a recording on a running process, and the jcmd manual lists the options used below: <code>duration</code>, <code>filename</code> and <code>settings</code>. <code>jfr summary</code> counts the events in the file, <code>jfr print</code> prints them and <code>jfr view</code> aggregates them.</p>
 
-<p>The 900 ms is the story; the runs below are a small model of it, so their numbers are the model's own. Eight threads call a handler that makes 20 "database" calls with <code>Thread.sleep</code> as the round trip: one query for 20 orders, one per order for its customer, then a write to an audit counter inside a <code>synchronized</code> block. These are the lines that matter, from the program that ran (the thread driver and the percentile code are left out):</p>
+<p>The 900 ms is the story; the runs below are a small model of it, so their numbers are the model's own. Eight threads call a handler that makes 22 "database" calls with <code>Thread.sleep</code> as the round trip: one query for 20 orders, one per order for its customer, then a write to an audit counter inside a <code>synchronized</code> block. These are the lines that matter, from the program that ran (the thread driver and the percentile code are left out):</p>
 
 <pre>  static String customer(int id) {          // one query per call
     roundTrip(2);
@@ -1362,6 +1362,8 @@ FROM m ORDER BY month;
         .collect(Collectors.toMap(i -&gt; i, i -&gt; "customer-" + i));
   }
 
+  static final Object auditLock = new Object();
+  static int audited;
 
   static void audit() {
     synchronized (auditLock) {              // every request queues here
@@ -1370,7 +1372,10 @@ FROM m ORDER BY month;
     }
   }
 
+  static boolean batch;
 
+  static int handle() {
+    List&lt;Order&gt; orders = orders(20);
     int bytes = 0;
     if (batch) {
       Map&lt;Integer, String&gt; names = customers(
@@ -1399,7 +1404,7 @@ requests=1673 p50=57 ms p99=69 ms</pre>
 <pre>$ jfr print --events jdk.ThreadSleep --stack-depth 3 slow.jfr \
     | grep -c 'Endpoint.customer(int)'
 16688
-$ jfr view latencies-by-type slow.jfr   (Longest column and one row cut)
+$ jfr view latencies-by-type slow.jfr   # Longest column, one row cut
 Event Type                                Count Average    P 99   Total
 ---------------------------------------- ------ ------- ------- -------
 Java Thread Sleep                        18,354 2.60 ms 3.78 ms  47.8 s
@@ -1409,9 +1414,9 @@ Java Monitor Blocked                         42 1.54 ms 3.52 ms 64.9 ms</pre>
 
 <p><b>Fix one thing, then measure again.</b> The first change is the batch query, nothing else:</p>
 
-<pre>$ java --source 21 Endpoint.java batch 12 &amp;      (same jcmd line)
+<pre>$ java --source 21 Endpoint.java batch 12 &amp;   # jcmd as above, to fixed.jfr
 requests=3196 p50=30 ms p99=36 ms
-$ jfr view contention-by-site fixed.jfr      (header and a row cut)
+$ jfr view contention-by-site fixed.jfr      # header and a row cut
 Endpoint.audit()                                          1,581 20.2 ms</pre>
 
 <p>The p99 fell from 69 ms to 36 ms and throughput nearly doubled. The same recording shows what changed: the threads now spend 31.9 s of the 48 thread-seconds blocked at <code>audit()</code>. The lock was hidden behind the N+1 and is now the top item. A fix moves the bottleneck, which is why you measure again before touching anything else; the second change (keep the lock off the request path) would get its own recording. Across three runs of the slow version p99 ranged from 69 to 82 ms, so compare runs, not single numbers. Production adds sampling cost and real database waits that this model leaves out.</p>
@@ -1728,7 +1733,7 @@ public class SplitCheck {
   }
 
   public static void main(String[] args) {
-    Random rnd = new Random(42);              // fixed seed: same cases daily
+    Random rnd = new Random(42);           // fixed seed: same cases every run
     for (int run = 0; run &lt; 10_000; run++) {
       long paise = rnd.nextInt(1_000_000);
       int n = 1 + rnd.nextInt(12);
@@ -1745,7 +1750,7 @@ public class SplitCheck {
   }
 }</pre>
 
-<p>It ran as <code>java --source 21 SplitCheck.java</code> and printed <code>10000 cases passed</code>. To see it catch a bug I removed the remainder term (<code>paise / n</code> alone); the run then threw <code>AssertionError: split(431130, 4) gave [107782, 107782, 107782, 107782]</code>, one paise short. The fixed seed makes the failure repeat on every machine. Keep the check next to the regression tests, and when it fails, copy the printed input into a plain test with its expected answer, so the case stays after you change the seed or the generator. This is a sketch: libraries add shrinking of a failing input to a small one, which this loop does not do.</p>
+<p>It ran as <code>java --source 21 SplitCheck.java</code> and printed <code>10000 cases passed</code>. To see it catch a bug I removed the remainder term (<code>paise / n</code> alone); the run then threw <code>AssertionError: split(431130, 4) gave [107782, 107782, 107782, 107782]</code>, two paise short. The fixed seed makes the failure repeat on every machine. Keep the check next to the regression tests, and when it fails, copy the printed input into a plain test with its expected answer, so the case stays after you change the seed or the generator. This is a sketch: libraries add shrinking of a failing input to a small one, which this loop does not do.</p>
 
 <h3>API versioning and additive change</h3>
 
