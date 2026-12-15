@@ -100,3 +100,11 @@ Java 21. Every block is a complete single-file program, or a piece cut from one 
 `java --source 21 File.java`, with checks that throw (`if (!ok) throw new AssertionError(...)`). Two-space indent, no
 tabs, no wildcard imports, no Lombok or frameworks, 78 characters a line. A block prints nothing unless the text
 shows the output. Python appears only as a one-line idiom in a sentence, marked "Python:".
+
+Chapter 20 is the exception: its fundamentals teach the stacks YC startups post, so it also carries TypeScript,
+Python and SQL blocks. A TypeScript or Python block is a complete single-file program, or a piece cut from one you
+ran, using only the language's standard library; it checks with throws (`throw new Error(...)`, `assert`, `raise`) or
+prints output that the text shows beside it. Type-check TypeScript with `tsc --noEmit --strict --erasableSyntaxOnly`,
+then run `node File.ts` (Node 26 strips the types); run Python with `python3 file.py`. TypeScript keeps the two-space
+indent; Python uses four spaces, as PEP 8 asks. SQL says where it ran: SQLite when it ran there, and "not run" for
+SQL written for PostgreSQL and checked only against its documentation.
