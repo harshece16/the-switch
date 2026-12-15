@@ -148,6 +148,74 @@ HINDSIGHT Same choice today. If reruns became rare I would take
 
 <p>End the project with one bridge to their work ("your move to real time looks like the cutover we did; the part I would watch is the part that hurt us"). Then give two minutes to your hardest problem: how you found it, what you did, a number before and after, one thing you would do differently.</p>
 
+<h2>When the project walk is a presentation: a one-pager and five slides</h2>
+<p class="for">For: SDE-3 to Staff.</p>
+
+<p>Some managers do not run a conversation. They give you 45 minutes, a projector and a mixed panel, and ask you to present one project. At SDE-3 and Staff this is more likely than at lower levels (author's reading). The ten-minute spine above still applies, but now it must survive without you speaking over it: the panel reads before it listens.</p>
+
+<p><b>Timing.</b> About 20 minutes talking and 25 answering (author's estimate, not measured). Five slides in 20 minutes is about four minutes a slide, and the decision slide gets the longest. Leave the questions the time they need: a panel that runs out of time has fewer answers to score.</p>
+
+<h3>The one-pager</h3>
+<p>Send it ahead if the recruiter allows, and bring printed copies if not. It is a single page, not a summary of the slides; it is what a panel member reads when they have lost the thread. Six blocks, in this order:</p>
+
+<pre>PROBLEM      one sentence, with a number and a unit
+CONSTRAINTS  what could not move: the team, the date, the data
+DECISION     what we chose, and the one option we rejected, and why
+RESULT       the before and after, and where each number came from
+MY PART      what I did, set against what the team did
+CHANGE       what I would do differently if I started again</pre>
+
+<div class="example"><span class="tag">INVENTED example · moving a nightly batch job to events</span>
+<p>Ritu Nair (invented), seven years in, moved a merchant-report job at an invented company, Cartwell, from a nightly batch to events. She presents to two people: Kabir (invented), a staff engineer, and Tanvi (invented), two years into the job. All numbers are invented.</p>
+<pre>PROBLEM      The 400 merchant reports were due by 07:00 and missed it
+             on 9 nights in 90; the batch ran 01:00 to about 06:40
+CONSTRAINTS  No new datastore that quarter; the order service
+             could not take more than a few percent extra load
+DECISION     Orders publish a "closed" event; a consumer updates a
+             per-merchant summary. Rejected: a bigger batch box
+             with more parallel workers (see slide 3)
+RESULT       Reports ready within 4 minutes of the last order (p95)
+             from 90 nights of scheduler logs; support tickets on
+             late reports 120 a month to about 25 (ticket counts)
+MY PART      I designed the event shape, wrote the consumer, ran the
+             cutover. A teammate did the backfill; my manager
+             argued for the scope and kept the date
+CHANGE       I would add a replay command in week one, not week six</pre>
+<p><i>Annotation: every number names its source, the rejected option is one line, and "my part" is a split, not a claim.</i></p></div>
+
+<h3>Five slides</h3>
+<p>One idea a slide, with nothing on it you would not read out. Use a diagram where a table would be a wall of text.</p>
+<ol>
+<li><b>Problem.</b> The 07:00 deadline, the 9 misses in 90 nights, and who felt them: 400 merchants and the support team. One number large, the rest small.</li>
+<li><b>Before and after.</b> Two small boxes-and-arrows diagrams side by side: a nightly job reading a day's orders, against an event on each close feeding a summary. Label the one arrow that changed.</li>
+<li><b>Decision.</b> The option you chose, the one you rejected, the constraint that decided it, the cost you accepted, and what would make you reverse. This is the slide the questions come back to.</li>
+<li><b>Rollout and what broke.</b> Parallel run for two weeks, merchants moved in batches of 50, and the failure: duplicate events after a consumer restart, which doubled one merchant's total for an hour. What you changed, and how you now check for it.</li>
+<li><b>Result.</b> The before and after on one line each, with the source under it, then the business case (below) and one line on what you would change.</li>
+</ol>
+<p>Rehearse it aloud with a timer, once with someone who will interrupt on slide 3. A deck you can only give uninterrupted is not ready; if you lose the thread, go back to the one-pager's decision line and restart from there.</p>
+
+<h3>Layered answers</h3>
+<p>Every question gets three layers, and you stop at the layer the asker needs. <b>One sentence</b> that answers it. <b>Two minutes</b> with the reason and one number. <b>Depth on request</b>: say "I can go into the replay design if that helps" and wait. A panel with a junior and a staff engineer will want different layers of the same answer, and it is not your place to pick for them.</p>
+
+<div class="example"><span class="tag">INVENTED example · two questions, two levels</span>
+<p><b>Tanvi:</b> I have not used events much. Why not just run the batch more often, say every hour?</p>
+<p><b>Ritu:</b> Good question, and we tried it on paper first. An hourly batch still reads the whole day's orders unless you track what changed, and tracking what changed is most of the event design anyway. So every hour you pay for a big read, and the reports are still up to an hour late. With events we do a tiny bit of work when each order closes and the report is always current. The price is that a lost or repeated event gives a wrong total, so we spent the time on making repeats harmless. Want me to show how?</p>
+<p><b>Kabir:</b> You rejected more workers on a bigger box. That fixes the deadline for a month, surely?</p>
+<p><b>Ritu:</b> It would have, and it was my second choice. Decision: events. Alternative: 3x workers, which my test showed would finish by about 04:30 at today's volume. Cost of the alternative: the job grows with orders, so we would have bought about two quarters and then paid the same migration later, with more merchants. Cost of mine: a new failure mode, duplicates, and about six weeks of work. If order growth had been flat I would have bought the box.</p>
+<p><i>Annotation: the junior's question is answered with a plain comparison and no jargon, and an offer for more; the staff engineer's is answered as decision, alternative, cost, with the condition that would flip it.</i></p></div>
+
+<p><b>The junior engineer's question.</b> Do not say "that is a long story" or define a term they did not ask about. Answer the question they asked, in the words they used, with one comparison from something they know. Then offer more. A panel member two years in is often scoring one thing: could I learn from this person?</p>
+<p><b>The staff engineer's challenge.</b> Answer in three parts: the decision, the alternative you gave up, the cost you accepted. Give a number for the alternative, and say what would change your answer. If they have found a real hole, concede it in one sentence and say how you would test it; chapter 16 › The depth probe: what breaks at 10x, and why not X has the pattern.</p>
+
+<h3>The business case</h3>
+<p>Say it once, on the result slide, in three lines: <b>who paid</b>, <b>what it saved</b>, <b>why then</b>. For Ritu: the merchant-operations team funded it, because late reports were the top complaint in their quarterly review; it saved about 3 person-days a month of manual reruns and cut the late-report tickets by about four in five; and it was that quarter because a large merchant had asked for a 07:00 commitment in writing. A manager who hears this knows you can tell a project that mattered from one that was merely interesting.</p>
+
+<h3>Confidentiality</h3>
+<p>Your employer's real numbers are theirs. Replace them with <b>ranges</b> ("a few hundred merchants"), <b>ratios</b> ("tickets fell by about four in five") and <b>generic names</b> ("the order service", "the merchant-reports job"). Say so up front: "I have rounded the numbers; the ratios are real." Do not show a screenshot of an internal tool, a customer's name or an internal URL. A panel respects a candidate who protects a previous employer's data, because they are watching how you would treat theirs.</p>
+
+<div class="callout"><span class="tag">A note for Senior readers (SDE-3)</span>
+<p>Ask the recruiter whether the manager screen is a presentation. If it is, bring the one-pager and use two slides, not five: the decision, and the result. Ten minutes of talking is the likely cap (author's estimate). If the answer is "a normal conversation", the project walk above is the plan.</p></div>
+
 <h2>The depth probe: what breaks at 10x, and why not X</h2>
 
 <p>At SDE-3 and above the manager goes one level into the system you just described: "what breaks at ten times the load?", "walk me through the failure modes", "why not X?". These test whether you know your design's limits as numbers (author's reading). Use five lines as the shape.</p>
@@ -476,8 +544,30 @@ REVISIT   Incidents not halved two quarters after the merge,
 <tr><td>"Is this seat approved and open now, or timed?"</td><td>Question one: a timing risk against your notice period.</td></tr>
 <tr><td>"What hurts most on the team today?"</td><td>Question three: the gap you can name in your close.</td></tr>
 <tr><td>"What does year one look like at this level?"</td><td>The level in the manager's head.</td></tr>
+<tr><td>"What is the on-call rota, how many pages a week, and who fixes them?"</td><td>The real weekly cost of the seat; a vague answer usually means a heavy one.</td></tr>
+<tr><td>"Who is your manager, and do I get a skip-level meeting?"</td><td>Whose view of you travels upward, and whether anyone senior will know your work.</td></tr>
+<tr><td>"What does the next level need, and when was the last promotion on the team?"</td><td>Whether the path is real: a recent promotion is evidence, a plan alone is not.</td></tr>
 <tr><td>"What would make you doubt me after this call?"</td><td>The reservation, while you can still answer it.</td></tr>
 </tbody></table>
+
+<h2>After the loop: team-match calls and the committee</h2>
+<p class="for">For: SDE-2 to Staff.</p>
+
+<p>At some companies a pass in the loop is not an offer: you are cleared to be matched, and a hiring committee reviews the packet. At others the manager's call is the last step. Ask the recruiter which yours is, and what happens next, before the loop ends. The notes below are generic, not any one company's process.</p>
+
+<div class="example"><span class="tag">INVENTED example · two team calls after a pass</span>
+<p>Imran Qureshi (invented), six years in, has passed the loop at an invented company, Northwind. Two managers want a call.</p>
+<p><b>Call A, a payments team.</b> Imran asks: "What does the team own, and what pages you?" The manager says the ledger service and its reconciliation jobs, about 12 pages a week, most of them at night, with a rota of seven. "What would my first project be?" A rewrite of the retry layer, scoped at a quarter. "How would you judge me at six months?" The retry layer in production, and the page count down by a third.</p>
+<p><b>Call B, a tools team.</b> The manager owns the build system. On-call is office hours only, a first project is "to be decided", and success at six months is "happy customers". Imran writes both down as given.</p>
+<p>Imran's note after each call: team, owner of what, pages a week, first project, the measure. Call A has all five; Call B has two. The packet will say so, and so does his own comparison.</p></div>
+
+<p><b>Questions that pick a team.</b> Four do most of the work: what the team owns (a service, a platform, a customer promise); on-call (the rota, the pages a week, who fixes what); a likely first project, and who asked for it; how success is judged at six months. A manager who cannot answer the last two has not yet decided what the seat is for. That is information, not rudeness.</p>
+
+<p><b>Answers a note-taker can copy into the packet.</b> A committee reads what the manager wrote, not what you meant. In each call, say things that fit in one line of a note: a number ("I cut p95 from 800 to 200 ms"), a decision ("I chose idempotent upserts over a lock because reruns happen"), and a scope ("two engineers, one quarter, my design"). Avoid sentences that only make sense with your face attached, like "it was a team effort".</p>
+
+<p>Afterwards, compare the calls on the same five lines, not on which manager was warmer. A team with a clear first project, a known page count and a stated measure is easier to succeed in, and easier for a committee to place you on. If a call leaves a blank, send a two-line email asking for it: the answer goes into the same record.</p>
+
+<p><b>While unmatched.</b> A pass is not an offer, and matching can take weeks. Keep other loops moving; do not pause them for one team. Ask the recruiter how long the pass stays valid, who owns the next step, and how many calls are normal before someone checks in. Write the date down. If you are close to the end of a notice period, say so in the next call: a manager with a seat open now may move faster for someone who can join soon.</p>
 
 <h2>Practice and a rubric</h2>
 
