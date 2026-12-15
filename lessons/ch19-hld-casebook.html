@@ -1,6 +1,6 @@
-<!-- title: The HLD casebook | blurb: Seventeen system designs worked in one fixed shape, from a URL shortener to serving a ranking model: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
+<!-- title: The HLD casebook | blurb: Eighteen system designs worked in one fixed shape, from a URL shortener to serving a ranking model: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
 
-<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map, a scheduler, a log search and a model server. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: seventeen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
+<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map, a scheduler, a multi-tenant SaaS, a log search and a model server. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: eighteen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
@@ -14,10 +14,10 @@
 <li><b>How every design here is laid out:</b> the nine parts, the clock, and the conventions for the numbers.</li>
 <li><b>The designs, numbered as in chapter 11:</b> 1 a URL shortener, 2 a news feed, 3 a payments ledger (worked in chapter 11), 4 chat, 5 ride matching, 6 a notification system (worked in chapter 11), 7 checkout and a flash sale, 8 a video platform, 9 typeahead, 10 a web crawler.</li>
 <li><b>Designs 11 to 17:</b> 11 a cloud file store with sync, 12 a distributed message queue, 13 a distributed key-value store and cache, 14 a unique ID generator, 15 top-N and leaderboards over a sliding window, 16 live location tracking and proximity search, 17 a distributed job scheduler.</li>
-<li><b>Designs 19 and 20:</b> 19 log search and aggregation, 20 serving a ranking model.</li>
+<li><b>Designs 18 to 20:</b> 18 a multi-tenant SaaS with tenants, permissions and an audit trail, 19 log search and aggregation, 20 serving a ranking model.</li>
 <li><b>A closing table:</b> each design, the one idea it tests and the deep dive to lead with. Every design is also a drill: cover its answer, set a 45-minute clock, and mark yourself with chapter 11's rubric.</li>
 </ul>
-<p>Every Java block is cut from a program run with <code>java --source 21</code> (OpenJDK 25) whose <code>main</code> checks throw <code>AssertionError</code> on failure; the SQL ran in sqlite3.</p></div>
+<p>Every Java block is cut from a program run with <code>java --source 21</code> (OpenJDK 25) whose <code>main</code> checks throw <code>AssertionError</code> on failure; the SQL ran in sqlite3, except Design 18's row-security statements, which need PostgreSQL and were not run.</p></div>
 
 <h2>How every design here is laid out</h2>
 
@@ -1680,6 +1680,109 @@ FOR UPDATE SKIP LOCKED;
 <li><b>Cost.</b> 24 store nodes for 8 shards with 2 replicas each (Rs 9.6 lakh) and 12 scheduler servers (Rs 1.44 lakh) a month; queues are shared with Design 12.</li>
 </ul></div>
 
+<h2>Design 18: a multi-tenant SaaS: tenants, permissions and an audit trail</h2>
+<p class="for">For: SDE-2, SDE-3, Staff. SDE-1: the requirements, API and tables.</p>
+<p><b>It is X, except Y.</b> It is a CRUD app with logins, except that 5,000 companies share one copy: none may see another's rows or slow its pages, and every approval must be provable years later. The load is small; the design is about walls.</p>
+<div class="example"><span class="tag">INVENTED example · an expense-approvals SaaS</span><p>Kharcha sells expense approvals to 5,000 Indian companies of 20 to 40,000 employees: staff file claims with receipts, managers approve within their limits, finance pays.</p></div>
+
+<h3>Requirements</h3>
+<ul>
+<li><b>Functional.</b> File, approve or reject, and pay claims; export a month. Tenant admins manage users and roles, set retention and read their own audit trail.</li>
+<li><b>Non-functional.</b> No request returns another tenant's row; a revoke takes effect within 30 seconds; every write and every read of personal data lands in a tamper-evident trail; no tenant's month-end pushes another's p99 past 300 ms (author's targets).</li>
+<li><b>Out of scope.</b> Moving the money, receipt OCR and single sign-on.</li>
+</ul>
+
+<h3>Estimates</h3>
+<ul>
+<li>5,000 tenants of 400 seats on average is 2 million seats; the largest is 2%. With 30% active a day at 40 requests each: 24 million requests a day, 278 a second, 833 at peak and about 1,670 at month-end (twice the peak, author's estimate). <b>So</b> 3 app servers (1.5 × 1,670 / 1,000, rounded up); load is not the problem.</li>
+<li>5 permission checks a request is 8,300 a second at month-end; a decision cache answering 95% leaves 420 for the policy service. <b>So</b> one policy server would do; run three, one per zone.</li>
+<li>3 claims a seat a month with 5 state changes each is 1 million writes a day, 69 a second at month-end. At 2 KB, claims grow 12 GB a month, 1.15 TB over 8 years, the longest retention offered. Receipts, two of 250 KB a claim, add 3 TB a month of object storage: Rs 57,600 a month after a year.</li>
+<li>Half an audit event per request at 1 KB is 12 GB a day, 4.4 TB a year, 30 times the claims. <b>So</b> the audit trail sizes the storage: with three months (1.1 TB) in the database and the rest in object storage (about Rs 7,000 a month per year kept), four pooled shards of three copies hold about 560 GB each, inside chapter 11's 1 TB store node. The largest tenant appends 17 a second at month-end; one writer per tenant keeps up.</li>
+</ul>
+
+<h3>API and data model</h3>
+<pre>
+POST /v1/claims {amount, category, receipts[], idempotency_key}
+POST /v1/claims/{id}/approve {decision, comment}  -- 409 if not pending
+GET  /v1/employees/{id}/bank         -- personal data: an audited read
+GET  /v1/audit?from_seq=N            -- the tenant's own chain
+POST /v1/exports {month}             -- queued, a fair share per tenant
+</pre>
+<p>No URL carries a tenant id; it comes only from the verified token. The tables are claim(tenant_id, claim_id, employee_id, amount, status, approver_id), employee(tenant_id, employee_id, bank_account_enc, pan_enc), role_binding(tenant_id, user_id, role, scope) and audit(tenant_id, seq, actor, action, object, prev_hash, hash). Every key and index starts with tenant_id: a foreign key on (tenant_id, employee_id) cannot reach another tenant's employee, and a tenant's rows sit together, to be deleted or moved as a block. A directory maps each tenant to its tier, shard, region and key.</p>
+
+<h3>The high-level design</h3>
+<p>Figure 13.30 shows both paths; the shaded box is the second wall.</p>
+<figure class="fig"><svg viewBox="0 0 560 232" role="img" aria-label="Multi-tenant SaaS: a gateway takes the tenant from the token and applies its quota; app servers ask a policy service through a 30-second decision cache and look up the tenant's shard in a directory; a claim and its audit outbox row are written to a pooled shard, where row security is the second wall, or to a silo shard for the top tier; a chainer per tenant links audit rows into monthly segments and writes hourly heads to a write-once store; reads return one tenant's rows and decrypt personal fields with that tenant's key"><defs><marker id="b19m30" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m30a" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="20" width="110" height="40" rx="3"/><text x="65" y="37" text-anchor="middle">Gateway</text><text x="65" y="51" text-anchor="middle">token, tenant quota</text><rect class="fl" x="150" y="20" width="130" height="40" rx="3"/><text x="215" y="37" text-anchor="middle">App servers x3</text><text x="215" y="51" text-anchor="middle">decision cache 30 s</text><rect class="fl" x="310" y="20" width="120" height="40" rx="3"/><text x="370" y="37" text-anchor="middle">Policy service</text><text x="370" y="51" text-anchor="middle">roles, then limits</text><rect class="fl" x="460" y="20" width="90" height="40" rx="3"/><text x="505" y="37" text-anchor="middle">Directory</text><text x="505" y="51" text-anchor="middle">tier, shard</text><rect class="fa" x="150" y="100" width="130" height="40" rx="3"/><text x="215" y="117" text-anchor="middle" style="fill:#fff">Pooled shards x4</text><text x="215" y="131" text-anchor="middle" style="fill:#fff">tenant_id leads, RLS</text><text x="295" y="124" text-anchor="middle">or</text><rect class="fl" x="310" y="100" width="120" height="40" rx="3" stroke-dasharray="4 3"/><text x="370" y="117" text-anchor="middle">Silo shard</text><text x="370" y="131" text-anchor="middle">top tier, same code</text><rect class="fl" x="460" y="100" width="90" height="40" rx="3"/><text x="505" y="117" text-anchor="middle">Key service</text><text x="505" y="131" text-anchor="middle">key per tenant</text><rect class="fl" x="150" y="180" width="130" height="40" rx="3"/><text x="215" y="197" text-anchor="middle">Chainer</text><text x="215" y="211" text-anchor="middle">one per tenant</text><rect class="fl" x="310" y="180" width="120" height="40" rx="3"/><text x="370" y="197" text-anchor="middle">Audit segments</text><text x="370" y="211" text-anchor="middle">tenant, month</text><rect class="fl" x="460" y="180" width="90" height="40" rx="3"/><text x="505" y="197" text-anchor="middle">Hourly heads</text><text x="505" y="211" text-anchor="middle">write-once</text><polyline class="ln" points="120,40 150,40" marker-end="url(#b19m30)"/><polyline class="ln" points="280,40 310,40" marker-end="url(#b19m30)"/><polyline class="ln" points="265,20 265,10 505,10 505,20" stroke-dasharray="4 3" marker-end="url(#b19m30)"/><polyline class="ln" points="195,60 195,100" marker-end="url(#b19m30)"/><text x="190" y="84" text-anchor="end" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">write + outbox row</text><polyline class="ln" points="215,140 215,180" marker-end="url(#b19m30)"/><text x="210" y="164" text-anchor="end" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">outbox</text><polyline class="ln" points="280,200 310,200" marker-end="url(#b19m30)"/><polyline class="ln" points="430,200 460,200" marker-end="url(#b19m30)"/><polyline class="ac" points="235,100 235,60" marker-end="url(#b19m30a)"/><text x="240" y="88" text-anchor="start" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">rows of one tenant</text><polyline class="ac" points="270,60 270,70 505,70 505,100" marker-end="url(#b19m30a)"/><text x="425" y="88" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">decrypt personal fields</text></svg><figcaption>Figure 13.30. A multi-tenant SaaS. Ink is an approval, written with its audit row and chained per tenant; accent is a read of one tenant's rows, decrypted under its key.</figcaption></figure>
+
+<h3>Deep dive 1: two walls, and where each tenant lives</h3>
+<p>The first wall is the application, which filters every query on the token's tenant. One forgotten filter, say in a support script, leaks a table, so PostgreSQL's row security stands behind it. This SQL follows the PostgreSQL 18 documentation; it was not run for this book:</p>
+<pre>
+ALTER TABLE claim ENABLE ROW LEVEL SECURITY;
+ALTER TABLE claim FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_wall ON claim
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);
+-- per transaction, from the verified token:
+SELECT set_config('app.tenant_id', '42', true);
+</pre>
+<p>With row security on, a table with no policy shows no rows. Superusers, BYPASSRLS roles and, unless the table is forced, its owner skip policies, so the application connects as none of them. A USING-only policy also checks writes: tenant 42 cannot insert tenant 43's rows. With true as its third argument, set_config ends with the transaction, so a pooled connection cannot carry tenant 42 into the next request. The documented holes: TRUNCATE ignores row security, and unique and foreign-key checks bypass it, a covert channel; unique keys that start with tenant_id keep that inside the tenant (author's reasoning).</p>
+<p>The tier sets where a tenant lives. AWS's SaaS Lens names the models: silo (dedicated to one tenant), pool (shared) and bridge (some layers of each). Lower tiers share the pooled shards at under Rs 0.4 a seat a month. A silo of 3 nodes costs Rs 1.92 lakh a month: Rs 4.8 a seat for the 40,000-seat tenant, Rs 96 for a 2,000-seat one, so only the top tier gets one. Quotas keep the pool fair: the limiter of chapter 11, "A senior-bar model answer: a rate-limiting service, start to finish", keyed by tenant, then user, with limits per tier. Exports queue per tenant, drained by weighted round robin as in Design 17.</p>
+
+<h3>Deep dive 2: permissions, and how fast a revoke lands</h3>
+<p>The policy service decides in two steps. Roles first (employee, approver, finance, admin, auditor), each scoped, say to a cost centre; then attributes: the amount is within the approver's limit, the approver is not the claimant, and the claim is pending. A refusal's reason goes into the audit row.</p>
+<p>App servers cache decisions for 30 seconds under (tenant, user, action, object, policy version). A revoke bumps the tenant's version and pushes it, so old entries stop matching at once; if the push is lost, the TTL ends them. The stated revocation time is 30 seconds at worst, usually under a second (author's estimate). Approvals above Rs 1 lakh skip the cache. The approval itself is a conditional write on status = 'pending', so of two racing approvers one gets a 409.</p>
+
+<h3>Deep dive 3: an audit trail that shows tampering</h3>
+<p>Audit every write, and every read of personal data, such as a PAN shown on screen or an export. The audit row joins an outbox in the write's own transaction (chapter 12, "Idempotency keys and the outbox"); if a read's audit row fails, the field stays masked. One chainer per tenant appends the outbox in order, using a role that may only INSERT, and each entry carries the previous one's hash. This method is cut from a program run with <code>java --source 21</code>, whose <code>main</code> checks five cases and printed "all 5 checks passed". It returns -1 for a sound chain ending at the anchored head, else the seq where the chain breaks:</p>
+<pre>
+  static long firstBad(List&lt;Entry&gt; log, String anchoredHead) {
+    String prev = GENESIS;
+    long seq = 1;
+    for (Entry e : log) {
+      String h = hash(e.tenant(), e.seq(), e.actor(), e.action(),
+          e.object(), e.prev());
+      if (e.seq() != seq || !e.prev().equals(prev) || !e.hash().equals(h))
+        return seq;
+      prev = e.hash();
+      seq++;
+    }
+    return prev.equals(anchoredHead) ? -1 : seq;
+  }
+</pre>
+<p>A clean chain verifies; an edited approval is caught at its own entry, a deleted read of bank details at the entry after it. The last two cases matter most: a chain with its tail cut off verifies against its own last hash, and only a head kept beyond the writer's reach catches it. So each hour, every tenant's latest (seq, hash) goes to a write-once store the database credentials cannot touch, where the tenant's admin can fetch it.</p>
+<p>Retention is per tenant, 1 to 8 years, in monthly segments; dropping an expired one leaves a checkpoint row with its last hash, so the rest still verifies. Personal fields, receipts, backups and archived segments are encrypted under a key per tenant, which wraps each object's data key. Live rows go by a range delete on tenant_id; copies nobody can edit row by row become unreadable when the key is deleted. AWS KMS treats such a deletion as irreversible and makes you wait 7 to 30 days first, an undo window.</p>
+<p>The author's reading of India's Digital Personal Data Protection Act, 2023: the customer decides the purpose and means of processing, so it is the Data Fiduciary (section 2(i)); the SaaS processes on its behalf, a Data Processor (2(k)) engaged under a valid contract (8(2)). Once consent is withdrawn or the purpose is no longer served, the Fiduciary must erase and cause its Processor to erase, unless a law requires retention (8(7)): hence retention per tenant, and erasure that reaches backups. Provisions start on notified dates (1(2)); the government's release of 14 Nov 2025 gives the DPDP Rules, 2025 an 18-month phased timeline. Design 16, "Deep dive 3: watchers and geofences", applies the same purpose limit. This is not legal advice; ask your own counsel.</p>
+
+<h3>The Staff layer: tiers, a live move, cost per tenant</h3>
+<p class="for">For: Staff.</p>
+<p><b>Tiers and cost per tenant.</b> A tier sets the quota, storage model, retention range, region and support, so pricing and design are one conversation; a tenant changes tier by a directory row, not code. Tag queries, jobs and stored bytes with the tenant id and set each month's sum against the tier's price: are the biggest customers profitable?</p>
+<p><b>Moving the largest tenant live.</b> Copy: snapshot its rows by tenant_id, then follow its change stream; at most 45 GB (8 years of claims, 3 months of audit), about 15 minutes at the 50 MB/s of chapter 11, "The deep-dive kit: six mechanisms said aloud". Compare: for a day, send a share of its reads to both copies and diff them, chain heads included. Cut over: hold its writes for a second or two, wait for zero lag, bump its directory row, release; keep the old copy read-only for a week. Receipts stay put, as their keys already start with the tenant id. Chapter 12, "Resharding", has the general strategies.</p>
+<p><b>Noisy-neighbour alarms.</b> One tenant above 30% of a shard's database time for 10 minutes, or the other tenants' p99 above 300 ms (author's thresholds). Then, in order: tighten its quota, slow its exports, move it.</p>
+
+<h3>Failures and follow-ups</h3>
+<p>The failures and pushes worth a sentence each:</p>
+<table><thead><tr><th>Failure or push</th><th>Answer</th></tr></thead><tbody>
+<tr><td>A query ships without its tenant filter</td><td>Row security still returns only the caller's rows; page on every cross-tenant refusal and fix the query</td></tr>
+<tr><td>The policy service is down</td><td>Cached decisions hold for 30 s, then actions fail closed: a refused approval is a delay, a wrong one a breach</td></tr>
+<tr><td>A chainer dies</td><td>Approvals carry on into the outbox; a standby takes the lease at a higher epoch (chapter 12, "Leases and fencing tokens")</td></tr>
+<tr><td>One tenant's month-end export slows its shard</td><td>Its quota, the export queue, the alarm, then the move to its own shard</td></tr>
+<tr><td>The key service is down</td><td>Unwrapped data keys stay cached for minutes; after that, personal fields show masked</td></tr>
+<tr><td>An employee asks to be erased, but the chain holds their data</td><td>Audit rows hold ids; personal values in them are encrypted under a per-employee key and hashed as ciphertext, so deleting the key leaves the chain verifiable. Whether a law requires keeping the record is the customer's call</td></tr>
+<tr><td>A customer needs its data kept in one region</td><td>A regional cell with its own shards, chosen by the directory (chapter 11, "What changes at Staff")</td></tr>
+<tr><td>Support needs to see a tenant's data</td><td>Break-glass: approved by the tenant's admin, an hour long, every read audited in that tenant's chain</td></tr>
+</tbody></table>
+
+<h3>How it is examined</h3>
+<p>The prompt: design a multi-tenant SaaS for expense approvals, with roles and an audit log. The probes are a forgotten tenant filter, a revoked user who still gets in, a log cut short, and one tenant's month-end. At SDE-1, a tenant_id column on every table, the tenant taken from the login, a roles table and an audit table is a fair answer.</p>
+<table><thead><tr><th>An SDE-2 answer can stop at</th><th>SDE-3 adds</th><th>Staff adds</th></tr></thead><tbody>
+<tr><td>tenant_id leading every key, a policy check on every call, per-tenant quotas, the estimates</td><td>Row security and who bypasses it, a decision cache with a stated revocation time, an anchored hash chain that records reads, retention and keys per tenant</td><td>Tiers priced per seat, the live move of the largest tenant, cost per tenant, noisy-neighbour alarms, a processor's duties under the DPDP Act, residency</td></tr>
+</tbody></table>
+<div class="callout"><span class="tag">Operate it · Design 18: multi-tenant SaaS</span><ul>
+<li><b>Roll out and roll back.</b> Internal tenants first, then 1% of each tier behind a per-tenant flag; versioned policies roll back in one step.</li>
+<li><b>Blast radius.</b> A bad shard touches a quarter of the pooled tenants; a bad policy, one tenant, unless it is the shared default.</li>
+<li><b>Watch.</b> Cross-tenant refusals (each one pages), denials per tenant, audit lag and failed chain checks, and the largest tenant's share of its shard.</li>
+<li><b>Cost.</b> 12 store nodes (Rs 7.68 lakh), 6 app and policy servers (Rs 72,000), receipts (Rs 57,600 after a year) and audit archives (about Rs 7,000 per year kept): about Rs 9 lakh a month, under half a rupee a seat. A silo adds Rs 1.92 lakh.</li>
+</ul></div>
+
 <h2>Design 19: log search and aggregation</h2>
 <p class="for">For: SDE-2, SDE-3, Staff. SDE-2: stop after the high-level design. Per-team quotas are the Staff part.</p>
 
@@ -1858,6 +1961,7 @@ POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
 <tr><td class="num">15</td><td>Top-N and leaderboards</td><td>Exact against approximate counts over a sliding window</td><td>Partition by item, hourly buckets, sketches when slices multiply</td></tr>
 <tr><td class="num">16</td><td>Live location and proximity</td><td>Points that move every 5 seconds, queried by "near me"</td><td>Index only on crossings; cover the circle, then filter</td></tr>
 <tr><td class="num">17</td><td>Distributed job scheduler</td><td>Fire once, on time, at scale</td><td>Lease with epoch, and the (job, time) unique key</td></tr>
+<tr><td class="num">18</td><td>Multi-tenant SaaS</td><td>One tenant never sees or slows another</td><td>The tenant id leading every key, with row security behind it</td></tr>
 <tr><td class="num">19</td><td>Log search and aggregation</td><td>Searchable in seconds, mostly never read</td><td>Time-partitioned index with tiers, then fan-out and merge</td></tr>
 <tr><td class="num">20</td><td>Serving a ranking model</td><td>Features at serving must match features at training</td><td>Logged served features, then the latency budget and fallback ladder</td></tr>
 <tr><td class="num">-</td><td>An LLM feature</td><td>Tokens, rupees and an eval set as design numbers</td><td>Chapter 14, "A worked LLM-feature design, with numbers"</td></tr>
@@ -1911,6 +2015,12 @@ POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
 <li>Kubernetes, "CronJob", https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/, read 26 Nov 2026.</li>
 <li>Dropbox, "How we designed Dropbox ATF: an async task framework", https://dropbox.tech/infrastructure/asynchronous-task-scheduling-at-dropbox, read 26 Nov 2026.</li>
 <li>Varghese and Lauck (SOSP 1987), "Hashed and Hierarchical Timing Wheels", https://www.cs.columbia.edu/~nahum/w6998/papers/sosp87-timing-wheels.pdf, read 26 Nov 2026.</li>
+<li>PostgreSQL, "Row Security Policies" (PostgreSQL 18 documentation), https://www.postgresql.org/docs/18/ddl-rowsecurity.html, read 16 Dec 2026.</li>
+<li>PostgreSQL, "System Administration Functions" (PostgreSQL 18 documentation), https://www.postgresql.org/docs/18/functions-admin.html, read 16 Dec 2026.</li>
+<li>Amazon Web Services, "Silo, Pool, and Bridge Models" (SaaS Lens), https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/silo-pool-and-bridge-models.html, read 16 Dec 2026.</li>
+<li>Amazon Web Services, "Delete an AWS KMS key" (AWS KMS Developer Guide), https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html, read 16 Dec 2026.</li>
+<li>Ministry of Law and Justice, "The Digital Personal Data Protection Act, 2023" (No. 22 of 2023, Gazette of India), 11 Aug 2023, https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf, read 15 Dec 2026.</li>
+<li>Press Information Bureau, "Government notifies DPDP Rules to empower citizens and protect privacy", 14 Nov 2025, https://www.pib.gov.in/PressReleasePage.aspx?PRID=2190014, read 16 Dec 2026.</li>
 <li>Elastic, "Data tiers", https://www.elastic.co/guide/en/elasticsearch/reference/current/data-tiers.html, read 15 Dec 2026. Hot, warm, cold and frozen tiers.</li>
 <li>Elastic, "Searchable snapshots", https://www.elastic.co/guide/en/elasticsearch/reference/current/searchable-snapshots.html, read 15 Dec 2026. Searching old data from an object store.</li>
 <li>Elastic, "Near real-time search", https://www.elastic.co/guide/en/elasticsearch/reference/current/near-real-time.html, read 15 Dec 2026. Refresh, one second by default.</li>

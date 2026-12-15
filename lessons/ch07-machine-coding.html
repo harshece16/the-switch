@@ -1,6 +1,6 @@
-<!-- title: Machine coding and low-level design | blurb: The machine-coding round in Java 21: what you hand over, a vague prompt, one complete tested parking lot driven from stdin, the new-requirement follow-up, a seat hold as a state machine, a tic-tac-toe build with undo, concurrency with one lock and with none, a rate limiter, a notification broker, a worked Staff review and versioning across services, the Staff bar with two review drills, a 45-minute design-only script with persistence, and a timed drill. -->
+<!-- title: Machine coding and low-level design | blurb: The machine-coding round in Java 21: what you hand over, a vague prompt, one complete tested parking lot driven from stdin, the new-requirement follow-up, a wallet service built and extended in four parts, a refunds client against an API you did not write, a seat hold as a state machine, a tic-tac-toe build with undo, concurrency with one lock and with none, a rate limiter, a notification broker, a worked Staff review and versioning across services, the Staff bar with two review drills, a 45-minute design-only script with persistence, and a timed drill. -->
 
-<p class="lede">A machine-coding round asks you to build a small program that runs, in your own editor, under a clock, from a one-page problem such as a parking lot. Someone then reads the code for three things: the core use cases run from a driver, each class has one job with its behaviour next to its data, and a new requirement lands without rewriting what works. Patterns serve the third; none is a goal. One parking lot runs through the chapter, from first run to threads; a seat hold, tic-tac-toe, an expiring cache and a notification broker show four other shapes. All code is Java 21 and was run.</p>
+<p class="lede">A machine-coding round asks you to build a small program that runs, in your own editor, under a clock, from a one-page problem such as a parking lot. Someone then reads the code for three things: the core use cases run from a driver, each class has one job with its behaviour next to its data, and a new requirement lands without rewriting what works. Patterns serve the third; none is a goal. One parking lot runs through the chapter, from first run to threads; a wallet built in four parts, a refunds client against someone else's API, a seat hold, tic-tac-toe, an expiring cache and a notification broker show six other shapes. All code is Java 21 and was run.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skim · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skip</p>
@@ -427,6 +427,691 @@ tests passed
 <h3>The second round: your own code, extended</h3>
 
 <p>Some loops (author's estimate, not measured) bring you back for a second session on the code you handed in: a reader you have not met asks why, then gives a change to make live. Prepare in four moves. <b>Keep a one-page map in your head:</b> the interface that varies, the one place state changes, the lock and what it guards, and the three things you cut for time. <b>Defend a choice</b> as decision, alternative, cost: "a map by ticket id, since <code>leave</code> looks up by id; a list would scan; the cost is a second structure to keep in step." Name a flaw before the reader finds it. <b>Extend without a rewrite:</b> name the row of Figure 9.4 the request falls in, make the edit that touches an interface first, run the old checks, add one for the new rule. If it does not fit, say so and cost it: a rewrite named beats one hidden. <b>Rehearse:</b> a day after a build, close the folder, redraw the class box from memory, then diff it against the code.</p>
+
+<h2>The build-and-extend round: one service in four parts</h2>
+<p class="for">For: SDE-2 to Staff.</p>
+
+<p>Some rounds run 60 to 90 minutes on one small in-memory service. Part 1 comes with the prompt; every 15 to 25 minutes the interviewer reads out the next part, which lands on the code you already have; the last part is often an HTTP endpoint, then a talk about a hundred times the load (author's estimate, not measured). Nothing is thrown away between parts. Author's judgement (not measured): the round grades how far you get, how little of part 1 you rewrite to land part 3, and whether each part leaves a test behind.</p>
+
+<div class="example"><span class="tag">INVENTED example · a wallet's events, in four parts</span>
+<p><b>Part 1.</b> "A file of wallet events, one a line: epoch seconds, user, type (TOPUP, SPEND or REFUND), amount in paise, a free-text note. Load it; skip bad lines and count them." <b>Part 2.</b> "A user's balance as of any past time T." <b>Part 3.</b> "A user's last five distinct merchants, newest first." <b>Part 4.</b> "Cashback: 5% on spends at kirana-42, at most Rs 50 a month, and 1% on every spend, at most Rs 100 a month. Then serve the balance at <code>GET /balance?user=asha&amp;at=1796100000</code>."</p>
+<p>The answer below is one program, <code>Wallet.java</code>, shown part by part, about 290 lines in all. In the room it grows a part at a time, and no part rewrites an earlier one.</p></div>
+
+<h3>Ask before you type</h3>
+
+<p>Two minutes: one question per decision, with a default for each written at the top of the file, so a shrug costs nothing.</p>
+
+<table>
+<thead><tr><th>Question</th><th>What it decides</th><th>If the interviewer shrugs, I assume</th></tr></thead>
+<tbody>
+<tr><td>How many parts, and minutes for each?</td><td>Where the clock checkpoints go</td><td>Four parts, about 20 minutes each</td></tr>
+<tr><td>What does each query return?</td><td>Return types, so a test compares values, not printed text</td><td><code>long</code> paise; a <code>List&lt;String&gt;</code>; JSON only at the HTTP edge</td></tr>
+<tr><td>How many events, how many queries?</td><td>Whether a scan per query is fine</td><td>Fits in memory; queries far outnumber loads, so no scan per query</td></tr>
+<tr><td>Is the file in time order?</td><td>Sort once, or check order on every add</td><td>No; sort once after parsing</td></tr>
+<tr><td>Does an event at exactly T count?</td><td><code>&lt;=</code> or <code>&lt;</code>, and one test at T</td><td>Yes, T is inclusive</td></tr>
+<tr><td>Where does the merchant come from?</td><td>A new column, or a field to parse</td><td>The first word of a spend's note</td></tr>
+<tr><td>Do rules stack? Is a cap per rule, per calendar month, and whose month?</td><td>One loop over rules, or an order; the month key</td><td>They stack; each rule caps alone, per calendar month in IST</td></tr>
+</tbody></table>
+
+<p>Two units are settled before any code: time is epoch seconds and money is paise, both <code>long</code>, parsed once where a line comes in. Past the parser nothing is a string, a <code>double</code> or a date object; a month is worked out, in IST, only where a rule needs it.</p>
+
+<h3>Part 1: parse once, at the edge</h3>
+
+<pre>import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+public class Wallet {
+  enum Type { TOPUP, SPEND, REFUND }
+  record Event(long ts, String user, Type type, long paise,
+      String merchant, String note) {}
+  record Point(long ts, long balance) {}
+  record Key(String user, YearMonth month, Type type, String scope) {}
+  record Rule(String id, Type type, String scope, int bps, long cap) {}
+
+  static final ZoneOffset IST = ZoneOffset.ofHoursMinutes(5, 30);
+  static final Pattern CARD = Pattern.compile("\\b\\d(?:[ -]?\\d){12,18}\\b");
+  static final Comparator&lt;Point&gt; BY_TS = Comparator.comparingLong(Point::ts);
+  static final List&lt;Rule&gt; RULES = List.of(      // scope: a merchant, or "*"
+      new Rule("R1", Type.SPEND, "kirana-42", 500, 5_000),  // 5%, Rs 50 cap
+      new Rule("R2", Type.SPEND, "*", 100, 10_000));      // 1%, Rs 100 cap
+
+  final List&lt;Event&gt; events = new ArrayList&lt;&gt;();
+  final List&lt;Integer&gt; badLines = new ArrayList&lt;&gt;();
+  final Map&lt;String, List&lt;Point&gt;&gt; history = new HashMap&lt;&gt;();
+  final Map&lt;String, LinkedHashSet&lt;String&gt;&gt; recent = new HashMap&lt;&gt;();
+  final Map&lt;Key, Long&gt; monthly = new HashMap&lt;&gt;();
+
+  // ---- part 1: parse once, at the edge
+  void load(List&lt;String&gt; lines) {
+    List&lt;Event&gt; good = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; lines.size(); i++) {
+      try {
+        good.add(parse(lines.get(i)));
+      } catch (IllegalArgumentException e) {  // NumberFormatException too
+        badLines.add(i + 1);    // the number, never the line: card inside?
+      }
+    }
+    good.sort(Comparator.comparingLong(Event::ts));    // so every list
+    for (Event e : good) add(e);                       // stays in order
+  }
+
+  static Event parse(String line) {
+    String[] f = line.split(",", 5);          // the note may hold commas
+    if (f.length &lt; 5) throw new IllegalArgumentException("fields");
+    long ts = Long.parseLong(f[0].trim());
+    String user = f[1].trim();
+    Type type = Type.valueOf(f[2].trim());
+    long paise = Long.parseLong(f[3].trim());
+    String note = mask(f[4].trim());
+    if (user.isEmpty() || paise &lt;= 0 || note.isEmpty()) {
+      throw new IllegalArgumentException("value");
+    }
+    return new Event(ts, user, type, paise, note.split(" ", 2)[0], note);
+  }
+
+  static String mask(String note) {
+    return CARD.matcher(note).replaceAll(m -&gt; {
+      String d = m.group().replaceAll("[ -]", "");
+      return "****" + d.substring(d.length() - 4);
+    });
+  }
+
+  void add(Event e) {         // each part added one line here
+    events.add(e);
+    addBalance(e);
+    addMerchant(e);
+    addMonthly(e);
+  }
+</pre>
+
+<p>The records and maps at the top did not all exist at minute 20: each part added its own, and one line to <code>add</code>. What to say while typing part 1:</p>
+<ul>
+<li><code>split(",", 5)</code> applies the comma at most four times, so the note, the last field, keeps its own commas; a test says so.</li>
+<li>One <code>catch</code> counts every bad line, because <code>NumberFormatException</code> is an <code>IllegalArgumentException</code>, and so is what <code>valueOf</code> throws for an unknown type. Lines 9 to 12 of the test data fail four ways: one field, a decimal amount, an unknown type, a negative amount.</li>
+<li>The bad line's number is kept, never its text: a note can hold a card number. The parser cuts any run of 13 to 19 digits, spaces or dashes allowed, to its last four before anything stores it; a ten-digit run stays.</li>
+<li>Events are sorted once, after parsing, so every per-user list below is built in time order.</li>
+</ul>
+
+<h3>Part 2: balance as of any past time</h3>
+
+<pre>  // ---- part 2: balance as of any past T
+  void addBalance(Event e) {
+    List&lt;Point&gt; h = history.computeIfAbsent(e.user(), u -&gt; new ArrayList&lt;&gt;());
+    long before = h.isEmpty() ? 0 : h.getLast().balance();
+    long delta = e.type() == Type.SPEND ? -e.paise() : e.paise();
+    long now = Math.addExact(before, delta);           // throws, never wraps
+    if (!h.isEmpty() &amp;&amp; h.getLast().ts() == e.ts()) h.removeLast();
+    h.add(new Point(e.ts(), now));                     // one pair a second
+  }
+
+  long balance(String user, long t) {                 // T inclusive
+    List&lt;Point&gt; h = history.getOrDefault(user, List.of());
+    int i = Collections.binarySearch(h, new Point(t, 0), BY_TS);
+    if (i &lt; 0) i = -i - 2;          // insertion point - 1: last ts &lt;= t
+    return i &lt; 0 ? 0 : h.get(i).balance();
+  }
+
+  static final class Cursor {          // T only grows: O(1) amortised
+    private final List&lt;Point&gt; h;
+    private int i = -1;
+    private long last = Long.MIN_VALUE;
+    Cursor(List&lt;Point&gt; h) { this.h = h; }
+    long at(long t) {
+      if (t &lt; last) throw new IllegalArgumentException("T went back");
+      last = t;
+      while (i + 1 &lt; h.size() &amp;&amp; h.get(i + 1).ts() &lt;= t) i++;
+      return i &lt; 0 ? 0 : h.get(i).balance();
+    }
+  }
+</pre>
+
+<p>Say the write cost aloud before typing it: each event appends one (time, balance) pair to its user's list, O(1), and memory grows by one pair per event. A query is then a binary search, O(log n), against O(n) for summing the user's events up to T on every call.</p>
+
+<p>Two lines carry the part. The first merges events in the same second into one pair, so the times strictly increase. On a list with equal keys, <code>Collections.binarySearch</code> promises nothing about which one it finds, so without the merge, a balance asked for at exactly that second could come back with one of the two spends applied and not the other. The second line turns a miss into an answer. When T is absent the search returns <code>-(insertion point) - 1</code>; the last pair at or before T sits one before the insertion point, hence <code>-i - 2</code>, and -1 there means T is before the first event: balance 0.</p>
+
+<p><code>Math.addExact</code> throws on overflow instead of wrapping to a negative balance. If the interviewer adds "T only grows", as for a statement printed day by day, <code>Cursor</code> walks forward instead of searching, O(1) amortised per call, and refuses a T that goes back rather than answer it wrong.</p>
+
+<h3>Part 3: the last five merchants</h3>
+
+<pre>  // ---- part 3: last five distinct merchants
+  void addMerchant(Event e) {
+    if (e.type() != Type.SPEND) return;
+    LinkedHashSet&lt;String&gt; s =
+        recent.computeIfAbsent(e.user(), u -&gt; new LinkedHashSet&lt;&gt;());
+    s.remove(e.merchant());    // add() alone keeps an old merchant's place
+    s.add(e.merchant());
+    if (s.size() &gt; 5) s.removeFirst();                 // evict the eldest
+  }
+
+  List&lt;String&gt; lastMerchants(String user) {           // newest first
+    LinkedHashSet&lt;String&gt; s = recent.get(user);
+    return s == null ? List.of() : List.copyOf(s.reversed());
+  }
+</pre>
+
+<p>A <code>LinkedHashSet</code> keeps insertion order and drops repeats, which is most of the part. The trap is in its javadoc: adding an element that is already there leaves it where it was. A repeat visit must <code>remove</code>, then <code>add</code>, or a merchant visited a minute ago keeps its old place and is evicted too soon. Past five, <code>removeFirst</code> drops the eldest and <code>reversed()</code> reads newest first. Both are new in Java 21, as is <code>addLast</code>, which moves an element already present to the end in one call; either form is fine if you say why. Every step is O(1), and a user's set never holds more than five names.</p>
+
+<h3>Part 4: cashback rules as data, and GET /balance</h3>
+
+<pre>  // ---- part 4: cashback rules as data, then GET /balance
+  void addMonthly(Event e) {
+    YearMonth m = YearMonth.from(Instant.ofEpochSecond(e.ts()).atOffset(IST));
+    for (String scope : List.of(e.merchant(), "*")) {
+      monthly.merge(new Key(e.user(), m, e.type(), scope), e.paise(),
+          Math::addExact);
+    }
+  }
+
+  long cashback(String user, YearMonth m) {
+    long total = 0;
+    for (Rule r : RULES) {
+      Key k = new Key(user, m, r.type(), r.scope());
+      long earned = monthly.getOrDefault(k, 0L) * r.bps() / 10_000;
+      long paid = Math.min(earned, r.cap());
+      if (paid &lt; earned) {
+        System.out.println("cap hit: rule " + r.id() + ", limit " + r.cap()
+            + ", earned " + earned + " paise");
+      }
+      total += paid;
+    }
+    return total;
+  }
+
+  HttpServer serve() throws IOException {     // loaded first; read-only now
+    HttpServer s =
+        HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    s.createContext("/balance", this::handle);
+    s.start();
+    return s;
+  }
+
+  void handle(HttpExchange x) throws IOException {
+    int code;
+    String body;
+    try {
+      String user = param(x.getRequestURI(), "user");
+      long at = Long.parseLong(param(x.getRequestURI(), "at"));
+      code = history.containsKey(user) ? 200 : 404;
+      body = code == 404 ? "{\"error\":\"no such user\"}"
+          : "{\"at\":" + at + ",\"paise\":" + balance(user, at) + "}";
+    } catch (IllegalArgumentException e) {   // missing, or not a number
+      code = 400;
+      body = "{\"error\":\"bad query\"}";
+    }
+    byte[] b = body.getBytes(StandardCharsets.UTF_8);
+    x.getResponseHeaders().set("Content-Type", "application/json");
+    x.sendResponseHeaders(code, b.length);
+    try (OutputStream o = x.getResponseBody()) {
+      o.write(b);
+    }
+  }
+
+  static String param(URI u, String name) {    // split first, then decode
+    String q = u.getRawQuery() == null ? "" : u.getRawQuery();
+    for (String kv : q.split("&amp;")) {
+      if (kv.startsWith(name + "=")) {
+        String v = kv.substring(name.length() + 1);
+        return URLDecoder.decode(v, StandardCharsets.UTF_8);
+      }
+    }
+    throw new IllegalArgumentException("no " + name);
+  }
+</pre>
+
+<p>The two rules are records in a list, not two <code>if</code> blocks, so a third rule next month is one line of data. Each event adds its amount to two running sums for its user, month and type, one under its merchant and one under <code>"*"</code>; a rule reads one sum, applies its basis points, rounds down to whole paise and caps. If the interviewer says the caps share one limit, only the loop changes. Say what is left out: a refund here does not take back cashback already earned.</p>
+
+<p>The month is a calendar month in IST. The two spends at 00:10 on 1 December, IST, fall at 18:40 on 30 November in UTC: with months in UTC, Asha's December cashback is 3,300 paise instead of 6,575, and November's 4,550 instead of 25. When a cap bites, the program prints one line naming the rule, its limit and what it would have paid, so "why only Rs 50?" is answered from the log, not from a rerun.</p>
+
+<p>The endpoint is the JDK's own <code>HttpServer</code>, no framework. It binds port 0, so the system picks a free port, and the test reads the port back. A missing value or a time that is not a number is a 400, an unknown user a 404, each with a JSON body. Split the raw query on <code>&amp;</code> first and decode each value after: <code>getQuery</code> decodes first, so an encoded <code>&amp;</code> inside a value would become a separator. There is no lock: everything is loaded before <code>start()</code> and only read after, and with no executor set, every request runs on the one thread <code>start()</code> created.</p>
+
+<h3>One test per part, and the run</h3>
+
+<pre>  // ---- tests, one per part
+  static void check(boolean ok, String what) {
+    if (!ok) throw new AssertionError(what);
+  }
+
+  static final String DATA = """
+      1796193000,ravi,TOPUP,50000,upi
+      1796061600,asha,TOPUP,200000,upi
+      1796063399,asha,SPEND,2500,chai-adda
+      1796064000,asha,SPEND,75000,kirana-42 card 4000 1234 5678 9010
+      1796064000,asha,SPEND,2500,chai-adda
+      1796106600,asha,SPEND,50000,kirana-42
+      1796193000,asha,SPEND,30000,book-nook gift, for Meera
+      1796106660,asha,REFUND,2500,chai-adda
+      oops
+      1796193000,ravi,TOPUP,12.50,upi
+      1796193000,ravi,GIFT,100,upi
+      1796193000,ravi,SPEND,-5,chai-adda
+      """;
+
+  static void test1(Wallet w) {
+    check(w.badLines.equals(List.of(9, 10, 11, 12)), "bad lines counted");
+    check(w.events.stream().noneMatch(e -&gt; e.note().contains("5678")),
+        "no card number kept");
+    check(mask("4000-1234-5678-9010, 12345 67890")
+        .equals("****9010, 12345 67890"), "card masked, ten digits kept");
+    check(parse("1,u,SPEND,5,shop a, b").note().equals("shop a, b"),
+        "the note keeps its commas");
+  }
+
+  static void test2(Wallet w) {
+    check(w.balance("asha", 1796100000L) == 120000, "between two events");
+    check(w.balance("asha", 1796061599L) == 0, "before the first");
+    check(w.balance("asha", 1796064000L) == 120000, "same second, inclusive");
+    check(w.balance("asha", Long.MAX_VALUE) == 42500, "after the last");
+    List&lt;Point&gt; h = w.history.get("asha");
+    for (int i = 1; i &lt; h.size(); i++) {
+      check(h.get(i - 1).ts() &lt; h.get(i).ts(), "one pair per second");
+    }
+    Cursor c = new Cursor(h);
+    for (long t : new long[] {1796061599L, 1796064000L, 1796200000L}) {
+      check(c.at(t) == w.balance("asha", t), "cursor agrees at " + t);
+    }
+  }
+
+  static void test3(Wallet w) {
+    check(w.lastMerchants("asha").equals(
+        List.of("book-nook", "kirana-42", "chai-adda")), "newest first");
+    String[] shops = {"a", "b", "c", "a", "d", "e", "f"};
+    List&lt;String&gt; lines = new ArrayList&lt;&gt;();
+    for (int i = 0; i &lt; shops.length; i++) {
+      lines.add((1000 + i) + ",meera,SPEND,100," + shops[i]);
+    }
+    Wallet m = new Wallet();
+    m.load(lines);
+    check(m.lastMerchants("meera").equals(List.of("f", "e", "d", "a", "c")),
+        "a repeat moves up; the eldest, b, goes");
+  }
+
+  static void test4(Wallet w) throws Exception {
+    check(w.cashback("asha", YearMonth.of(2026, 12)) == 6575, "Dec, IST");
+    check(w.cashback("asha", YearMonth.of(2026, 11)) == 25, "Nov, IST");
+    HttpServer s = w.serve();
+    try (HttpClient c = HttpClient.newHttpClient()) {
+      String url = "http://127.0.0.1:" + s.getAddress().getPort()
+          + "/balance?user=";
+      HttpResponse&lt;String&gt; r = get(c, url + "asha&amp;at=1796100000");
+      check(r.statusCode() == 200
+          &amp;&amp; r.body().equals("{\"at\":1796100000,\"paise\":120000}"), "200");
+      check(get(c, url + "asha&amp;at=noon").statusCode() == 400, "400");
+      check(get(c, url + "zoya&amp;at=1").statusCode() == 404, "404");
+    } finally {
+      s.stop(0);
+    }
+  }
+
+  static HttpResponse&lt;String&gt; get(HttpClient c, String url)
+      throws Exception {
+    return c.send(HttpRequest.newBuilder(URI.create(url)).build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  public static void main(String[] args) throws Exception {
+    Wallet w = new Wallet();
+    w.load(DATA.lines().toList());
+    test1(w);
+    test2(w);
+    test3(w);
+    test4(w);
+    System.out.println("events " + w.events.size() + ", bad lines "
+        + w.badLines + ": all tests passed");
+  }
+}
+</pre>
+
+<p>The data is out of order on purpose. It holds two spends in the same second, a spend at 23:59:59 on 30 November IST and one ten minutes into December, a card number in a note, and four bad lines. Each test checks only the part it is named for, so when a change for part 4 breaks part 2, the failure names part 2. The HTTP test is a real round trip: <code>HttpClient</code>, closed by try-with-resources since Java 21, sends three requests, and the server stops in a <code>finally</code>.</p>
+
+<p>Saved as <code>Wallet.java</code> and run with <code>java --source 21 Wallet.java</code>: exit status 0, five runs of five, and it prints:</p>
+
+<pre>cap hit: rule R1, limit 5000, earned 6250 paise
+events 8, bad lines [9, 10, 11, 12]: all tests passed
+</pre>
+
+<p>Broken once each, a test failed every time: <code>-i - 1</code> for <code>-i - 2</code> failed "between two events"; months in UTC failed "Dec, IST"; no <code>s.remove</code> failed "a repeat moves up; the eldest, b, goes"; no same-second merge failed "one pair per second". In that last break the four balance checks before it still passed, by luck: the search happened to land on the second of the two equal times. Only the check on the list itself caught it.</p>
+
+<h3>The clock</h3>
+
+<p>Checkpoints for 90 minutes, author's estimate (not measured); scale them down for a 60-minute round.</p>
+
+<table>
+<thead><tr><th>By minute</th><th>Done</th><th>If behind, say this and move on</th></tr></thead>
+<tbody>
+<tr><td class="num">20</td><td>Defaults written; part 1 loads, counts bad lines, its test passes</td><td>"Four kinds of bad line are covered; the rest go on a list for later."</td></tr>
+<tr><td class="num">40</td><td>Part 2 by binary search, with the same-second test</td><td>"This sums per query, O(n); the search comes next if time allows."</td></tr>
+<tr><td class="num">55</td><td>Part 3, with the repeat-visit test</td><td>"This scans back over the user's spends for five names; the set comes next."</td></tr>
+<tr><td class="num">75</td><td>Part 4: rules, the log line, the endpoint, a test each</td><td>"Here are the rule record and the loop; the endpoint only calls <code>balance</code>."</td></tr>
+</tbody></table>
+
+<p>The last 15 minutes go to the load talk below. Author's judgement (not measured): a part never started costs more than a part done plainly, so if the code runs out, reach part 4 at least aloud: the record, the loop, the log line and the status codes.</p>
+
+<h3>Ten times, a hundred times the load</h3>
+
+<p>INVENTED numbers: a lakh users with 200 events each is 2 crore pairs in memory. Answer in the order the load breaks things.</p>
+<ul>
+<li><b>Memory.</b> A <code>Point</code> per event is an object with a header; two <code>long[]</code> arrays per user, times and balances, hold the same data without one. Measure before you quote bytes.</li>
+<li><b>Start-up.</b> Replaying the whole file grows with history. A daily snapshot of the derived state, the pairs, sets and sums, means a restart loads it and replays one day of events.</li>
+<li><b>Threads.</b> <code>setExecutor(Executors.newVirtualThreadPerTaskExecutor())</code>, called before <code>start()</code>, gives each request its own virtual thread (new in Java 21). Reads alone need no lock; once events arrive while the server runs, they do.</li>
+<li><b>Machines.</b> Every query here is per user, so shard by user: each user's events live on one machine, and a report across users reads a copy built for it.</li>
+</ul>
+<p>Then say what you would build first: at ten times, probably the executor and the arrays; at a hundred, the shards (author's judgement, not measured).</p>
+
+<h3>At Staff: the events are the truth</h3>
+
+<p>A Staff answer moves the centre of the design from the maps to the event log, and names who decides each trade.</p>
+<ul>
+<li><b>Idempotent ids.</b> Each event carries an id from its sender; an event with an id already seen changes nothing. Without that, one network retry debits a spend twice.</li>
+<li><b>Out-of-order events.</b> An event older than the user's last pair means repairing every later pair, O(k) for k of them. The other choice is a watermark: hold events for a window, say five minutes, before they count, and serve balances that much behind. Product picks; you price both.</li>
+<li><b>An append-only events table</b> is the record. Balances, merchant sets and monthly sums are views derived from it, rebuilt by replay after a bug fix.</li>
+<li><b>One writer per user</b>, a partition keyed by user, keeps each user's order without a global lock.</li>
+<li><b>Rule versions with effective dates.</b> A cap changed on 15 December applies from that date; a December statement replays each spend under the rule in force at its time, so last week's cashback does not change under the user.</li>
+</ul>
+
+<h3>The bar for this round, by level</h3>
+
+<p>Author's judgement (not measured), not any company's rubric; the words are defined in chapter 1, "How the loop tests your level".</p>
+
+<table>
+<thead><tr><th>Level</th><th>Hire: the floor</th><th>Strong hire adds</th><th>A hint, taken well</th></tr></thead>
+<tbody>
+<tr><td>SDE-2</td><td>Parts 1 to 3 run, a test each; part 4 at least aloud</td><td>Write costs said before typing; the same-second case found unprompted</td><td>"Two events in one second?" becomes a merge and a test</td></tr>
+<tr><td>SDE-3</td><td>All four parts run; the 400 and 404 tested; nothing from part 1 rewritten</td><td>The IST month found unprompted; the load answered in the order it breaks things</td><td>"The cap changed mid-month" becomes dated rules, not an <code>if</code></td></tr>
+<tr><td>Staff</td><td>The SDE-3 floor, plus events as the truth, idempotent ids first</td><td>Repair against watermark, priced, with who decides</td><td>"Can we skip the replay?" answered with snapshots and what they cost</td></tr>
+</tbody></table>
+
+<h2>The integration round: code against an API you did not write</h2>
+<p class="for">For: SDE-2 to Staff.</p>
+
+<p>Some rounds (author's estimate, not measured) give you someone else's API, its docs and a sandbox key: "build the client". A call that timed out may still have worked, so a careless retry pays twice.</p>
+
+<div class="example"><span class="tag">INVENTED example · a refunds sandbox</span>
+<p>The prompt: "Write <code>refund(charge, amount)</code> and a way to list every refund." Read the docs for five things first:</p>
+<table>
+<thead><tr><th>Read for</th><th>The docs say</th><th>So the code</th></tr></thead>
+<tbody>
+<tr><td>Auth</td><td>A bearer key</td><td>Reads it from <code>REFUNDS_API_KEY</code></td></tr>
+<tr><td>Idempotency</td><td><code>Idempotency-Key</code> on POST; same key and body: the first answer; other body: 409; keys kept 48 hours</td><td>One key per refund, sent on every try</td></tr>
+<tr><td>Pagination</td><td><code>has_more</code> and an opaque <code>next_cursor</code></td><td>Loops until <code>has_more</code> is false</td></tr>
+<tr><td>Errors</td><td>4xx: fix the request; 5xx: retry with the same key</td><td>A reason per 4xx; retries 5xx</td></tr>
+<tr><td>Rate limits</td><td>429 with <code>Retry-After</code> in seconds</td><td>Waits at least that long</td></tr>
+</tbody></table>
+</div>
+
+<p>Say why the retry is safe. RFC 9110 says a client should not retry a non-idempotent request, such as a POST, by itself unless it knows the request is idempotent or was never applied. The Idempotency-Key is how it knows.</p>
+
+<p>Take status codes from the docs, not memory. This sandbox sends 409, a conflict in RFC 9110, for a reused key with another body. The IETF Idempotency-Key draft, version 09, suggests 422 there and keeps 409 for a retry that arrives while the first is still running, which needs no fix, only a later try: the same number asks for the opposite action. Chapter 12, "Idempotency keys and the outbox", builds the server side.</p>
+
+<p>The real sandbox cannot drop an answer on demand, so one file fakes it: <code>com.sun.net.httpserver.HttpServer</code> on port 0, where the system picks a free port, and <code>java.net.http.HttpClient</code> calling it. It runs offline with <code>java --source 21 Refunds.java</code>:</p>
+
+<pre>import static java.nio.charset.StandardCharsets.UTF_8;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.LongUnaryOperator;
+import java.util.regex.Pattern;
+
+public class Refunds {
+  enum Reason { REJECTED, BAD_API_KEY, KEY_REUSED, UNKNOWN }
+
+  /** The one error a caller catches; reason says what to do next. */
+  static class RefundError extends RuntimeException {
+    final Reason reason;
+    RefundError(Reason reason, String msg) {
+      super(reason + ": " + msg);
+      this.reason = reason;
+    }
+  }
+
+  interface Sleeper { void sleep(long ms) throws InterruptedException; }
+
+  static final LongUnaryOperator FULL_JITTER =     // any wait, 0 to cap
+      cap -&gt; ThreadLocalRandom.current().nextLong(cap + 1);
+
+  record Client(URI base, String apiKey, Duration timeout,
+      Sleeper sleeper, LongUnaryOperator jitter) {
+    static final HttpClient HTTP = HttpClient.newHttpClient();
+    static final int TRIES = 4;
+    static final long BASE_MS = 100, CAP_MS = 2_000;
+
+    public String toString() { return "Client " + base; }  // not the key
+
+    HttpRequest.Builder request(String path) {
+      return HttpRequest.newBuilder(base.resolve(path)).timeout(timeout)
+          .header("Authorization", "Bearer " + apiKey);
+    }
+
+    /** idemKey: made once per refund, stored with it by the caller. */
+    String refund(String idemKey, String charge, long paise)
+        throws InterruptedException {
+      String json = "{\"charge\":\"%s\",\"amount\":%d}"
+          .formatted(charge, paise);
+      HttpRequest req = request("/refunds")
+          .header("Idempotency-Key", idemKey)
+          .header("Content-Type", "application/json")
+          .POST(BodyPublishers.ofString(json)).build();
+      return values(send(req), "id").getFirst();  // each try resends req
+    }
+
+    List&lt;String&gt; refundIds() throws InterruptedException {
+      var ids = new ArrayList&lt;String&gt;();
+      String path = "/refunds";
+      while (true) {
+        String page = send(request(path).build());
+        ids.addAll(values(page, "id"));
+        if (!values(page, "has_more").equals(List.of("true"))) return ids;
+        String cursor = values(page, "next_cursor").getFirst();  // opaque
+        path = "/refunds?cursor=" + URLEncoder.encode(cursor, UTF_8);
+      }
+    }
+
+    /** Retries 429, 5xx and no answer; any other status is final. */
+    String send(HttpRequest req) throws InterruptedException {
+      for (int attempt = 1; ; attempt++) {
+        String why;
+        long floorMs = 0;                       // from Retry-After
+        try {
+          var resp = HTTP.send(req, BodyHandlers.ofString());
+          int s = resp.statusCode();
+          if (s &lt; 300) return resp.body();
+          if (s != 429 &amp;&amp; s &lt; 500) throw new RefundError(switch (s) {
+            case 401, 403 -&gt; Reason.BAD_API_KEY;  // config: alert its owner
+            case 409 -&gt; Reason.KEY_REUSED;        // our bug: never retry
+            default -&gt; Reason.REJECTED;           // bad input: tell the user
+          }, s + " " + resp.body());
+          why = "HTTP " + s;
+          floorMs = resp.headers().firstValue("Retry-After")
+              .filter(v -&gt; v.matches("\\d+"))   // an HTTP-date: ignored
+              .map(v -&gt; Long.parseLong(v) * 1000).orElse(0L);
+        } catch (IOException e) {               // a timeout is one
+          why = e.getClass().getSimpleName();
+        }
+        if (attempt == TRIES) {
+          throw new RefundError(Reason.UNKNOWN, TRIES + " tries, " + why);
+        }
+        long cap = Math.min(CAP_MS, BASE_MS &lt;&lt; (attempt - 1));
+        sleeper.sleep(Math.max(floorMs, jitter.applyAsLong(cap)));
+      }
+    }
+  }
+
+  /** Every value of one field: a regex standing in for a JSON library. */
+  static List&lt;String&gt; values(String json, String name) {
+    return Pattern.compile("\"" + name + "\":\"?([^\",}]*)").matcher(json)
+        .results().map(m -&gt; m.group(1)).toList();
+  }
+
+  /** The sandbox, faked: a local server on a free port, no network. */
+  static class FakeProvider {
+    final String key;
+    final HttpServer server;
+    final Map&lt;String, String[]&gt; byKey = new HashMap&lt;&gt;(); // body, reply
+    final List&lt;String&gt; applied = new ArrayList&lt;&gt;();      // one per refund
+    final List&lt;Integer&gt; failNext = new ArrayList&lt;&gt;();    // statuses to send
+    long lateMs;               // next new refund: applied, answered late
+
+    FakeProvider(String key) throws IOException {
+      this.key = key;
+      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.createContext("/refunds", this::handle);
+      server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+      server.start();
+    }
+
+    void handle(HttpExchange ex) throws IOException {
+      String body = new String(ex.getRequestBody().readAllBytes(), UTF_8);
+      String idem = ex.getRequestHeaders().getFirst("Idempotency-Key");
+      String auth = ex.getRequestHeaders().getFirst("Authorization");
+      int status = 200;
+      String reply;
+      long late = 0;
+      synchronized (this) {
+        if (!("Bearer " + key).equals(auth)) {
+          status = 401;
+          reply = "{\"error\":\"bad key\"}";
+        } else if (!failNext.isEmpty()) {
+          status = failNext.removeFirst();
+          if (status == 429) ex.getResponseHeaders().set("Retry-After", "1");
+          reply = "{\"error\":\"try later\"}";
+        } else if (ex.getRequestMethod().equals("GET")) {
+          reply = page(ex.getRequestURI().getQuery());
+        } else if (byKey.containsKey(idem)) {   // seen: same body, old reply
+          boolean same = byKey.get(idem)[0].equals(body);
+          status = same ? 200 : 409;
+          reply = same ? byKey.get(idem)[1] : "{\"error\":\"key reused\"}";
+        } else {                                // new: apply, keep the key
+          reply = "{\"id\":\"R" + (applied.size() + 1) + "\"}";
+          applied.add(reply);
+          byKey.put(idem, new String[] {body, reply});
+          late = lateMs;
+          lateMs = 0;
+        }
+      }
+      try {
+        Thread.sleep(late);       // past the client's timeout: answer lost
+      } catch (InterruptedException e) {
+        return;
+      }
+      byte[] out = reply.getBytes(UTF_8);
+      ex.sendResponseHeaders(status, out.length);
+      ex.getResponseBody().write(out);
+      ex.close();
+    }
+
+    String page(String query) {                    // two to a page
+      int from = query == null ? 0
+          : Integer.parseInt(query.replace("cursor=c", ""));
+      int to = Math.min(from + 2, applied.size());
+      return "{\"data\":[" + String.join(",", applied.subList(from, to))
+          + "],\"has_more\":" + (to &lt; applied.size())
+          + ",\"next_cursor\":\"c" + to + "\"}";
+    }
+  }
+
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new AssertionError(msg);
+  }
+
+  static void expect(Reason why, Callable&lt;?&gt; call) throws Exception {
+    try {
+      call.call();
+    } catch (RefundError e) {
+      if (e.reason == why) return;
+      throw new AssertionError("wrong reason " + e.reason);
+    }
+    throw new AssertionError("no error, wanted " + why);
+  }
+
+  public static void main(String[] args) throws Exception {
+    // the key: from the environment, never typed into the code or the pad
+    String key = System.getenv().getOrDefault("REFUNDS_API_KEY", "test");
+    var fake = new FakeProvider(key);
+    var base = URI.create("http://127.0.0.1:"
+        + fake.server.getAddress().getPort());
+    var waits = new ArrayList&lt;Long&gt;();              // recorded, not slept
+    var c = new Client(base, key, Duration.ofSeconds(1), waits::add,
+        cap -&gt; cap);                                // jitter at its cap
+    try {
+      check(c.refundIds().isEmpty(), "no refunds yet");
+      String k1 = UUID.randomUUID().toString();     // one refund, one key
+      fake.lateMs = 3_000;                          // applied, answer lost
+      String id = c.refund(k1, "C1", 50_000);
+      check(id.equals("R1") &amp;&amp; fake.applied.size() == 1, "refunded twice");
+      check(waits.equals(List.of(100L)), "waits " + waits);
+      expect(Reason.KEY_REUSED, () -&gt; c.refund(k1, "C1", 40_000));
+      waits.clear();
+      fake.failNext.addAll(List.of(429, 503));
+      check(c.refund("k2", "C2", 100).equals("R2"), "429 then 503");
+      check(waits.equals(List.of(1_000L, 200L)), "waits " + waits);
+      waits.clear();
+      fake.failNext.addAll(List.of(503, 503, 503, 503));
+      expect(Reason.UNKNOWN, () -&gt; c.refund("k3", "C3", 100));
+      check(waits.equals(List.of(100L, 200L, 400L)), "waits " + waits);
+      check(c.refund("k3", "C3", 100).equals("R3"), "later, same key");
+      for (int i = 4; i &lt;= 5; i++) c.refund("k" + i, "C" + i, 100);
+      var ids = c.refundIds();
+      check(ids.equals(List.of("R1", "R2", "R3", "R4", "R5")),
+          "paging " + ids);
+      for (int i = 0; i &lt; 1_000; i++) {
+        check(FULL_JITTER.applyAsLong(400) &lt;= 400, "jitter over its cap");
+      }
+    } finally {
+      fake.server.stop(0);
+    }
+    System.out.println("tests passed");
+  }
+}
+</pre>
+
+<p>It printed <code>tests passed</code>, five runs of five, with and without the variable set. Each break failed three runs of three: a fresh key per try, <code>refunded twice</code>; retrying every 4xx, <code>wrong reason UNKNOWN</code>; ignoring <code>Retry-After</code>, <code>waits [100, 200]</code>; one page only, <code>paging [R1, R2]</code>; no timeout, <code>waits []</code>.</p>
+
+<p><b>The key test</b> is the first refund. The fake applies R1 and answers 3 seconds later; the client gives up at 1 second with <code>HttpTimeoutException</code> and resends the same request. A built <code>HttpRequest</code> is immutable and can be sent many times, so the retry carries the same key and gets the first answer. With no timeout set, the call blocks forever.</p>
+
+<p><b>Retries</b> go only to 429 (too many requests, RFC 6585), 5xx (server error, RFC 9110) and no answer. After failed try <i>n</i>, the wait is random from 0 to min(2,000, 100 × 2<sup><i>n</i>−1</sup>) ms: capped exponential backoff with full jitter, so clients that failed together do not return together. It is never shorter than <code>Retry-After</code>, which a 429 or 503 may carry. <code>UNKNOWN</code> means the refund may exist: keep the key and try later, as the tests do with <code>k3</code>.</p>
+
+<p>Ceilings, said aloud: an HTTP-date <code>Retry-After</code> is ignored, and one past the caller's deadline should end the call at once; the fake keeps keys forever.</p>
+
+<h3>The Staff layer: the key outlives the process</h3>
+<p class="for">For: Staff.</p>
+
+<p>The client is safe only while its process lives: if it dies between the timeout and the retry, a fresh key after the restart pays twice. So <b>store the key with the business record before the call</b>: the refund row and its key commit together, marked pending, and every later try reads the key back. <b>Reconcile with a job:</b> it lists the provider's refunds with the same paging code, settles each pending or unknown row, and alerts a person well before the 48 hours end, after which the same key could pay again. <b>Cap retries with a budget:</b> four tries in each of two layers is sixteen calls for one refund. Chapter 11, "Overload: retry budgets, deadlines, shedding, breakers", gives the rule: retry only at the layer just above the one rejecting, while retries stay under 10% of requests, within the caller's deadline.</p>
 
 <h2>Commands on stdin, and the folder</h2>
 
@@ -1578,6 +2263,7 @@ interface DispatchPolicy {             // other teams implement this
 <li>Martin's SOLID article and the Gang of Four book were not read; the wording follows secondary summaries, and the Liskov wording is the standard formulation.</li>
 <li>All code ran with the source-level-21 launcher on OpenJDK 25, not a JDK 21 binary.</li>
 <li>Nobody has timed the drill or the plan; every minute figure is the author's estimate (not measured).</li>
+<li>The Idempotency-Key header is still an IETF draft; the 409 and 422 split above follows version 09 and may change.</li>
 </ul>
 
 <h2 class="src">Sources</h2>
@@ -1586,4 +2272,19 @@ interface DispatchPolicy {             // other teams implement this
 <li>Wikipedia, "SOLID", https://en.wikipedia.org/wiki/SOLID, secondary, read 31 Oct 2026.</li>
 <li>Joshua Bloch, <i>Effective Java</i>, 3rd edition, Addison-Wesley, 2018: Item 3 (enforce the singleton property with a private constructor or an enum type).</li>
 <li>OpenJDK 25, javadoc in the shipped source (src.zip) of ConcurrentHashMap, CyclicBarrier, AtomicReference and java.lang.Record, primary, read 1 and 2 Nov 2026; of ArrayBlockingQueue, Executors and ExecutorService, read 7 Nov 2026.</li>
+<li>Oracle, "String (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html, primary, read 15 Dec 2026 (<code>split</code> with a positive limit applies the pattern at most limit - 1 times; the last entry holds the rest).</li>
+<li>Oracle, "NumberFormatException (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/NumberFormatException.html, primary, read 15 Dec 2026 (extends <code>IllegalArgumentException</code>).</li>
+<li>Oracle, "Enum (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Enum.html, primary, read 15 Dec 2026 (<code>valueOf(Class, String)</code> throws <code>IllegalArgumentException</code> when the enum has no constant of that name; an enum's own <code>valueOf(String)</code> may be used instead).</li>
+<li>Oracle, "Collections (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Collections.html, primary, read 15 Dec 2026 (<code>binarySearch</code>: the list must be sorted; with equal elements, no promise which is found; a miss returns -(insertion point) - 1).</li>
+<li>Oracle, "Math (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html, primary, read 15 Dec 2026 (<code>addExact</code> throws <code>ArithmeticException</code> on overflow).</li>
+<li>Oracle, "LinkedHashSet (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashSet.html, primary, read 15 Dec 2026 (re-adding an element leaves its place unchanged; <code>addLast</code> moves it to the end; <code>addLast</code>, <code>removeFirst</code> and <code>reversed</code> since 21).</li>
+<li>Oracle, "HttpServer (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/com/sun/net/httpserver/HttpServer.html, primary, read 15 Dec 2026 (with no executor set, the thread <code>start()</code> created runs the exchanges; <code>setExecutor</code> before <code>start()</code>).</li>
+<li>Oracle, "InetSocketAddress (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/InetSocketAddress.html, primary, read 15 Dec 2026 (port 0 lets the system pick an ephemeral port).</li>
+<li>Oracle, "URI (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URI.html, primary, read 15 Dec 2026 (<code>getQuery</code> decodes, <code>getRawQuery</code> does not).</li>
+<li>Oracle, "HttpClient (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpClient.html, primary, read 15 Dec 2026 (<code>AutoCloseable</code>; <code>close</code> since 21).</li>
+<li>Oracle, "Executors (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Executors.html, primary, read 15 Dec 2026 (<code>newVirtualThreadPerTaskExecutor</code> since 21).</li>
+<li>Oracle, "HttpRequest.Builder (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html, primary, read 15 Dec 2026.</li>
+<li>IETF, RFC 6585, "Additional HTTP Status Codes", April 2012, section 4, https://www.rfc-editor.org/rfc/rfc6585.html, primary, read 15 Dec 2026.</li>
+<li>IETF, RFC 9110, "HTTP Semantics", June 2022, sections 9.2.2, 10.2.3, 15.5.10 and 15.6, https://www.rfc-editor.org/rfc/rfc9110.html, primary, read 15 Dec 2026.</li>
+<li>IETF httpapi working group, "The Idempotency-Key HTTP Header Field", draft-ietf-httpapi-idempotency-key-header-09, 21 Nov 2026, https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/, primary (a draft), read 15 Dec 2026.</li>
 </ol></div>

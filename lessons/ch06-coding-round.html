@@ -1,4 +1,4 @@
-<!-- title: The coding round | blurb: Recognise the pattern, type it, say the cost: the minute-by-minute moves, what to ask and say when stuck, a 19-row pattern selector with Java 21 template lines, a Big-O table, two first problems, eight verified solutions, one senior transcript, coding at Staff and Principal with a timed medium and a code-reading screen, the LRU cache, a bounded blocking queue written from blank with a stress test, a timed drill set and online-assessment pacing. -->
+<!-- title: The coding round | blurb: Recognise the pattern, type it, say the cost: the minute-by-minute moves, what to ask and say when stuck, a 19-row pattern selector with Java 21 template lines, a Big-O table, two first problems, eight verified solutions, one senior transcript, coding at Staff and Principal with a timed medium and a code-reading screen, the LRU cache, a worked bug bash of four bugs in an hour with git bisect, a bounded blocking queue written from blank with a stress test, a timed drill set and online-assessment pacing. -->
 
 <p class="lede">A coding problem is almost never new. Under the story sits one of a few shapes: two pointers, a window, a running total, ranges, a graph, a number you can search for, a table of smaller answers, a linked list. A stranger watches you recognise the shape, type it without fuss and say what it costs.</p>
 
@@ -541,6 +541,9 @@ class Crit {
 <tr><td>Critical path</td><td>Only two workers? A cycle?</td><td>NP-hard; give the two lower bounds and list scheduling. A cycle is detected by a short pop count.</td><td>New arrows into old nodes can lift descendants; incremental update is the hard part.</td></tr>
 </tbody></table>
 
+<div class="callout"><span class="tag">When the follow-ups are parts</span>
+<p>Some rounds are made of follow-ups. You build one small service, and every 15 to 25 minutes the interviewer adds a part to the same code: a new query, a new rule, often an HTTP endpoint and a question about a hundred times the load (author's estimate, not measured). Three things change. A follow-up is not a fresh problem: it lands on code you wrote, so a shortcut taken in part 1 is paid for in part 3. Reaching the last part matters more than polish: a part never started costs more than a part done plainly, so get there, at least aloud (author's judgement, not measured). And each part keeps its own test, since a change for part 3 can quietly break part 2. Chapter 9, "The build-and-extend round: one service in four parts", works one such round end to end.</p></div>
+
 <h3>Two follow-ups worked to the end</h3>
 <p class="for">For: SDE-3, Staff.</p>
 
@@ -893,6 +896,232 @@ class Lfu {
 }                          // fix: a.equals(b)</pre>
 <p>Run: 127 and 127 compare equal, 1000 and 1000 do not; <code>equals</code> fixes both. When you read someone else's code aloud, give its contract first ("this returns the hits in the last five minutes"), then its invariant, then where it could be wrong.</p>
 
+<h2>A bug bash, worked: four bugs in an hour, no assistant</h2>
+<p class="for">For: SDE-2 to Staff.</p>
+
+<p>Four bugs, one hour: the six steps of "Debugging an existing codebase" on each, plus the stack trace, <code>git bisect</code> and a log line, which beat reading. With an assistant, see chapter 14, "A worked 60-minute round, with a planted bug".</p>
+
+<div class="example"><span class="tag">INVENTED EXAMPLE &middot; the settle repository</span>
+<p>Not a real interview, but the repository was built and every command below run; short listings are cut from it, and the minute marks are a plan (author's estimate, not measured). "<code>settle</code> reads a bank's settlement file, keeps a ledger and prints a bar per merchant. A ticket says the posted count is sometimes below the file's line count; production posts from eight threads. One hour, no assistant."</p></div>
+
+<h3>Minutes 0 to 6: run everything, then triage</h3>
+<p>Build and run everything before reading code. The real output, tabs shown as two spaces, frames under the later failures cut:</p>
+<pre>$ javac --release 21 -d out src/*.java test/*.java &amp;&amp; java -cp out Tests
+ok    parsesALine
+ok    rejectsAShortLine
+FAIL  marchReport
+java.lang.IllegalArgumentException: count is negative: -12
+  at java.base/java.lang.String.repeat(String.java:4733)
+  at Report.bar(Report.java:20)
+  at Report.render(Report.java:14)
+  at Tests.marchReport(Tests.java:54)
+  at Tests.run(Tests.java:18)
+  at Tests.main(Tests.java:9)
+FAIL  daysAddUpToMonth
+java.lang.AssertionError: days 65000, month 115000
+ok    postedMatchesLines
+FAIL  reportMatchesYesterday
+java.lang.AssertionError: got [M-104 ######, M-087 ######, M-230 ######]
+3 passed, 3 failed</pre>
+<p>Rank by blast radius, money first, aloud:</p>
+<ol>
+<li><code>marchReport</code>: a crash, from a negative sum of money.</li>
+<li><code>daysAddUpToMonth</code>: Rs 500 missing from the days.</li>
+<li>The ticket: a wrong count that comes and goes.</li>
+<li><code>reportMatchesYesterday</code>: a new order; every number right.</li>
+</ol>
+
+<h3>Minutes 6 to 16: the overflow, from the stack trace</h3>
+<p>The top frame is the JDK's <code>String.repeat</code>, which throws for a negative count (the <code>String</code> page). Read down to the first frame you own, <code>Report.bar</code>, line 20:</p>
+<pre>return "#".repeat((int) (20 * paise / total));</pre>
+<p>Payments are positive, so <code>total</code> is negative; <code>Ledger.total</code> sums paise in an <code>int</code>:</p>
+<pre>int total = 0;
+for (Entry e : entries) total += e.paise();</pre>
+<p>An <code>int</code> stops at 2,147,483,647 (<code>Integer.MAX_VALUE</code>), about Rs 2.15 crore in paise, so March's Rs 2.3 crore wraps to -1,994,967,296. It compiled because <code>+=</code> hides a cast: <code>E1 op= E2</code> means <code>E1 = (T) ((E1) op (E2))</code>, T being the type of E1 (JLS 15.26.2).</p>
+<p>Before the fix, a failing test at the cause rather than the report:</p>
+<pre>static void totalOfTwoBigPayments() {
+  Ledger l = ledgerOf("M-104,2026-03-10T11:00,1200000000",
+      "M-230,2026-03-12T16:30,1100000000");
+  check(l.total() == 2_300_000_000L, "total " + l.total());
+}</pre>
+<p>It fails with <code>total -1994967296</code>. With <code>long total</code>, it and <code>marchReport</code> pass (5 passed, 2 failed), and it stays as the regression test.</p>
+
+<h3>Minutes 16 to 30: the midnight bug, found by bisect</h3>
+<p>The missing Rs 500 was paid at 00:00 on 1 March. The failing test first: 1 March totals 0 paise, not 50,000. Was it ever right? February closed cleanly on v1.4, twelve commits back, and bisect beats reading twelve diffs. Old commits lack the test, so it (<code>MidnightTest.java</code>) and the script sit outside the repository, as the git-bisect page advises:</p>
+<pre>#!/bin/sh
+# Exit 0 = good, 1 = bad, 125 = cannot test this commit.
+rm -rf ../out
+javac --release 21 -d ../out src/*.java || exit 125
+javac --release 21 -d ../out -cp ../out ../MidnightTest.java || exit 125
+java -cp ../out MidnightTest 2&gt;/dev/null</pre>
+<p>The real run, hashes cut to seven characters; git's progress lines, the commit's details and the reset's output cut:</p>
+<pre>$ git bisect start HEAD v1.4
+[26cf516] tests: March report
+$ git bisect run ../midnight.sh
+running '../midnight.sh'
+[16547cb] parser: reject short lines
+running '../midnight.sh'
+[31e259e] ledger: tidy the day check
+running '../midnight.sh'
+[3ffe5d7] tests: parser rejects short lines
+running '../midnight.sh'
+31e259e is the first bad commit
+bisect found first bad commit
+$ git bisect reset</pre>
+<p>Four runs for twelve commits. A "tidy" commit should change no behaviour, and the method's comment says midnight belongs to the day it starts:</p>
+<pre>$ git show 31e259e | grep "^[-+] "
+-      if (!at.isBefore(start) &amp;&amp; at.isBefore(end)) {
++      if (at.isAfter(start) &amp;&amp; at.isBefore(end)) {</pre>
+<p><code>isAfter</code> is strict (the <code>LocalDateTime</code> page: <code>a.isAfter(a) == false</code>), so midnight fell out of both days. With the old line back: 7 passed, 1 failed.</p>
+
+<h3>Minutes 30 to 52: the race, confirmed by one log line</h3>
+<p>The new test matches check 3 in the program below: eight threads post 25,000 times each, and the count must be 200,000. Sizing it took most of these minutes: a small race test passes on broken code. Failed runs of check 3 out of 50, bug put back, on the author's 8-core laptop:</p>
+<table>
+<thead><tr><th>Posts per thread</th><th>First session</th><th>Second session</th></tr></thead>
+<tbody>
+<tr><td class="num">5</td><td class="num">0</td><td class="num">1</td></tr>
+<tr><td class="num">25</td><td class="num">19</td><td class="num">29</td></tr>
+<tr><td class="num">250</td><td class="num">49</td><td class="num">49</td></tr>
+<tr><td class="num">25,000</td><td class="num">50</td><td class="num">50</td></tr>
+<tr><td>25,000, fixed</td><td class="num">0</td><td class="num">0</td></tr>
+</tbody></table>
+<p>Grow it until the broken code fails every run, and quote the rate. The guess: every payment reaches the queue, but the <code>long</code> counter loses increments. One temporary log statement after the threads finish tests it:</p>
+<pre>System.out.println("posted " + l.posted()
+    + ", in the queue " + l.entries().size());</pre>
+<p>Three runs printed <code>posted 176180, in the queue 200000</code>, then 178903 and 178039: no payment lost, 10.5 to 11.9 per cent of increments lost. Delete the line; keep the test.</p>
+
+<h3>Minutes 52 to 55: root causes, apart from symptoms</h3>
+<table>
+<thead><tr><th>Bug</th><th>Symptom</th><th>Root cause, in one sentence</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td>The report throws</td><td><code>total</code> sums paise in an <code>int</code>, which wraps past Rs 2.15 crore</td></tr>
+<tr><td class="num">2</td><td>Days short of the month</td><td>Commit 31e259e made a day's start exclusive</td></tr>
+<tr><td class="num">3</td><td>Count short of the lines</td><td><code>posted++</code> is a read, an add and a write, so interleaved threads lose increments</td></tr>
+<tr><td class="num">4</td><td>The order changed</td><td>The report walks a <code>HashMap</code>, which promises no order</td></tr>
+</tbody></table>
+
+<h3>Minutes 55 to 60: time is up, rank what is left</h3>
+<ol>
+<li><b>The race.</b> It comes and goes, so a test run can miss it and it ships. Next: an <code>AtomicLong</code>, then the stress test.</li>
+<li><b>The order.</b> No amount is wrong. Next: a <code>TreeMap</code>.</li>
+</ol>
+
+<h3>After the round: the fixes and the program</h3>
+<p>The race fix is the lines marked bug 3 below. <code>incrementAndGet</code> "Atomically increments the current value" (the <code>AtomicLong</code> page): read, add and write become one step no thread can split, so no increment is lost. That is the proof; 0 failures in 50 runs, and the suite passing 20 runs of 20, are checks.</p>
+<p><b>The Staff point.</b> Adding a payment and counting it are still two steps, so a reader between them sees a payment not yet counted. If reconciliation reads during posting, put both under one lock that readers take too.</p>
+<p><code>HashMap</code> promises no order (its page); two merchants came out sorted by luck until M-087 arrived. <code>TreeMap</code> "is sorted according to the natural ordering of its keys".</p>
+<p>The whole repository in one file, fixes in, a check per bug; each fixed line's comment names the old code. With <code>java --source 21 BugBash.java</code> on OpenJDK 25 it prints nothing and exits 0. With one bug put back at a time, its check failed: <code>1: total -1994967296</code>, <code>2: 1 March 0</code>, <code>3: posted 195147</code> (it varies) and <code>4: [M-104 ######, M-087 ######, M-230 ######]</code>.</p>
+<pre>import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
+
+/** The settle repository in one file, all four fixes in, a check for each. */
+public class BugBash {
+  record Entry(String merchant, LocalDateTime at, long paise) {}
+
+  /** One line of the bank's file: merchant,time,paise. */
+  static Entry parse(String line) {
+    String[] f = line.split(",");
+    if (f.length != 3) throw new IllegalArgumentException(line);
+    return new Entry(f[0], LocalDateTime.parse(f[1]), Long.parseLong(f[2]));
+  }
+
+  static class Ledger {
+    private final ConcurrentLinkedQueue&lt;Entry&gt; entries =
+        new ConcurrentLinkedQueue&lt;&gt;();
+    private final AtomicLong posted = new AtomicLong();  // bug 3: long
+
+    void post(Entry e) {
+      entries.add(e);
+      posted.incrementAndGet();                          // bug 3: posted++
+    }
+
+    long posted() { return posted.get(); }
+
+    List&lt;Entry&gt; entries() { return List.copyOf(entries); }
+
+    long total() {
+      long total = 0;                                    // bug 1: int
+      for (Entry e : entries) total += e.paise();
+      return total;
+    }
+
+    /** Paise settled on this day: midnight belongs to the day it starts. */
+    long totalOn(LocalDate day) {
+      LocalDateTime start = day.atStartOfDay();
+      LocalDateTime end = day.plusDays(1).atStartOfDay();
+      long sum = 0;
+      for (Entry e : entries) {
+        LocalDateTime at = e.at();
+        if (!at.isBefore(start) &amp;&amp; at.isBefore(end)) {   // bug 2: isAfter
+          sum += e.paise();
+        }
+      }
+      return sum;
+    }
+  }
+
+  static class Report {
+    static String render(Ledger ledger) {
+      Map&lt;String, Long&gt; byMerchant = new TreeMap&lt;&gt;();    // bug 4: HashMap
+      for (Entry e : ledger.entries()) {
+        byMerchant.merge(e.merchant(), e.paise(), Long::sum);
+      }
+      long total = ledger.total();
+      StringBuilder out = new StringBuilder();
+      for (Map.Entry&lt;String, Long&gt; m : byMerchant.entrySet()) {
+        out.append(m.getKey()).append(' ')
+            .append(bar(m.getValue(), total)).append('\n');
+      }
+      return out.toString();
+    }
+
+    static String bar(long paise, long total) {
+      return "#".repeat((int) (20 * paise / total));
+    }
+  }
+
+  static void check(boolean ok, String what) {
+    if (!ok) throw new AssertionError(what);
+  }
+
+  public static void main(String[] args) throws InterruptedException {
+    Ledger big = new Ledger();               // 1: Rs 2.3 crore in March
+    big.post(parse("M-104,2026-03-10T11:00,1200000000"));
+    big.post(parse("M-230,2026-03-12T16:30,1100000000"));
+    check(big.total() == 2_300_000_000L, "1: total " + big.total());
+
+    Ledger day = new Ledger();               // 2: a payment at midnight
+    day.post(parse("M-104,2026-03-01T00:00,50000"));
+    long first = day.totalOn(LocalDate.of(2026, 3, 1));
+    check(first == 50_000, "2: 1 March " + first);
+
+    Ledger busy = new Ledger();              // 3: eight threads post
+    Entry one = parse("M-104,2026-03-02T10:00,100");
+    Thread[] ts = new Thread[8];
+    for (int t = 0; t &lt; ts.length; t++) {
+      ts[t] = new Thread(() -&gt; {
+        for (int i = 0; i &lt; 25_000; i++) busy.post(one);
+      });
+      ts[t].start();
+    }
+    for (Thread t : ts) t.join();
+    check(busy.posted() == 200_000, "3: posted " + busy.posted());
+
+    Ledger mix = new Ledger();               // 4: a new merchant, M-087
+    for (String m : List.of("M-104", "M-230", "M-087")) {
+      mix.post(parse(m + ",2026-03-02T10:00,1000"));
+    }
+    String r = Report.render(mix);
+    check(r.equals("M-087 ######\nM-104 ######\nM-230 ######\n"),
+        "4: " + r.lines().toList());
+  }
+}</pre>
+
 <h2>A concurrency problem from blank: the bounded blocking queue</h2>
 <p class="for">For: SDE-3, Staff, Principal.</p>
 <p>The theory behind these two builds (monitors, semaphores, happens-before) is in chapter 6.</p>
@@ -1193,6 +1422,15 @@ public class Main {
 <li>Oracle, Java SE 21 API, LinkedHashMap, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/LinkedHashMap.html, opened 2 Nov 2026 (access order "well-suited to building LRU caches"; in access-ordered maps "merely querying the map with get is a structural modification").</li>
 <li>Oracle, Java SE 21 API, Object, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html, read 7 Nov 2026 (equals and hashCode: "equal objects must have equal hash codes").</li>
 <li>Oracle, Java SE 21 API, Condition, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/locks/Condition.html, read 7 Nov 2026 (wait "in a loop"; the bounded buffer and <code>ArrayBlockingQueue</code>).</li>
+<li>Oracle, Java SE 21 API, Integer, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Integer.html, read 15 Dec 2026 (<code>MAX_VALUE</code>).</li>
+<li>Oracle, The Java Language Specification, Java SE 21 Edition, chapter 15, https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html, read 15 Dec 2026 (15.26.2, compound assignment).</li>
+<li>Oracle, Java SE 21 API, String, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html, read 15 Dec 2026 (<code>repeat</code> throws for a negative count).</li>
+<li>Oracle, Java SE 21 API, LocalDateTime, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/LocalDateTime.html, read 15 Dec 2026 (<code>isAfter</code> is strict).</li>
+<li>Oracle, Java SE 21 API, AtomicLong, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/atomic/AtomicLong.html, read 15 Dec 2026 (<code>incrementAndGet</code>).</li>
+<li>Oracle, Java SE 21 API, HashMap, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html, read 15 Dec 2026 (no promised iteration order).</li>
+<li>Oracle, Java SE 21 API, TreeMap, https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/TreeMap.html, read 15 Dec 2026 (sorted by key).</li>
+<li>git-scm.com, "git-bisect", last updated in 2.56.0, https://git-scm.com/docs/git-bisect, read 15 Dec 2026 (<code>bisect run</code>; scripts outside the repository).</li>
+<li>OpenJDK 25 and git 2.50.1, local install, every run in the bug bash, 15 Dec 2026.</li>
 <li>OpenJDK 25 source, <code>java.util</code> class comments (<code>ArrayList</code>, <code>LinkedList</code>, <code>ArrayDeque</code>, <code>HashMap</code>, <code>TreeMap</code>, <code>PriorityQueue</code>, <code>Arrays</code>), read 4 Nov 2026: the Big-O table.</li>
 <li>OpenJDK 25 source, <code>Executors</code> and <code>ExecutorService</code> class comments, read 8 Nov 2026: the thread pool quotations.</li>
 <li>OpenJDK 25 running <code>java --source 21</code>, local install, used to compile and run every Java block in this chapter, 4, 7 and 8 Nov 2026.</li>

@@ -346,7 +346,7 @@ Path 3 (provider says
 <tr><td>REST resources</td><td>Nouns in the path, HTTP verbs, a version: <code>POST /v1/transfers</code>, <code>GET /v1/transfers/{id}</code></td><td>GET is safe to repeat, PUT and DELETE are idempotent; POST is neither, so it needs a key</td></tr>
 <tr><td>Status codes</td><td>201, 202 accepted, 401, 403, 409 conflict, 429 with Retry-After</td><td>Retries read them; 202 says pending</td></tr>
 <tr><td>Pagination</td><td>An opaque cursor (time plus id), not an offset</td><td>An offset shifts as rows arrive and rescans skipped rows; a cursor is one index seek</td></tr>
-<tr><td>Idempotency</td><td>An <code>Idempotency-Key</code> header on every POST with an effect, stored with the request hash and response</td><td>A retry gets the first answer; the same key with a different body is a 409</td></tr>
+<tr><td>Idempotency</td><td>An <code>Idempotency-Key</code> header on every POST with an effect, stored with the request hash and response</td><td>A retry gets the first answer; the same key with a different body is a 422</td></tr>
 </tbody></table>
 
 <table>
@@ -819,7 +819,7 @@ class RaceTest {
 
 <h3>Your own system as the prompt</h3>
 
-<p>"Design the system you built" is a design round with one difference: you already know the answer, so the risk is telling a project story instead of a design. Redraw it as if you had a blank page and today's requirements. Chapter 16 › The project walk: ten minutes, one spine, and chapter 15 › The project deep-dive: twenty minutes on one system, cover the version where the question is about your part; this is the version where the board is yours.</p>
+<p>"Design the system you built" is a design round with one difference: you already know the answer, so the risk is telling a project story instead of a design. Redraw it as if you had a blank page and today's requirements. Chapter 16, "The project walk: ten minutes, one spine", and chapter 15, "The project deep-dive: twenty minutes on one system", cover the version where the question is about your part; this is the version where the board is yours.</p>
 
 <div class="example"><span class="tag">INVENTED example · a candidate's payments service</span>
 <p>The candidate says: "I will design it as a new build, then mark what we actually did."</p>
@@ -897,5 +897,6 @@ class RaceTest {
 <li>PostgreSQL 18 documentation, "Logical Decoding Concepts", postgresql.org/docs/18/logicaldecoding-explanation.html, read 7 Nov 2026. Slots retain WAL.</li>
 <li>Wikipedia, "Geohash", en.wikipedia.org/wiki/Geohash, read 8 Nov 2026. Length 6 is 15 bits each of longitude and latitude, ±0.0055° by ±0.0027°: about 1.2 by 0.6 km at the equator.</li>
 <li>Apache Kafka 4.4 documentation, "Design": The Consumer and Message Delivery Semantics, kafka.apache.org/44/design/design/, read 8 Nov 2026. One consumer a partition; at-least-once by default; sequence numbers; offset stored with the output.</li>
+<li>IETF httpapi working group, "The Idempotency-Key HTTP Header Field", draft-ietf-httpapi-idempotency-key-header-09, 21 Nov 2026, datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/, read 15 Dec 2026. A draft, not yet a standard: 422 for the same key with a different body, 409 for a retry while the first is still running.</li>
 <li>Programs run with <code>java --source 21</code> on OpenJDK 25, 4 Nov 2026, each with <code>AssertionError</code> checks: RaceTest, printed with the rate limiter (ten runs, three checks). All passed. No program has been added since; the newer sections are arithmetic, checked twice in python3, 8 Nov 2026. Every volume, price and count in the designs is invented.</li>
 </ol></div>
