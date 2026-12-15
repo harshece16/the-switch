@@ -1,6 +1,6 @@
-<!-- title: The HLD casebook | blurb: Fifteen system designs worked in one fixed shape, from a URL shortener to a distributed job scheduler: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
+<!-- title: The HLD casebook | blurb: Seventeen system designs worked in one fixed shape, from a URL shortener to serving a ranking model: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
 
-<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map and a scheduler. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: fifteen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
+<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map, a scheduler, a log search and a model server. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: seventeen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
@@ -14,6 +14,7 @@
 <li><b>How every design here is laid out:</b> the nine parts, the clock, and the conventions for the numbers.</li>
 <li><b>The designs, numbered as in chapter 11:</b> 1 a URL shortener, 2 a news feed, 3 a payments ledger (worked in chapter 11), 4 chat, 5 ride matching, 6 a notification system (worked in chapter 11), 7 checkout and a flash sale, 8 a video platform, 9 typeahead, 10 a web crawler.</li>
 <li><b>Designs 11 to 17:</b> 11 a cloud file store with sync, 12 a distributed message queue, 13 a distributed key-value store and cache, 14 a unique ID generator, 15 top-N and leaderboards over a sliding window, 16 live location tracking and proximity search, 17 a distributed job scheduler.</li>
+<li><b>Designs 19 and 20:</b> 19 log search and aggregation, 20 serving a ranking model.</li>
 <li><b>A closing table:</b> each design, the one idea it tests and the deep dive to lead with. Every design is also a drill: cover its answer, set a 45-minute clock, and mark yourself with chapter 11's rubric.</li>
 </ul>
 <p>Every Java block is cut from a program run with <code>java --source 21</code> (OpenJDK 25) whose <code>main</code> checks throw <code>AssertionError</code> on failure; the SQL ran in sqlite3.</p></div>
@@ -1679,6 +1680,164 @@ FOR UPDATE SKIP LOCKED;
 <li><b>Cost.</b> 24 store nodes for 8 shards with 2 replicas each (Rs 9.6 lakh) and 12 scheduler servers (Rs 1.44 lakh) a month; queues are shared with Design 12.</li>
 </ul></div>
 
+<h2>Design 19: log search and aggregation</h2>
+<p class="for">For: SDE-2, SDE-3, Staff. SDE-2: stop after the high-level design. Per-team quotas are the Staff part.</p>
+
+<p><b>It is X, except Y.</b> It is a search engine, except that the documents never stop arriving, nearly all of them are never read, and the one you want is the newest. Design 9 serves a prefix from memory; here a query must find a rare word across billions of lines, and a line written five seconds ago must already be there.</p>
+
+<div class="example"><span class="tag">INVENTED example · 2 TB of logs a day</span>
+<p>A company's services write 2 TB of logs a day, 500 bytes a line. Engineers search them during incidents and a few dashboards count errors by minute. Every figure below is an assumption.</p></div>
+
+<h3>Requirements</h3>
+<ul>
+<li><b>Functional.</b> Ingest lines (service, host, level, trace id, message). Search by words, field filters and a time range, newest first by default. Count matches per minute for a histogram. Keep each line for 90 days.</li>
+<li><b>Non-functional.</b> A line is searchable within 5 seconds of being written, at p99. A search over the last hour answers in 2 seconds at p99. A line the gateway has acknowledged is never lost. One team's burst does not delay another's lines.</li>
+<li><b>Out of scope.</b> Metrics, traces, alert rules, and parsing free-form text (agents send JSON).</li>
+</ul>
+
+<h3>Estimates</h3>
+<ul>
+<li>2 TB a day at 500 bytes is 4 billion lines: 46,296 a second on average, 138,889 at peak (times 3), or 69 MB a second. <b>So</b> the write path is the load; reads are a handful of engineers.</li>
+<li>Compressed 8 to 1, a day is 250 GB. The inverted index adds half as much again: 375 GB a day, 33.75 TB for 90 days. <b>So</b> keeping everything on SSD is the wrong default.</li>
+<li>At an assumed 20,000 lines a second a node, 138,889 x 1.5 / 20,000 is 10.4, so 11 indexer nodes. Each holds 7 days of one copy, 2.6 TB over 11 nodes: 240 GB each. <b>So</b> indexing CPU, not disk, sizes the hot tier.</li>
+<li>At an assumed 30,000 lines a second a gateway, 7 gateways cover the peak. <b>So</b> ingest is cheap beside indexing.</li>
+<li>Freshness budget for 5 seconds: agent batch 1.0 s, gateway and log append 0.5 s, indexer read and analysis 0.5 s, refresh interval 1.0 s, a slow-tail allowance 1.0 s. That is 4 seconds, with 1 second spare (author's budget). <b>So</b> every batching knob counts, and "refresh" is the one to remember.</li>
+</ul>
+
+<h3>API and data model</h3>
+<pre>
+POST /v1/ingest   {source, batch_id, lines: [{ts, service, level, msg}]}
+GET  /v1/search   ?q=timeout level:ERROR&amp;from=&amp;to=&amp;order=time|relevance
+                  &amp;limit=100&amp;cursor=
+GET  /v1/histogram?q=&amp;from=&amp;to=&amp;interval=1m
+</pre>
+<p>Line id is a hash of (host, file, byte offset), so replaying a batch overwrites instead of duplicating. A segment is an immutable index file: segment(hour, shard, min_ts, max_ts, tier, object_key). A small replicated catalogue holds these rows; a query asks it which segments overlap its time range. Segments are partitioned by hour, then by 44 shards of hash(service, host).</p>
+
+<h3>The high-level design</h3>
+<p>Figure 13.31 has two paths. The shaded box is where lines become searchable.</p>
+<figure class="fig"><svg viewBox="0 0 560 200" role="img" aria-label="Log search: agents send batches to gateways, which append to an ingest log; indexers read the log, build hourly segments, and upload them to an object store; a query API goes to a coordinator, which reads a segment catalogue and fans out to hot, warm and cold tiers"><defs><marker id="b19m31" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m31a" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="30" width="80" height="44" rx="3"/><text x="50" y="49" text-anchor="middle">Agents</text><text x="50" y="63" text-anchor="middle">batch 1 s</text><rect class="fl" x="110" y="30" width="90" height="44" rx="3"/><text x="155" y="49" text-anchor="middle">Gateways x7</text><text x="155" y="63" text-anchor="middle">quota check</text><rect class="fl" x="220" y="30" width="90" height="44" rx="3"/><text x="265" y="49" text-anchor="middle">Ingest log</text><text x="265" y="63" text-anchor="middle">6 h, 3 copies</text><rect class="fa" x="330" y="30" width="100" height="44" rx="3"/><text x="380" y="49" text-anchor="middle" style="fill:#fff">Indexers x11</text><text x="380" y="63" text-anchor="middle" style="fill:#fff">hour segments</text><rect class="fl" x="450" y="30" width="102" height="44" rx="3"/><text x="501" y="49" text-anchor="middle">Object store</text><text x="501" y="63" text-anchor="middle">all 90 days</text><rect class="fl" x="10" y="130" width="80" height="44" rx="3"/><text x="50" y="149" text-anchor="middle">Query API</text><text x="50" y="163" text-anchor="middle">q, from, to</text><rect class="fl" x="110" y="130" width="90" height="44" rx="3"/><text x="155" y="149" text-anchor="middle">Coordinator</text><text x="155" y="163" text-anchor="middle">fan out, merge</text><rect class="fl" x="220" y="130" width="90" height="44" rx="3"/><text x="265" y="149" text-anchor="middle">Segment</text><text x="265" y="163" text-anchor="middle">catalogue</text><rect class="fl" x="330" y="130" width="70" height="44" rx="3"/><text x="365" y="149" text-anchor="middle">Hot</text><text x="365" y="163" text-anchor="middle">7 d SSD</text><rect class="fl" x="410" y="130" width="70" height="44" rx="3"/><text x="445" y="149" text-anchor="middle">Warm</text><text x="445" y="163" text-anchor="middle">30 d block</text><rect class="fl" x="490" y="130" width="62" height="44" rx="3"/><text x="521" y="149" text-anchor="middle">Cold</text><text x="521" y="163" text-anchor="middle">90 d object</text><polyline class="ln" points="90,52 110,52" marker-end="url(#b19m31)"/><polyline class="ln" points="200,52 220,52" marker-end="url(#b19m31)"/><polyline class="ln" points="310,52 330,52" marker-end="url(#b19m31)"/><polyline class="ln" points="430,52 450,52" marker-end="url(#b19m31)"/><polyline class="ac" points="90,152 110,152" marker-end="url(#b19m31a)"/><polyline class="ac" points="200,152 220,152" marker-end="url(#b19m31a)"/><polyline class="ac" points="265,130 265,116 521,116"/><polyline class="ac" points="365,116 365,130" marker-end="url(#b19m31a)"/><polyline class="ac" points="445,116 445,130" marker-end="url(#b19m31a)"/><polyline class="ac" points="521,116 521,130" marker-end="url(#b19m31a)"/></svg><figcaption>Figure 13.31. Log search. Write path (top): agents batch lines, gateways check quotas and append to a log, indexers build one segment per hour and shard and upload each to the object store. Query path (bottom): the coordinator looks up which segments overlap the time range and asks the tiers that hold them.</figcaption></figure>
+
+<h3>Deep dive 1: ingest through a log, then the index</h3>
+<p>The log decouples bursts from indexing. If indexers fall behind, lag grows and freshness slips, but nothing is dropped (Design 12 has the log itself). Indexers commit their log offset only after a segment is uploaded to the object store, every 5 minutes, so a crash replays at most about 5 minutes, and the hash line id absorbs the duplicates. Alert when lag passes 3 seconds, not 5: by 5 you have already broken the promise.</p>
+<p>An inverted index maps each term to a sorted list of the lines that contain it, so a word lookup reads its list, not the data. Indexers hold new lines in memory and make them searchable at each refresh. Elasticsearch calls this a refresh and runs it every second by default, which is why its search is "near real-time". Every 5 minutes the indexer writes what it holds as segments for that hour and uploads them.</p>
+<p>Partitioning by time is what makes retention and queries cheap. Dropping day 91 is deleting one prefix, with no per-line delete. A query for the last 15 minutes reads the current hour's 44 shards, and the previous hour's if it crosses the hour, and skips the other 2,158 hours or more. Partitioning by service alone would make every query touch all 90 days.</p>
+<p>The cost of being searchable is a single hot copy. A node that dies loses only what was not yet uploaded, rebuilt by replaying the log from the last uploaded offset. Its 240 GB is 672 hour-segments (7 days x 24 hours x 4 shards); the other 10 nodes each reload about 24 GB from the object store, 2 minutes at an assumed 200 MB a second. Queries meanwhile say "partial: 4 of 44 shards" instead of failing. A second hot copy would double the largest line below.</p>
+
+<h3>Deep dive 2: tiers, retention and sampling</h3>
+<p>Elastic's documentation describes the same shape: a hot tier for the newest and most searched data on fast storage, then warm, cold and frozen tiers on cheaper media, with searchable snapshots serving old data straight from an object store. The prices are chapter 11's invented list.</p>
+<table><thead><tr><th>Tier</th><th>Holds</th><th>Medium</th><th>Size</th><th>A month</th></tr></thead><tbody>
+<tr><td>Hot</td><td>Days 0-7</td><td>11 local-SSD nodes, one copy</td><td class="num">2.6 TB</td><td class="num">Rs 7.04 lakh</td></tr>
+<tr><td>Warm</td><td>Days 8-30</td><td>4 network-disk nodes, 8,625 GB of block storage at Rs 8</td><td class="num">8.6 TB</td><td class="num">Rs 2.29 lakh</td></tr>
+<tr><td>Cold</td><td>Every segment, 90 days</td><td>Object storage at Rs 1.6 a GB</td><td class="num">33.75 TB</td><td class="num">Rs 0.54 lakh</td></tr>
+</tbody></table>
+<p>Cold segments are fetched with range reads (RFC 9110, section 14), so a query pulls only the term dictionary and the postings it needs. A one-day cold query covers 24 hours x 44 shards = 1,056 segments; at 3 reads each, 100 ms a read and 64 in flight, that is 3,168 x 0.1 / 64, about 5 seconds. So the UI makes the time range obvious, and says so before searching the cold tier.</p>
+<p>The alternative is to index nothing but labels. Grafana Loki indexes only each stream's labels and keeps the line text compressed, which makes storage cheap and "search for this word across everything" a scan. That trade is right for logs read mostly by service and time; it is wrong where engineers grep for a rare error string across all services.</p>
+<p><b>Sampling</b> cuts the volume before it costs anything. Suppose 60% of bytes are DEBUG and INFO (assumed). The agent keeps 1 in 10 of them and every WARN and ERROR, and writes the rate into each kept line. Volume falls to 0.4 + 0.06 = 46%, and a count is rescaled by 10. Sample by trace id, not per line, so a kept trace stays whole. <b>Retention</b> is a class per service: 90 days for most, shorter for chatty ones, and secrets and personal data are masked in the agent, because an immutable segment cannot be edited.</p>
+
+<h3>Deep dive 3: fan-out, merge and ranking</h3>
+<p>The coordinator asks the catalogue for segments overlapping the range, groups them by node (a 6-hour range is 6 x 44 = 264 segments, but only 11 requests) and sends each the query with its limit. Each node returns its top 100 with their sort values, and the coordinator does a k-way merge: 11 x 100 = 1,100 candidates. The slowest node sets the latency. If each node's p99 is 200 ms, 0.99^11 is 0.90, so about 1 query in 10 waits on a slow node; Dean and Barroso's "The Tail at Scale" gives the fixes. Send a hedged duplicate once a node passes its p95, or return a partial answer with a flag after a deadline.</p>
+<p><b>Time order</b> is the default, because a log engineer wants the latest lines. It needs no scoring, and it lets the coordinator ask for the newest hour first and stop once it has 100. "Next page" uses a cursor, the last sort value seen, as Elasticsearch's search_after does, never an offset.</p>
+<p><b>Relevance</b> is for "which of these errors is this one?". The standard score is BM25: for each query term, IDF times tf x (k1+1) / (tf + k1 x (1 - b + b x dl/avgdl)), where tf is the term's count in the line and dl the line's length. Elasticsearch defaults to k1 = 1.2 and b = 0.75. At an average-length line, tf = 1 gives 1.0 times IDF and tf = 3 gives 1.57: more repeats help, with diminishing returns. A line 4 times the average with tf = 1 gives 2.2 / 4.9 = 0.45. BM25 must visit every matching segment, and each shard's IDF is local unless a global-statistics pass is asked for (dfs_query_then_fetch). So offer relevance on explicit request, over a narrow range.</p>
+<p><b>Aggregation</b>: a histogram scanning every match is slow at 100 million matches. Indexers also write rollup rows (service, level, minute, count) to a small store, so "errors per minute for a week" reads 10,080 rows per series, not lines. Roll up only low-cardinality fields; user ids would make the rollup as big as the data.</p>
+
+<h3>Deep dive 4: quotas per team</h3>
+<p>At Staff, the question is who pays and who is protected. Say 40 teams share the 2 TB. Each gets a daily byte quota, set from last month's use plus a margin, enforced at the gateway with a token bucket on bytes (rate = quota / 86,400, burst = 5 minutes of it). Over quota, the gateway drops DEBUG first, then returns 429 with a Retry-After; the agent buffers on disk for an hour, then drops oldest DEBUG first. A bug that makes a service log 10 times its 100 GB a day would add 900 GB, 45% of the whole system; the quota holds it to 150 GB, and the 1.5x headroom in the ingest fleet does the rest. Charge back at the cost per GB below, so a team sees Rs 22 a GB before it logs a payload.</p>
+
+<h3>Failures and follow-ups</h3>
+<table><thead><tr><th>Failure or push</th><th>Answer</th></tr></thead><tbody>
+<tr><td>Indexer lag</td><td>Search works but trails; the log holds 6 hours; add indexers or shed DEBUG per quota</td></tr>
+<tr><td>A hot node dies</td><td>Partial results flagged for about 2 minutes while 10 nodes reload its shards</td></tr>
+<tr><td>A wide query ("*", 90 days)</td><td>Reject without a filter; cap segments per query; bill it to the caller's team</td></tr>
+<tr><td>A pod crash-loops and floods</td><td>Quota at the gateway; dedupe repeated lines at the agent with a count</td></tr>
+<tr><td>Why not a data warehouse?</td><td>Minutes of freshness and slower point lookups; fine for audit, wrong for incidents</td></tr>
+</tbody></table>
+
+<h3>How it is examined</h3>
+<p>The prompt: design a system to search the logs of all our services. The probes are freshness, why time partitions, what the cold tier costs in latency, and how one team's flood is stopped. At SDE-1, a database with a full-text index would pass the first minutes, then fail on size.</p>
+<table><thead><tr><th>An SDE-2 answer can stop at</th><th>SDE-3 adds</th><th>Staff adds</th></tr></thead><tbody>
+<tr><td>Agents, a queue, indexers, an inverted index by hour, hot and cold storage, time-range search</td><td>Replay-safe ids, refresh and the freshness budget, tier arithmetic, fan-out tail latency, BM25 against time order, rollups</td><td>Per-team quotas and chargeback, sampling policy with its effect on counts, the cost per GB, and what to monitor</td></tr>
+</tbody></table>
+<div class="callout"><span class="tag">Operate it · Design 19: log search</span><ul>
+<li><b>Roll out and roll back.</b> Dual-write to the new indexers for a week and compare counts per service and hour with the old system before moving search over.</li>
+<li><b>Blast radius.</b> One indexer is 1/11 of ingest; a bad agent release touches every service, so it rolls out by service tier.</li>
+<li><b>Watch.</b> Freshness (line time to searchable) at p99, log lag, partial-result rate, quota rejections by team, and cold-query p99.</li>
+<li><b>Cost.</b> 7 gateways Rs 0.84 lakh, 3 log brokers on SSD (6 hours x 3 copies is 1.5 TB, 0.5 TB each) Rs 1.92 lakh, 6 coordinators for 50 searches a second (assumed) Rs 0.72 lakh, plus the tiers: Rs 13.35 lakh a month. 60,000 GB a month ingested is Rs 22 a GB. With 1 in 10 DEBUG and INFO sampling, if cost follows bytes, about Rs 10 a GB of original volume. Keeping all 90 days on local SSD instead, at the 1 TB each node's price includes, takes 34 nodes: Rs 21.76 lakh for nodes alone, 1.6 times the whole tiered design.</li>
+</ul></div>
+
+<h2>Design 20: serving a ranking model</h2>
+<p class="for">For: ML and data roles at SDE-2, SDE-3 and Staff. Other roles: the latency budget and the fallback.</p>
+
+<p><b>It is X, except Y.</b> It is a web service that calls a function, except that the function's inputs change by the minute and its weights were fitted to yesterday's version of those inputs. Chapter 14 prices an LLM feature; this is the older, tighter case: a model scoring hundreds of candidates inside a page load.</p>
+
+<div class="example"><span class="tag">INVENTED example · a marketplace home feed</span>
+<p>A marketplace has 20 million daily users, 6 home loads each. Each load ranks 300 candidates from retrieval, with 80 features each: 40 about the user and context, 40 about the item. Every figure is an assumption.</p></div>
+
+<h3>Requirements</h3>
+<ul>
+<li><b>Functional.</b> Given a user and 300 candidate ids, return them ordered, with the model version used.</li>
+<li><b>Non-functional.</b> p99 of 120 ms from the home load's request to the ranked list, retrieval included; a list is always returned; user behaviour from the last 15 minutes is in the features.</li>
+<li><b>Out of scope.</b> How retrieval picks its candidates, the model's architecture, the training cluster.</li>
+</ul>
+
+<h3>Estimates</h3>
+<ul>
+<li>120 million loads a day is 1,389 a second, 4,167 at peak (times 3): 1.25 million candidate scores a second.</li>
+<li>Budget: retrieval 25 ms, features 20, model 40, business rules 10, network and queueing slack 25. That sums to 120 ms.</li>
+<li>At an assumed 0.1 ms of CPU a candidate, a load costs 30 ms, so a core serves 33 a second. 4,167 x 1.5 / 33 is 188 cores: 12 boxes of 16 cores, Rs 1.44 lakh a month at Rs 12,000 each.</li>
+<li>Item features: 5 million active items x 200 bytes is 1 GB, small enough to cache in every ranker. Reading them per request would be 1.25 million key reads a second; at an assumed 100,000 a cache node, 1.25M x 1.5 / 100,000 is 19 nodes. Cached, only the user's 4,167 reads a second go to the store. <b>So</b> cache what is small and shared.</li>
+</ul>
+
+<h3>API and data model</h3>
+<pre>
+POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
+  -&gt; {ranked_ids, model_version, degraded: none|stale|small|order}
+</pre>
+<p>The online store holds one row per user: 40 values and the time they were computed. Each ranker keeps item id to 40 values in memory and reloads it every 5 minutes. Every scored candidate becomes a log row (request_id, user_id, item_id, position, 80 values, model_version, served_at); clicks and purchases join it later on request_id and item_id.</p>
+
+<h3>The high-level design</h3>
+<p>Figure 13.32 shows the request path and the log that feeds training.</p>
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="Ranking service: a home request goes to candidate retrieval, then to a ranker that joins user features from an online store and item features from a local cache and runs the model, then to business rules and the response; the response writes served features and clicks to a log; a dashed path falls back to retrieval order"><defs><marker id="b19m32" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m32a" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="40" width="80" height="44" rx="3"/><text x="50" y="59" text-anchor="middle">Home load</text><text x="50" y="73" text-anchor="middle">user, context</text><rect class="fl" x="105" y="40" width="90" height="44" rx="3"/><text x="150" y="59" text-anchor="middle">Retrieval</text><text x="150" y="73" text-anchor="middle">300 candidates</text><rect class="fa" x="210" y="40" width="120" height="44" rx="3"/><text x="270" y="59" text-anchor="middle" style="fill:#fff">Ranker x12</text><text x="270" y="73" text-anchor="middle" style="fill:#fff">join, score, 60 ms</text><rect class="fl" x="350" y="40" width="90" height="44" rx="3"/><text x="395" y="59" text-anchor="middle">Rules</text><text x="395" y="73" text-anchor="middle">10 ms</text><rect class="fl" x="460" y="40" width="92" height="44" rx="3"/><text x="506" y="59" text-anchor="middle">Response</text><text x="506" y="73" text-anchor="middle">top 20</text><rect class="fl" x="160" y="130" width="110" height="44" rx="3"/><text x="215" y="149" text-anchor="middle">User features</text><text x="215" y="163" text-anchor="middle">online store</text><rect class="fl" x="280" y="130" width="110" height="44" rx="3"/><text x="335" y="149" text-anchor="middle">Item features</text><text x="335" y="163" text-anchor="middle">local cache, 5 min</text><rect class="fl" x="410" y="130" width="142" height="44" rx="3"/><text x="481" y="149" text-anchor="middle">Log: served features</text><text x="481" y="163" text-anchor="middle">model version, click</text><polyline class="ln" points="90,62 105,62" marker-end="url(#b19m32)"/><polyline class="ln" points="195,62 210,62" marker-end="url(#b19m32)"/><polyline class="ln" points="330,62 350,62" marker-end="url(#b19m32)"/><polyline class="ln" points="440,62 460,62" marker-end="url(#b19m32)"/><polyline class="ln" points="230,130 230,84" marker-end="url(#b19m32)"/><polyline class="ln" points="310,130 310,84" marker-end="url(#b19m32)"/><polyline class="ln" points="506,84 506,130" marker-end="url(#b19m32)"/><polyline class="ac" points="150,40 150,22 395,22 395,40" marker-end="url(#b19m32a)"/><text x="272" y="16" text-anchor="middle" style="fill:#1e3bd4">fallback: retrieval order</text></svg><figcaption>Figure 13.32. Serving a ranker. The ranker joins user features from the online store with item features from its own cache and scores the 300 candidates. If it cannot answer in time, retrieval's own order goes straight to the rules. What was served, and what happened next, is logged for training.</figcaption></figure>
+
+<h3>Deep dive 1: the feature store and skew</h3>
+<p>A feature store keeps each feature's definition once and writes it to two places: an offline store (history, in the warehouse) for training and an online store (latest value, keyed by user or item) for serving. Training-serving skew is the model seeing different numbers at serving than in training. Vertex AI's monitoring documentation defines it as the production feature distribution deviating from the training one. It has three usual causes. The feature is computed by two code paths. Training joins a value from after the event (leakage), where Feast's point-in-time join returns the value as it stood at each event's timestamp. Or the online value is staler than the offline one assumed: say a count of views in the last hour, refreshed online every 5 minutes, so on average 2.5 minutes old, but computed exactly offline.</p>
+<p>The fix is Rule 29 of Google's Rules of Machine Learning: log the features used at serving time and train from that log. The log row here (user, item, 80 values, model version, outcome) removes the code-path gap entirely. Keep point-in-time joins for features that exist only in history. Check it daily: recompute 1% of served rows offline and compare each feature's mean and 99th percentile with the log; alert at a 5% gap (author's threshold).</p>
+
+<h3>Deep dive 2: the latency budget and the fallback</h3>
+<p>Each stage gets the remaining budget as a deadline, never a fresh timeout. Fetching user features has 20 ms; it can be the stage that runs late. The model has 40 ms. If an instance is slow, send a hedged second request to another instance after the 95th-percentile time, as "The Tail at Scale" describes, and take the first answer. Then a ladder, each rung served in place of the one above and flagged in the response:</p>
+<table><thead><tr><th>What is late or down</th><th>Serve</th><th>Price</th></tr></thead><tbody>
+<tr><td>Nothing</td><td>The full model</td><td>-</td></tr>
+<tr><td>User features, after 20 ms</td><td>The last good vector from the ranker's cache if under 1 hour old, else cohort defaults</td><td>Less personal; flagged "stale features"</td></tr>
+<tr><td>The model, after 40 ms and a hedge</td><td>A small model on 10 features, 5 ms</td><td>Assumed 92% of the full model's click rate</td></tr>
+<tr><td>The ranker tier</td><td>Retrieval's own order: popularity and recency</td><td>Assumed 85% of the full model's click rate</td></tr>
+</tbody></table>
+<p>The percentages are measured offline on logged traffic before launch, not guessed in the round. Alert when more than 1% of loads are degraded for 5 minutes, and graph the degraded share by cause. A model that "always returns something" but silently runs on defaults for a day is the worse failure.</p>
+
+<h3>Deep dive 3: the retraining cadence</h3>
+<p>Do not pick "daily" or "weekly" by habit; measure the decay. Train on day D, score day D+k, and plot AUC against k. Suppose it falls from 0.780 to 0.774 over 7 days (assumed; yours will differ). New listings arrive hourly, so item-side signals go stale first. A reasonable plan: a full retrain weekly, and a daily fine-tune on the last 24 hours, which recovers most of the drop at a fraction of the cost.</p>
+<p>Two details decide quality. Labels mature at different speeds: clicks in minutes, purchases up to 7 days, so a daily job trains on clicks and uses purchases only from data that is 7 days old. And the data is large: 36 billion scored rows a day. Keep every click (an assumed 0.1% of rows) and 1 in 20 of the rest, with the dropped rows' weight added back, and about 1.8 billion rows remain: 0.59 TB at 320 bytes.</p>
+<p>A new model goes through shadow (scored, not shown, and compared on the logged features), then 1% live, then a 5% experiment; rollback is the version pointer. The version is in every logged row, so skew and quality are measured per version.</p>
+
+<h3>Failures and follow-ups</h3>
+<p>The ladder above is the table for slow or missing parts. The rest:</p>
+<table><thead><tr><th>Failure or push</th><th>Answer</th></tr></thead><tbody>
+<tr><td>A new user or a new item</td><td>User: cohort defaults until a few actions are logged. Item: its content features, plus a few exploration slots so it collects clicks</td></tr>
+<tr><td>The model learns only from what it showed</td><td>Shuffle a small slice at random (1% of loads, assumed); it measures position bias and gives training rows the model did not choose</td></tr>
+<tr><td>Why not precompute every list overnight?</td><td>It misses the last 15 minutes of behaviour; keep it as a fallback for users not seen today</td></tr>
+<tr><td>Why not a GPU?</td><td>At 0.1 ms a candidate the CPU fleet is Rs 1.44 lakh a month; benchmark a GPU box when the model grows, and compare the cost per 1,000 loads</td></tr>
+</tbody></table>
+
+<h3>How it is examined</h3>
+<p>The prompt: serve a ranking model to a feed with a 120 ms budget. The probes are where features come from, how training matches serving, and what happens when something is slow.</p>
+<table><thead><tr><th>An SDE-2 answer can stop at</th><th>SDE-3 adds</th><th>Staff adds</th></tr></thead><tbody>
+<tr><td>The request path, a latency budget that sums, an online store lookup, and a timeout with a fixed-order fallback</td><td>Logged served features, point-in-time joins, skew checks, hedging, a ladder of fallbacks, the cached item features</td><td>A retraining cadence from measured decay, shadow and canary gates, and a price for every feature: what it adds in AUC against what it costs in milliseconds and rupees</td></tr>
+</tbody></table>
+<div class="callout"><span class="tag">Operate it · Design 20: ranking model</span><ul>
+<li><b>Roll out and roll back.</b> Shadow, 1%, 5%; the previous model stays loaded for a one-line rollback.</li>
+<li><b>Blast radius.</b> A bad feature job poisons every request, so each feature has a range check and a last-good fallback.</li>
+<li><b>Watch.</b> p99 per stage, degraded share by cause, skew per feature, and click rate by model version.</li>
+<li><b>Cost.</b> 12 rankers Rs 1.44 lakh and 2 user-store nodes Rs 0.32 lakh a month, Rs 1.76 lakh. Without the item cache, 19 more nodes at Rs 16,000 (Rs 3.04 lakh) would nearly triple it.</li>
+</ul></div>
+
 <h2>All the designs on one page</h2>
 <p>Each design tests one idea, and the deep dive to lead with is the one that answers it. Rows 3 and 6 are worked in chapter 11, the last row in chapter 14.</p>
 <table><thead><tr><th>#</th><th>Design</th><th>The one idea it tests</th><th>Lead the deep dive with</th></tr></thead><tbody>
@@ -1699,6 +1858,8 @@ FOR UPDATE SKIP LOCKED;
 <tr><td class="num">15</td><td>Top-N and leaderboards</td><td>Exact against approximate counts over a sliding window</td><td>Partition by item, hourly buckets, sketches when slices multiply</td></tr>
 <tr><td class="num">16</td><td>Live location and proximity</td><td>Points that move every 5 seconds, queried by "near me"</td><td>Index only on crossings; cover the circle, then filter</td></tr>
 <tr><td class="num">17</td><td>Distributed job scheduler</td><td>Fire once, on time, at scale</td><td>Lease with epoch, and the (job, time) unique key</td></tr>
+<tr><td class="num">19</td><td>Log search and aggregation</td><td>Searchable in seconds, mostly never read</td><td>Time-partitioned index with tiers, then fan-out and merge</td></tr>
+<tr><td class="num">20</td><td>Serving a ranking model</td><td>Features at serving must match features at training</td><td>Logged served features, then the latency budget and fallback ladder</td></tr>
 <tr><td class="num">-</td><td>An LLM feature</td><td>Tokens, rupees and an eval set as design numbers</td><td>Chapter 14, "A worked LLM-feature design, with numbers"</td></tr>
 </tbody></table>
 <p>Before a mock, cover the last two columns and say them for any row. If you cannot, reread that design.</p>
@@ -1750,4 +1911,15 @@ FOR UPDATE SKIP LOCKED;
 <li>Kubernetes, "CronJob", https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/, read 26 Nov 2026.</li>
 <li>Dropbox, "How we designed Dropbox ATF: an async task framework", https://dropbox.tech/infrastructure/asynchronous-task-scheduling-at-dropbox, read 26 Nov 2026.</li>
 <li>Varghese and Lauck (SOSP 1987), "Hashed and Hierarchical Timing Wheels", https://www.cs.columbia.edu/~nahum/w6998/papers/sosp87-timing-wheels.pdf, read 26 Nov 2026.</li>
+<li>Elastic, "Data tiers", https://www.elastic.co/guide/en/elasticsearch/reference/current/data-tiers.html, read 15 Dec 2026. Hot, warm, cold and frozen tiers.</li>
+<li>Elastic, "Searchable snapshots", https://www.elastic.co/guide/en/elasticsearch/reference/current/searchable-snapshots.html, read 15 Dec 2026. Searching old data from an object store.</li>
+<li>Elastic, "Near real-time search", https://www.elastic.co/guide/en/elasticsearch/reference/current/near-real-time.html, read 15 Dec 2026. Refresh, one second by default.</li>
+<li>Elastic, "Similarity settings", https://www.elastic.co/guide/en/elasticsearch/reference/current/index-modules-similarity.html, read 15 Dec 2026. BM25 defaults k1 = 1.2, b = 0.75.</li>
+<li>Elastic, "Search API", https://www.elastic.co/guide/en/elasticsearch/reference/current/search-search.html, read 15 Dec 2026. Local against global term statistics (search type); search_after for paging.</li>
+<li>Stephen Robertson and Hugo Zaragoza, "The Probabilistic Relevance Framework: BM25 and Beyond", Foundations and Trends in Information Retrieval, 2009, https://www.staff.city.ac.uk/~sbrp622/papers/foundations_bm25_review.pdf, read 15 Dec 2026. The BM25 score.</li>
+<li>Grafana Labs, "Loki overview", https://grafana.com/docs/loki/latest/get-started/overview/, read 15 Dec 2026. Indexing labels only, not log contents.</li>
+<li>Jeffrey Dean and Luiz Andre Barroso, "The Tail at Scale", Communications of the ACM, 2013, https://research.google/pubs/the-tail-at-scale/, read 15 Dec 2026. Tail latency and hedged requests.</li>
+<li>Martin Zinkevich, Google, "Rules of Machine Learning", https://developers.google.com/machine-learning/guides/rules-of-ml, read 15 Dec 2026. Rule 29, log serving features and train from them.</li>
+<li>Feast, "Point-in-time joins", https://docs.feast.dev/getting-started/concepts/point-in-time-joins, read 15 Dec 2026. Features as they stood at each event time.</li>
+<li>Google Cloud, "Introduction to Vertex AI Model Monitoring", https://cloud.google.com/vertex-ai/docs/model-monitoring/overview, read 15 Dec 2026. The definition of training-serving skew.</li>
 </ol></div>
