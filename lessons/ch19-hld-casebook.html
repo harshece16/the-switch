@@ -1,6 +1,6 @@
-<!-- title: The HLD casebook | blurb: Fifteen system designs worked in one fixed shape, from a URL shortener to a distributed job scheduler: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
+<!-- title: The HLD casebook | blurb: Seventeen system designs worked in one fixed shape, from a URL shortener to serving a ranking model: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
 
-<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map and a scheduler. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: fifteen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
+<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map, a scheduler, a log search and a model server. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: seventeen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
@@ -14,6 +14,7 @@
 <li><b>How every design here is laid out:</b> the nine parts, the clock, and the conventions for the numbers.</li>
 <li><b>The designs, numbered as in chapter 11:</b> 1 a URL shortener, 2 a news feed, 3 a payments ledger (worked in chapter 11), 4 chat, 5 ride matching, 6 a notification system (worked in chapter 11), 7 checkout and a flash sale, 8 a video platform, 9 typeahead, 10 a web crawler.</li>
 <li><b>Designs 11 to 17:</b> 11 a cloud file store with sync, 12 a distributed message queue, 13 a distributed key-value store and cache, 14 a unique ID generator, 15 top-N and leaderboards over a sliding window, 16 live location tracking and proximity search, 17 a distributed job scheduler.</li>
+<li><b>Designs 19 and 20:</b> 19 log search and aggregation, 20 serving a ranking model.</li>
 <li><b>A closing table:</b> each design, the one idea it tests and the deep dive to lead with. Every design is also a drill: cover its answer, set a 45-minute clock, and mark yourself with chapter 11's rubric.</li>
 </ul>
 <p>Every Java block is cut from a program run with <code>java --source 21</code> (OpenJDK 25) whose <code>main</code> checks throw <code>AssertionError</code> on failure; the SQL ran in sqlite3.</p></div>
@@ -1719,7 +1720,7 @@ GET  /v1/histogram?q=&amp;from=&amp;to=&amp;interval=1m
 <h3>Deep dive 1: ingest through a log, then the index</h3>
 <p>The log decouples bursts from indexing. If indexers fall behind, lag grows and freshness slips, but nothing is dropped (Design 12 has the log itself). Indexers commit their log offset only after a segment is uploaded to the object store, every 5 minutes, so a crash replays at most about 5 minutes, and the hash line id absorbs the duplicates. Alert when lag passes 3 seconds, not 5: by 5 you have already broken the promise.</p>
 <p>An inverted index maps each term to a sorted list of the lines that contain it, so a word lookup reads its list, not the data. Indexers hold new lines in memory and make them searchable at each refresh. Elasticsearch calls this a refresh and runs it every second by default, which is why its search is "near real-time". Every 5 minutes the indexer writes what it holds as segments for that hour and uploads them.</p>
-<p>Partitioning by time is what makes retention and queries cheap. Dropping day 91 is deleting one prefix, with no per-line delete. A query for the last 15 minutes reads one hour of 44 shards and ignores the other 2,159 hours. Partitioning by service alone would make every query touch all 90 days.</p>
+<p>Partitioning by time is what makes retention and queries cheap. Dropping day 91 is deleting one prefix, with no per-line delete. A query for the last 15 minutes reads the current hour's 44 shards, and the previous hour's if it crosses the hour, and skips the other 2,158 hours or more. Partitioning by service alone would make every query touch all 90 days.</p>
 <p>The cost of being searchable is a single hot copy. A node that dies loses only what was not yet uploaded, rebuilt by replaying the log from the last uploaded offset. Its 240 GB is 672 hour-segments (7 days x 24 hours x 4 shards); the other 10 nodes each reload about 24 GB from the object store, 2 minutes at an assumed 200 MB a second. Queries meanwhile say "partial: 4 of 44 shards" instead of failing. A second hot copy would double the largest line below.</p>
 
 <h3>Deep dive 2: tiers, retention and sampling</h3>
@@ -1734,7 +1735,7 @@ GET  /v1/histogram?q=&amp;from=&amp;to=&amp;interval=1m
 <p><b>Sampling</b> cuts the volume before it costs anything. Suppose 60% of bytes are DEBUG and INFO (assumed). The agent keeps 1 in 10 of them and every WARN and ERROR, and writes the rate into each kept line. Volume falls to 0.4 + 0.06 = 46%, and a count is rescaled by 10. Sample by trace id, not per line, so a kept trace stays whole. <b>Retention</b> is a class per service: 90 days for most, shorter for chatty ones, and secrets and personal data are masked in the agent, because an immutable segment cannot be edited.</p>
 
 <h3>Deep dive 3: fan-out, merge and ranking</h3>
-<p>The coordinator asks the catalogue for segments overlapping the range, groups them by node (11 requests, not 264) and sends each the query with its limit. Each node returns its top 100 with their sort values, and the coordinator does a k-way merge: 11 x 100 = 1,100 candidates. The slowest node sets the latency. If each node's p99 is 200 ms, 0.99^11 is 0.90, so about 1 query in 10 waits on a slow node; Dean and Barroso's "The Tail at Scale" gives the fixes. Send a hedged duplicate once a node passes its p95, or return a partial answer with a flag after a deadline.</p>
+<p>The coordinator asks the catalogue for segments overlapping the range, groups them by node (a 6-hour range is 6 x 44 = 264 segments, but only 11 requests) and sends each the query with its limit. Each node returns its top 100 with their sort values, and the coordinator does a k-way merge: 11 x 100 = 1,100 candidates. The slowest node sets the latency. If each node's p99 is 200 ms, 0.99^11 is 0.90, so about 1 query in 10 waits on a slow node; Dean and Barroso's "The Tail at Scale" gives the fixes. Send a hedged duplicate once a node passes its p95, or return a partial answer with a flag after a deadline.</p>
 <p><b>Time order</b> is the default, because a log engineer wants the latest lines. It needs no scoring, and it lets the coordinator ask for the newest hour first and stop once it has 100. "Next page" uses a cursor, the last sort value seen, as Elasticsearch's search_after does, never an offset.</p>
 <p><b>Relevance</b> is for "which of these errors is this one?". The standard score is BM25: for each query term, IDF times tf x (k1+1) / (tf + k1 x (1 - b + b x dl/avgdl)), where tf is the term's count in the line and dl the line's length. Elasticsearch defaults to k1 = 1.2 and b = 0.75. At an average-length line, tf = 1 gives 1.0 times IDF and tf = 3 gives 1.57: more repeats help, with diminishing returns. A line 4 times the average with tf = 1 gives 2.2 / 4.9 = 0.45. BM25 must visit every matching segment, and each shard's IDF is local unless a global-statistics pass is asked for (dfs_query_then_fetch). So offer relevance on explicit request, over a narrow range.</p>
 <p><b>Aggregation</b>: a histogram scanning every match is slow at 100 million matches. Indexers also write rollup rows (service, level, minute, count) to a small store, so "errors per minute for a week" reads 10,080 rows per series, not lines. Roll up only low-cardinality fields; user ids would make the rollup as big as the data.</p>
@@ -1760,7 +1761,7 @@ GET  /v1/histogram?q=&amp;from=&amp;to=&amp;interval=1m
 <li><b>Roll out and roll back.</b> Dual-write to the new indexers for a week and compare counts per service and hour with the old system before moving search over.</li>
 <li><b>Blast radius.</b> One indexer is 1/11 of ingest; a bad agent release touches every service, so it rolls out by service tier.</li>
 <li><b>Watch.</b> Freshness (line time to searchable) at p99, log lag, partial-result rate, quota rejections by team, and cold-query p99.</li>
-<li><b>Cost.</b> 7 gateways Rs 0.84 lakh, 3 log brokers on SSD (6 hours x 3 copies is 1.5 TB, 0.5 TB each) Rs 1.92 lakh, 6 coordinators for 50 searches a second (assumed) Rs 0.72 lakh, plus the tiers: Rs 13.35 lakh a month. 60,000 GB a month ingested is Rs 22 a GB. With 1 in 10 DEBUG and INFO sampling, if cost follows bytes, about Rs 10 a GB of original volume. Keeping all 90 days on SSD would take about 90 nodes, Rs 57.6 lakh for nodes alone, 4.3 times the whole tiered design.</li>
+<li><b>Cost.</b> 7 gateways Rs 0.84 lakh, 3 log brokers on SSD (6 hours x 3 copies is 1.5 TB, 0.5 TB each) Rs 1.92 lakh, 6 coordinators for 50 searches a second (assumed) Rs 0.72 lakh, plus the tiers: Rs 13.35 lakh a month. 60,000 GB a month ingested is Rs 22 a GB. With 1 in 10 DEBUG and INFO sampling, if cost follows bytes, about Rs 10 a GB of original volume. Keeping all 90 days on local SSD instead, at the 1 TB each node's price includes, takes 34 nodes: Rs 21.76 lakh for nodes alone, 1.6 times the whole tiered design.</li>
 </ul></div>
 
 <h2>Design 20: serving a ranking model</h2>
@@ -1771,14 +1772,27 @@ GET  /v1/histogram?q=&amp;from=&amp;to=&amp;interval=1m
 <div class="example"><span class="tag">INVENTED example · a marketplace home feed</span>
 <p>A marketplace has 20 million daily users, 6 home loads each. Each load ranks 300 candidates from retrieval, with 80 features each: 40 about the user and context, 40 about the item. Every figure is an assumption.</p></div>
 
-<h3>Requirements and estimates</h3>
+<h3>Requirements</h3>
 <ul>
-<li><b>Functional.</b> Given a user and 300 candidate ids, return them ordered, with the model version used. <b>Non-functional.</b> Ranking stage p99 of 120 ms; a list is always returned; user behaviour from the last 15 minutes is in the features. <b>Out of scope.</b> Retrieval, the model's architecture, the training cluster.</li>
+<li><b>Functional.</b> Given a user and 300 candidate ids, return them ordered, with the model version used.</li>
+<li><b>Non-functional.</b> p99 of 120 ms from the home load's request to the ranked list, retrieval included; a list is always returned; user behaviour from the last 15 minutes is in the features.</li>
+<li><b>Out of scope.</b> How retrieval picks its candidates, the model's architecture, the training cluster.</li>
+</ul>
+
+<h3>Estimates</h3>
+<ul>
 <li>120 million loads a day is 1,389 a second, 4,167 at peak (times 3): 1.25 million candidate scores a second.</li>
 <li>Budget: retrieval 25 ms, features 20, model 40, business rules 10, network and queueing slack 25. That sums to 120 ms.</li>
 <li>At an assumed 0.1 ms of CPU a candidate, a load costs 30 ms, so a core serves 33 a second. 4,167 x 1.5 / 33 is 188 cores: 12 boxes of 16 cores, Rs 1.44 lakh a month at Rs 12,000 each.</li>
 <li>Item features: 5 million active items x 200 bytes is 1 GB, small enough to cache in every ranker. Reading them per request would be 1.25 million key reads a second; at an assumed 100,000 a cache node, 1.25M x 1.5 / 100,000 is 19 nodes. Cached, only the user's 4,167 reads a second go to the store. <b>So</b> cache what is small and shared.</li>
 </ul>
+
+<h3>API and data model</h3>
+<pre>
+POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
+  -&gt; {ranked_ids, model_version, degraded: none|stale|small|order}
+</pre>
+<p>The online store holds one row per user: 40 values and the time they were computed. Each ranker keeps item id to 40 values in memory and reloads it every 5 minutes. Every scored candidate becomes a log row (request_id, user_id, item_id, position, 80 values, model_version, served_at); clicks and purchases join it later on request_id and item_id.</p>
 
 <h3>The high-level design</h3>
 <p>Figure 13.32 shows the request path and the log that feeds training.</p>
@@ -1802,6 +1816,15 @@ GET  /v1/histogram?q=&amp;from=&amp;to=&amp;interval=1m
 <p>Do not pick "daily" or "weekly" by habit; measure the decay. Train on day D, score day D+k, and plot AUC against k. Suppose it falls from 0.780 to 0.774 over 7 days (assumed; yours will differ). New listings arrive hourly, so item-side signals go stale first. A reasonable plan: a full retrain weekly, and a daily fine-tune on the last 24 hours, which recovers most of the drop at a fraction of the cost.</p>
 <p>Two details decide quality. Labels mature at different speeds: clicks in minutes, purchases up to 7 days, so a daily job trains on clicks and uses purchases only from data that is 7 days old. And the data is large: 36 billion scored rows a day. Keep every click (an assumed 0.1% of rows) and 1 in 20 of the rest, with the dropped rows' weight added back, and about 1.8 billion rows remain: 0.59 TB at 320 bytes.</p>
 <p>A new model goes through shadow (scored, not shown, and compared on the logged features), then 1% live, then a 5% experiment; rollback is the version pointer. The version is in every logged row, so skew and quality are measured per version.</p>
+
+<h3>Failures and follow-ups</h3>
+<p>The ladder above is the table for slow or missing parts. The rest:</p>
+<table><thead><tr><th>Failure or push</th><th>Answer</th></tr></thead><tbody>
+<tr><td>A new user or a new item</td><td>User: cohort defaults until a few actions are logged. Item: its content features, plus a few exploration slots so it collects clicks</td></tr>
+<tr><td>The model learns only from what it showed</td><td>Shuffle a small slice at random (1% of loads, assumed); it measures position bias and gives training rows the model did not choose</td></tr>
+<tr><td>Why not precompute every list overnight?</td><td>It misses the last 15 minutes of behaviour; keep it as a fallback for users not seen today</td></tr>
+<tr><td>Why not a GPU?</td><td>At 0.1 ms a candidate the CPU fleet is Rs 1.44 lakh a month; benchmark a GPU box when the model grows, and compare the cost per 1,000 loads</td></tr>
+</tbody></table>
 
 <h3>How it is examined</h3>
 <p>The prompt: serve a ranking model to a feed with a 120 ms budget. The probes are where features come from, how training matches serving, and what happens when something is slow.</p>
