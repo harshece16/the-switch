@@ -1002,6 +1002,48 @@ record PercentFee(int bp, long min, long max, int graceDays)
 
 <p>Two purchases from two devices race for the last Rs 600 of a Rs 1,000 limit. Check-then-act on <code>available()</code> is chapter 9's seat-hold race: both read 1,000, both pass. Every public method holds the account's lock, so the check and the add happen as one step; the harness starts two threads behind a <code>CountDownLatch</code> and asserts one purchase won. In a database, the same rule becomes a conditional update (<code>UPDATE ... SET used = used + :amt WHERE id = :id AND used + :amt &lt;= limit_paise</code>) and a unique index on payment id; chapter 6 covers the lost-update anomaly they prevent.</p>
 
+<h3>Postings that sum to zero</h3>
+
+<p>A <code>balance</code> number can be wrong with no trace. A ledger instead records <b>postings</b>: signed amounts on named accounts, grouped by transaction. Every transaction's postings must sum to zero, so money is moved, never made, and one check in <code>post</code> protects every caller. The program below ran; the last transaction has a typed-wrong cash leg and is refused:</p>
+
+<pre>import java.util.ArrayList;
+import java.util.List;
+
+public class Postings {
+  record Posting(String account, long paise) { }
+
+  static final List&lt;Posting&gt; ledger = new ArrayList&lt;&gt;();
+
+  /** One transaction: its postings must sum to zero, or nothing is kept. */
+  static void post(String txn, Posting... postings) {
+    long sum = 0;
+    for (Posting p : postings) sum += p.paise();
+    if (sum != 0) {
+      throw new IllegalStateException(txn + " postings sum to " + sum);
+    }
+    ledger.addAll(List.of(postings));
+  }
+
+  public static void main(String[] args) {
+    post("buy-1", new Posting("user:receivable", 60_000),
+        new Posting("merchant:payable", -60_000));
+    post("late-fee-1", new Posting("user:receivable", 10_000),
+        new Posting("wallet:fee-income", -10_000));
+    long total = 0;
+    for (Posting p : ledger) total += p.paise();
+    System.out.println("postings=" + ledger.size() + " sum=" + total);
+    try {
+      post("repay-1", new Posting("user:receivable", -70_000),
+          new Posting("bank:cash", 69_000));
+    } catch (IllegalStateException e) {
+      System.out.println(e.getMessage());
+    }
+    System.out.println("postings=" + ledger.size());
+  }
+}</pre>
+
+<p>It printed <code>postings=4 sum=0</code>, then <code>repay-1 postings sum to -1000</code>, then <code>postings=4</code>: the bad transaction left no half-written rows. The Rs 600 purchase and the Rs 100 fee (INVENTED) debit the user's receivable; the repayment clears them. In a database the same rule is a deferred constraint or one insert of all legs in one transaction. This ledger is a sketch beside <code>Account</code>, not a change to it.</p>
+
 <p><b>How it is examined.</b> Limits, dues, fees and a block rule, with a late follow-up and "what if the payment API is called twice?" <b>SDE-1 vs SDE-3:</b> an SDE-1 answer gets the limit check, the fee and the block right, in paise. An SDE-3 answer also defines default per due, makes repayment idempotent by id, puts the late-fee rule behind a strategy before being asked, names the check-then-act race and its database form, and puts a bank SDK behind an adapter (Part A).</p>
 
 <h2>Design 3. A stock exchange order book</h2>

@@ -1342,6 +1342,81 @@ FROM m ORDER BY month;
 
 <p>The <b>N+1 query problem</b>: loading 100 orders and then touching each order's lazy <code>customer</code> runs 1 query plus 100 more. Turn on SQL logging to see it, then fix it with a fetch join (<code>join fetch</code> in JPQL), an entity graph, or batch fetching. Switching the relation to eager loading moves the problem rather than fixing it.</p>
 
+<h3>A slow endpoint, profiled</h3>
+
+<div class="example"><span class="tag">INVENTED example · p99 from 80 ms to 900 ms</span>
+<p>An order-list endpoint had a p99 of 80 ms. After a release it is 900 ms, and the average looks fine. Where is the time? Guessing is the usual mistake; the order is measure, find, fix one thing, measure again.</p>
+
+<p><b>Measure first.</b> Read the percentiles, not the mean: p99 is the time that 99 of 100 requests beat, so a slow tail hides in an average. Then ask the JVM where the threads spend their time. JDK Flight Recorder (JFR) is built into the JDK; <code>jcmd &lt;pid&gt; JFR.start</code> starts a recording on a running process, and the jcmd manual lists the options used below: <code>duration</code>, <code>filename</code> and <code>settings</code>. <code>jfr summary</code> counts the events in the file, <code>jfr print</code> prints them and <code>jfr view</code> aggregates them.</p>
+
+<p>The 900 ms is the story; the runs below are a small model of it, so their numbers are the model's own. Eight threads call a handler that makes 20 "database" calls with <code>Thread.sleep</code> as the round trip: one query for 20 orders, one per order for its customer, then a write to an audit counter inside a <code>synchronized</code> block. These are the lines that matter, from the program that ran (the thread driver and the percentile code are left out):</p>
+
+<pre>  static String customer(int id) {          // one query per call
+    roundTrip(2);
+    return "customer-" + id;
+  }
+
+  static Map&lt;Integer, String&gt; customers(List&lt;Integer&gt; ids) {
+    roundTrip(2);                           // one query for all ids
+    return ids.stream().distinct()
+        .collect(Collectors.toMap(i -&gt; i, i -&gt; "customer-" + i));
+  }
+
+
+  static void audit() {
+    synchronized (auditLock) {              // every request queues here
+      roundTrip(3);
+      audited++;
+    }
+  }
+
+
+    int bytes = 0;
+    if (batch) {
+      Map&lt;Integer, String&gt; names = customers(
+          orders.stream().map(Order::customerId).toList());
+      for (Order o : orders) bytes += names.get(o.customerId()).length();
+    } else {
+      for (Order o : orders) bytes += customer(o.customerId()).length();
+    }
+    audit();
+    return bytes;
+  }
+</pre>
+
+<p>The run, on one laptop with the source launcher on OpenJDK 25. I set both event thresholds to 1 ms so that short events are recorded; the file path is shortened:</p>
+
+<pre>$ java --source 21 Endpoint.java slow 12 &amp;
+$ jcmd 46390 JFR.start name=slow duration=6s filename=slow.jfr \
+    jdk.ThreadSleep#threshold=1ms jdk.JavaMonitorEnter#threshold=1ms
+$ jfr summary slow.jfr | grep -E 'ThreadSleep|JavaMonitorEnter'
+ jdk.ThreadSleep                         18354        313298
+ jdk.JavaMonitorEnter                       42           887
+requests=1673 p50=57 ms p99=69 ms</pre>
+
+<p><b>Find the causes.</b> Eighteen thousand sleeps in 6 seconds is a call in a loop. Printing the sleep events with three stack frames and counting the ones under <code>customer</code> finds the loop:</p>
+
+<pre>$ jfr print --events jdk.ThreadSleep --stack-depth 3 slow.jfr \
+    | grep -c 'Endpoint.customer(int)'
+16688
+$ jfr view latencies-by-type slow.jfr   (Longest column and one row cut)
+Event Type                                Count Average    P 99   Total
+---------------------------------------- ------ ------- ------- -------
+Java Thread Sleep                        18,354 2.60 ms 3.78 ms  47.8 s
+Java Monitor Blocked                         42 1.54 ms 3.52 ms 64.9 ms</pre>
+
+<p>That is cause one, the <b>N+1 query</b>: 91% of the sleep events come from the per-order customer lookup. Hibernate's user guide calls its SELECT fetch strategy "generally termed N+1", and advises LAZY associations that you "only fetch ... eagerly on a per-query basis", which in JPQL means <code>join fetch</code>. In the model the fix is one query for all the ids. Cause two shows only as 42 blocked-on-lock events here, because at this speed the threads rarely meet at the lock. It is real, and it is the next one.</p>
+
+<p><b>Fix one thing, then measure again.</b> The first change is the batch query, nothing else:</p>
+
+<pre>$ java --source 21 Endpoint.java batch 12 &amp;      (same jcmd line)
+requests=3196 p50=30 ms p99=36 ms
+$ jfr view contention-by-site fixed.jfr      (header and a row cut)
+Endpoint.audit()                                          1,581 20.2 ms</pre>
+
+<p>The p99 fell from 69 ms to 36 ms and throughput nearly doubled. The same recording shows what changed: the threads now spend 31.9 s of the 48 thread-seconds blocked at <code>audit()</code>. The lock was hidden behind the N+1 and is now the top item. A fix moves the bottleneck, which is why you measure again before touching anything else; the second change (keep the lock off the request path) would get its own recording. Across three runs of the slow version p99 ranged from 69 to 82 ms, so compare runs, not single numbers. Production adds sampling cost and real database waits that this model leaves out.</p>
+</div>
+
 <h3>ORM, migrations, background jobs and file uploads</h3>
 
 <table>
@@ -1637,6 +1712,41 @@ $ git log --oneline -1
 
 <p>Hence the test pyramid: many unit tests, fewer integration tests, a handful of end-to-end ones. <b>Test doubles</b>, in Meszaros's names: a <b>dummy</b> fills a parameter; a <b>stub</b> returns canned answers; a <b>fake</b> is a working light version (an in-memory repository); a <b>spy</b> records calls; a <b>mock</b> carries expectations and fails the test when calls differ. The trap is mocking everything, so tests restate the implementation and break on every refactor: replace what you do not control (a payment gateway, the clock via an injected <code>java.time.Clock</code>) and use real objects inside. In a machine-coding round (chapter 9's parking lot shows the checks), cover each command's happy path, the edge cases the prompt names (full, unknown id, duplicate), one check per costly rule (a price boundary) and bad input refused clearly; out of time, say which checks come next.</p>
 
+<p>A <b>property check</b> states something true for every input and tries many generated ones. No library is needed: a seeded <code>java.util.Random</code>, a loop and one invariant. Splitting an amount of paise across n people must lose no paise, and no two shares may differ by more than one paise:</p>
+
+<pre>import java.util.Arrays;
+import java.util.Random;
+
+public class SplitCheck {
+  /** Splits paise across n people; the first (paise % n) get one extra. */
+  static long[] split(long paise, int n) {
+    long[] share = new long[n];
+    for (int i = 0; i &lt; n; i++) {
+      share[i] = paise / n + (i &lt; paise % n ? 1 : 0);
+    }
+    return share;
+  }
+
+  public static void main(String[] args) {
+    Random rnd = new Random(42);              // fixed seed: same cases daily
+    for (int run = 0; run &lt; 10_000; run++) {
+      long paise = rnd.nextInt(1_000_000);
+      int n = 1 + rnd.nextInt(12);
+      long[] share = split(paise, n);
+      long sum = Arrays.stream(share).sum();
+      long spread = Arrays.stream(share).max().getAsLong()
+          - Arrays.stream(share).min().getAsLong();
+      if (sum != paise || spread &gt; 1) {
+        throw new AssertionError("split(" + paise + ", " + n + ") gave "
+            + Arrays.toString(share));
+      }
+    }
+    System.out.println("10000 cases passed");
+  }
+}</pre>
+
+<p>It ran as <code>java --source 21 SplitCheck.java</code> and printed <code>10000 cases passed</code>. To see it catch a bug I removed the remainder term (<code>paise / n</code> alone); the run then threw <code>AssertionError: split(431130, 4) gave [107782, 107782, 107782, 107782]</code>, one paise short. The fixed seed makes the failure repeat on every machine. Keep the check next to the regression tests, and when it fails, copy the printed input into a plain test with its expected answer, so the case stays after you change the seed or the generator. This is a sketch: libraries add shrinking of a failing input to a small one, which this loop does not do.</p>
+
 <h3>API versioning and additive change</h3>
 
 <p>Once clients call an API, add rather than change. A new endpoint, optional request field or response field is safe, if clients ignore fields they do not know. Removing or renaming a field, changing its type or meaning, or making a field required breaks clients, so it gets a new version, and the old one runs until they move. The version goes in the URL path (<code>/v2/orders</code>: visible, easy to route and cache, the style chapter 11 uses) or a header (<code>Accept: application/vnd.shop.v2+json</code>: clean URLs, harder to try in a browser or spot in logs). The trap is a new version for every change; most should be additive and need none.</p>
@@ -1833,6 +1943,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]</pre>
 <li>OpenID Connect Core 1.0; WHATWG Fetch Standard (CORS); WHATWG HTML Standard (server-sent events).</li>
 <li>PostgreSQL documentation, "Transaction Isolation" (read 26 Nov 2026) and "Using EXPLAIN"; MySQL InnoDB reference manual; SQLite documentation on EXPLAIN QUERY PLAN and window functions.</li>
 <li>Spring Framework reference, "Using @Transactional" (read 26 Nov 2026) and bean scopes; Hibernate ORM user guide, fetching.</li>
+<li>Oracle, "The jcmd Command", Java SE 21 documentation, https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html, read 15 Dec 2026 (JFR.start options). Oracle, "The jfr Command", https://docs.oracle.com/en/java/javase/21/docs/specs/man/jfr.html, read 15 Dec 2026 (print, summary, view). Hibernate ORM 6.4 User Guide, chapter "Fetching", https://docs.hibernate.org/orm/6.4/userguide/html_single/Hibernate_User_Guide.html, read 15 Dec 2026 (fetch strategies, N+1).</li>
 <li>Linux man pages epoll(7), select(2), fork(2) and io_uring(7); Linux kernel documentation on the EEVDF scheduler.</li>
 <li>OWASP Top 10:2025, introduction and A01 Broken Access Control (read 26 Nov 2026).</li>
 <li>OWASP Cheat Sheet Series: Password Storage, Cross-Site Request Forgery Prevention, Server-Side Request Forgery Prevention, Cross Site Scripting Prevention and Content Security Policy (read 26 Nov 2026).</li>
