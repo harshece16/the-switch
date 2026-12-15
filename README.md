@@ -64,6 +64,7 @@ file names (edition 7 moved five files).
 | 17 | Staff and Principal loops | with the PDF, not in this repo | |
 | 18 | [Offer to signature](https://loop-ready.pages.dev/learn/offer) | `lessons/ch13-offer.html` | `more/ch13-first-90-days.html` |
 | 19 | [Early track: intern, SDE-1 and the first switch](https://loop-ready.pages.dev/learn/early-track) | `lessons/ch14-early-track.html` | |
+| 20 | [YC startups: the rounds and the fundamentals](https://loop-ready.pages.dev/learn/yc-startups) | `lessons/ch20-yc-startups.html` | |
 | | [Cheat sheets](https://loop-ready.pages.dev/learn/cheat-sheets) | `lessons/cheat-sheets.html` | `more/cheat-sheets-more.html` |
 | | [Practice banks](https://loop-ready.pages.dev/learn/practice) | `lessons/app-practice.html` | |
 | | [Templates pack](https://loop-ready.pages.dev/learn/templates-pack) | `lessons/templates-pack.html` | `more/templates-pack-more.html` |
