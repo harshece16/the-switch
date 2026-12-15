@@ -1,6 +1,6 @@
-<!-- title: Machine coding and low-level design | blurb: The machine-coding round in Java 21: what you hand over, a vague prompt, one complete tested parking lot driven from stdin, the new-requirement follow-up, a wallet service built and extended in four parts, a seat hold as a state machine, a tic-tac-toe build with undo, concurrency with one lock and with none, a rate limiter, a notification broker, a worked Staff review and versioning across services, the Staff bar with two review drills, a 45-minute design-only script with persistence, and a timed drill. -->
+<!-- title: Machine coding and low-level design | blurb: The machine-coding round in Java 21: what you hand over, a vague prompt, one complete tested parking lot driven from stdin, the new-requirement follow-up, a wallet service built and extended in four parts, a refunds client against an API you did not write, a seat hold as a state machine, a tic-tac-toe build with undo, concurrency with one lock and with none, a rate limiter, a notification broker, a worked Staff review and versioning across services, the Staff bar with two review drills, a 45-minute design-only script with persistence, and a timed drill. -->
 
-<p class="lede">A machine-coding round asks you to build a small program that runs, in your own editor, under a clock, from a one-page problem such as a parking lot. Someone then reads the code for three things: the core use cases run from a driver, each class has one job with its behaviour next to its data, and a new requirement lands without rewriting what works. Patterns serve the third; none is a goal. One parking lot runs through the chapter, from first run to threads; a wallet built in four parts, a seat hold, tic-tac-toe, an expiring cache and a notification broker show five other shapes. All code is Java 21 and was run.</p>
+<p class="lede">A machine-coding round asks you to build a small program that runs, in your own editor, under a clock, from a one-page problem such as a parking lot. Someone then reads the code for three things: the core use cases run from a driver, each class has one job with its behaviour next to its data, and a new requirement lands without rewriting what works. Patterns serve the third; none is a goal. One parking lot runs through the chapter, from first run to threads; a wallet built in four parts, a refunds client against someone else's API, a seat hold, tic-tac-toe, an expiring cache and a notification broker show six other shapes. All code is Java 21 and was run.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skim · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skip</p>
@@ -839,6 +839,279 @@ events 8, bad lines [9, 10, 11, 12]: all tests passed
 <tr><td>SDE-3</td><td>All four parts run; the 400 and 404 tested; nothing from part 1 rewritten</td><td>The IST month found unprompted; the load answered in the order it breaks things</td><td>"The cap changed mid-month" becomes dated rules, not an <code>if</code></td></tr>
 <tr><td>Staff</td><td>The SDE-3 floor, plus events as the truth, idempotent ids first</td><td>Repair against watermark, priced, with who decides</td><td>"Can we skip the replay?" answered with snapshots and what they cost</td></tr>
 </tbody></table>
+
+<h2>The integration round: code against an API you did not write</h2>
+<p class="for">For: SDE-2 to Staff.</p>
+
+<p>Some rounds (author's estimate, not measured) give you someone else's API, its docs and a sandbox key: "build the client". A call that timed out may still have worked, so a careless retry pays twice.</p>
+
+<div class="example"><span class="tag">INVENTED example · a refunds sandbox</span>
+<p>The prompt: "Write <code>refund(charge, amount)</code> and a way to list every refund." Read the docs for five things first:</p>
+<table>
+<thead><tr><th>Read for</th><th>The docs say</th><th>So the code</th></tr></thead>
+<tbody>
+<tr><td>Auth</td><td>A bearer key</td><td>Reads it from <code>REFUNDS_API_KEY</code></td></tr>
+<tr><td>Idempotency</td><td><code>Idempotency-Key</code> on POST; same key and body: the first answer; other body: 409; keys kept 48 hours</td><td>One key per refund, sent on every try</td></tr>
+<tr><td>Pagination</td><td><code>has_more</code> and an opaque <code>next_cursor</code></td><td>Loops until <code>has_more</code> is false</td></tr>
+<tr><td>Errors</td><td>4xx: fix the request; 5xx: retry with the same key</td><td>A reason per 4xx; retries 5xx</td></tr>
+<tr><td>Rate limits</td><td>429 with <code>Retry-After</code> in seconds</td><td>Waits at least that long</td></tr>
+</tbody></table>
+</div>
+
+<p>Say why the retry is safe. RFC 9110 says a client should not retry a non-idempotent request, such as a POST, by itself unless it knows the request is idempotent or was never applied. The Idempotency-Key is how it knows.</p>
+
+<p>Take status codes from the docs, not memory. This sandbox sends 409, a conflict in RFC 9110, for a reused key with another body. The IETF Idempotency-Key draft, version 09, suggests 422 there and keeps 409 for a retry that arrives while the first is still running, which needs no fix, only a later try: the same number asks for the opposite action. Chapter 12, "Idempotency keys and the outbox", builds the server side.</p>
+
+<p>The real sandbox cannot drop an answer on demand, so one file fakes it: <code>com.sun.net.httpserver.HttpServer</code> on port 0, where the system picks a free port, and <code>java.net.http.HttpClient</code> calling it. It runs offline with <code>java --source 21 Refunds.java</code>:</p>
+
+<pre>import static java.nio.charset.StandardCharsets.UTF_8;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.LongUnaryOperator;
+import java.util.regex.Pattern;
+
+public class Refunds {
+  enum Reason { REJECTED, BAD_API_KEY, KEY_REUSED, UNKNOWN }
+
+  /** The one error a caller catches; reason says what to do next. */
+  static class RefundError extends RuntimeException {
+    final Reason reason;
+    RefundError(Reason reason, String msg) {
+      super(reason + ": " + msg);
+      this.reason = reason;
+    }
+  }
+
+  interface Sleeper { void sleep(long ms) throws InterruptedException; }
+
+  static final LongUnaryOperator FULL_JITTER =     // any wait, 0 to cap
+      cap -&gt; ThreadLocalRandom.current().nextLong(cap + 1);
+
+  record Client(URI base, String apiKey, Duration timeout,
+      Sleeper sleeper, LongUnaryOperator jitter) {
+    static final HttpClient HTTP = HttpClient.newHttpClient();
+    static final int TRIES = 4;
+    static final long BASE_MS = 100, CAP_MS = 2_000;
+
+    public String toString() { return "Client " + base; }  // not the key
+
+    HttpRequest.Builder request(String path) {
+      return HttpRequest.newBuilder(base.resolve(path)).timeout(timeout)
+          .header("Authorization", "Bearer " + apiKey);
+    }
+
+    /** idemKey: made once per refund, stored with it by the caller. */
+    String refund(String idemKey, String charge, long paise)
+        throws InterruptedException {
+      String json = "{\"charge\":\"%s\",\"amount\":%d}"
+          .formatted(charge, paise);
+      HttpRequest req = request("/refunds")
+          .header("Idempotency-Key", idemKey)
+          .header("Content-Type", "application/json")
+          .POST(BodyPublishers.ofString(json)).build();
+      return values(send(req), "id").getFirst();  // each try resends req
+    }
+
+    List&lt;String&gt; refundIds() throws InterruptedException {
+      var ids = new ArrayList&lt;String&gt;();
+      String path = "/refunds";
+      while (true) {
+        String page = send(request(path).build());
+        ids.addAll(values(page, "id"));
+        if (!values(page, "has_more").equals(List.of("true"))) return ids;
+        String cursor = values(page, "next_cursor").getFirst();  // opaque
+        path = "/refunds?cursor=" + URLEncoder.encode(cursor, UTF_8);
+      }
+    }
+
+    /** Retries 429, 5xx and no answer; any other status is final. */
+    String send(HttpRequest req) throws InterruptedException {
+      for (int attempt = 1; ; attempt++) {
+        String why;
+        long floorMs = 0;                       // from Retry-After
+        try {
+          var resp = HTTP.send(req, BodyHandlers.ofString());
+          int s = resp.statusCode();
+          if (s &lt; 300) return resp.body();
+          if (s != 429 &amp;&amp; s &lt; 500) throw new RefundError(switch (s) {
+            case 401, 403 -&gt; Reason.BAD_API_KEY;  // config: alert its owner
+            case 409 -&gt; Reason.KEY_REUSED;        // our bug: never retry
+            default -&gt; Reason.REJECTED;           // bad input: tell the user
+          }, s + " " + resp.body());
+          why = "HTTP " + s;
+          floorMs = resp.headers().firstValue("Retry-After")
+              .filter(v -&gt; v.matches("\\d+"))   // an HTTP-date: ignored
+              .map(v -&gt; Long.parseLong(v) * 1000).orElse(0L);
+        } catch (IOException e) {               // a timeout is one
+          why = e.getClass().getSimpleName();
+        }
+        if (attempt == TRIES) {
+          throw new RefundError(Reason.UNKNOWN, TRIES + " tries, " + why);
+        }
+        long cap = Math.min(CAP_MS, BASE_MS &lt;&lt; (attempt - 1));
+        sleeper.sleep(Math.max(floorMs, jitter.applyAsLong(cap)));
+      }
+    }
+  }
+
+  /** Every value of one field: a regex standing in for a JSON library. */
+  static List&lt;String&gt; values(String json, String name) {
+    return Pattern.compile("\"" + name + "\":\"?([^\",}]*)").matcher(json)
+        .results().map(m -&gt; m.group(1)).toList();
+  }
+
+  /** The sandbox, faked: a local server on a free port, no network. */
+  static class FakeProvider {
+    final String key;
+    final HttpServer server;
+    final Map&lt;String, String[]&gt; byKey = new HashMap&lt;&gt;(); // body, reply
+    final List&lt;String&gt; applied = new ArrayList&lt;&gt;();      // one per refund
+    final List&lt;Integer&gt; failNext = new ArrayList&lt;&gt;();    // statuses to send
+    long lateMs;               // next new refund: applied, answered late
+
+    FakeProvider(String key) throws IOException {
+      this.key = key;
+      server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      server.createContext("/refunds", this::handle);
+      server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+      server.start();
+    }
+
+    void handle(HttpExchange ex) throws IOException {
+      String body = new String(ex.getRequestBody().readAllBytes(), UTF_8);
+      String idem = ex.getRequestHeaders().getFirst("Idempotency-Key");
+      String auth = ex.getRequestHeaders().getFirst("Authorization");
+      int status = 200;
+      String reply;
+      long late = 0;
+      synchronized (this) {
+        if (!("Bearer " + key).equals(auth)) {
+          status = 401;
+          reply = "{\"error\":\"bad key\"}";
+        } else if (!failNext.isEmpty()) {
+          status = failNext.removeFirst();
+          if (status == 429) ex.getResponseHeaders().set("Retry-After", "1");
+          reply = "{\"error\":\"try later\"}";
+        } else if (ex.getRequestMethod().equals("GET")) {
+          reply = page(ex.getRequestURI().getQuery());
+        } else if (byKey.containsKey(idem)) {   // seen: same body, old reply
+          boolean same = byKey.get(idem)[0].equals(body);
+          status = same ? 200 : 409;
+          reply = same ? byKey.get(idem)[1] : "{\"error\":\"key reused\"}";
+        } else {                                // new: apply, keep the key
+          reply = "{\"id\":\"R" + (applied.size() + 1) + "\"}";
+          applied.add(reply);
+          byKey.put(idem, new String[] {body, reply});
+          late = lateMs;
+          lateMs = 0;
+        }
+      }
+      try {
+        Thread.sleep(late);       // past the client's timeout: answer lost
+      } catch (InterruptedException e) {
+        return;
+      }
+      byte[] out = reply.getBytes(UTF_8);
+      ex.sendResponseHeaders(status, out.length);
+      ex.getResponseBody().write(out);
+      ex.close();
+    }
+
+    String page(String query) {                    // two to a page
+      int from = query == null ? 0
+          : Integer.parseInt(query.replace("cursor=c", ""));
+      int to = Math.min(from + 2, applied.size());
+      return "{\"data\":[" + String.join(",", applied.subList(from, to))
+          + "],\"has_more\":" + (to &lt; applied.size())
+          + ",\"next_cursor\":\"c" + to + "\"}";
+    }
+  }
+
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new AssertionError(msg);
+  }
+
+  static void expect(Reason why, Callable&lt;?&gt; call) throws Exception {
+    try {
+      call.call();
+    } catch (RefundError e) {
+      if (e.reason == why) return;
+      throw new AssertionError("wrong reason " + e.reason);
+    }
+    throw new AssertionError("no error, wanted " + why);
+  }
+
+  public static void main(String[] args) throws Exception {
+    // the key: from the environment, never typed into the code or the pad
+    String key = System.getenv().getOrDefault("REFUNDS_API_KEY", "test");
+    var fake = new FakeProvider(key);
+    var base = URI.create("http://127.0.0.1:"
+        + fake.server.getAddress().getPort());
+    var waits = new ArrayList&lt;Long&gt;();              // recorded, not slept
+    var c = new Client(base, key, Duration.ofSeconds(1), waits::add,
+        cap -&gt; cap);                                // jitter at its cap
+    try {
+      check(c.refundIds().isEmpty(), "no refunds yet");
+      String k1 = UUID.randomUUID().toString();     // one refund, one key
+      fake.lateMs = 3_000;                          // applied, answer lost
+      String id = c.refund(k1, "C1", 50_000);
+      check(id.equals("R1") &amp;&amp; fake.applied.size() == 1, "refunded twice");
+      check(waits.equals(List.of(100L)), "waits " + waits);
+      expect(Reason.KEY_REUSED, () -&gt; c.refund(k1, "C1", 40_000));
+      waits.clear();
+      fake.failNext.addAll(List.of(429, 503));
+      check(c.refund("k2", "C2", 100).equals("R2"), "429 then 503");
+      check(waits.equals(List.of(1_000L, 200L)), "waits " + waits);
+      waits.clear();
+      fake.failNext.addAll(List.of(503, 503, 503, 503));
+      expect(Reason.UNKNOWN, () -&gt; c.refund("k3", "C3", 100));
+      check(waits.equals(List.of(100L, 200L, 400L)), "waits " + waits);
+      check(c.refund("k3", "C3", 100).equals("R3"), "later, same key");
+      for (int i = 4; i &lt;= 5; i++) c.refund("k" + i, "C" + i, 100);
+      var ids = c.refundIds();
+      check(ids.equals(List.of("R1", "R2", "R3", "R4", "R5")),
+          "paging " + ids);
+      for (int i = 0; i &lt; 1_000; i++) {
+        check(FULL_JITTER.applyAsLong(400) &lt;= 400, "jitter over its cap");
+      }
+    } finally {
+      fake.server.stop(0);
+    }
+    System.out.println("tests passed");
+  }
+}
+</pre>
+
+<p>It printed <code>tests passed</code>, five runs of five, with and without the variable set. Each break failed three runs of three: a fresh key per try, <code>refunded twice</code>; retrying every 4xx, <code>wrong reason UNKNOWN</code>; ignoring <code>Retry-After</code>, <code>waits [100, 200]</code>; one page only, <code>paging [R1, R2]</code>; no timeout, <code>waits []</code>.</p>
+
+<p><b>The key test</b> is the first refund. The fake applies R1 and answers 3 seconds later; the client gives up at 1 second with <code>HttpTimeoutException</code> and resends the same request. A built <code>HttpRequest</code> is immutable and can be sent many times, so the retry carries the same key and gets the first answer. With no timeout set, the call blocks forever.</p>
+
+<p><b>Retries</b> go only to 429 (too many requests, RFC 6585), 5xx (server error, RFC 9110) and no answer. After failed try <i>n</i>, the wait is random from 0 to min(2,000, 100 × 2<sup><i>n</i>−1</sup>) ms: capped exponential backoff with full jitter, so clients that failed together do not return together. It is never shorter than <code>Retry-After</code>, which a 429 or 503 may carry. <code>UNKNOWN</code> means the refund may exist: keep the key and try later, as the tests do with <code>k3</code>.</p>
+
+<p>Ceilings, said aloud: an HTTP-date <code>Retry-After</code> is ignored, and one past the caller's deadline should end the call at once; the fake keeps keys forever.</p>
+
+<h3>The Staff layer: the key outlives the process</h3>
+<p class="for">For: Staff.</p>
+
+<p>The client is safe only while its process lives: if it dies between the timeout and the retry, a fresh key after the restart pays twice. So <b>store the key with the business record before the call</b>: the refund row and its key commit together, marked pending, and every later try reads the key back. <b>Reconcile with a job:</b> it lists the provider's refunds with the same paging code, settles each pending or unknown row, and alerts a person well before the 48 hours end, after which the same key could pay again. <b>Cap retries with a budget:</b> four tries in each of two layers is sixteen calls for one refund. Chapter 11, "Overload: retry budgets, deadlines, shedding, breakers", gives the rule: retry only at the layer just above the one rejecting, while retries stay under 10% of requests, within the caller's deadline.</p>
 
 <h2>Commands on stdin, and the folder</h2>
 
@@ -1990,6 +2263,7 @@ interface DispatchPolicy {             // other teams implement this
 <li>Martin's SOLID article and the Gang of Four book were not read; the wording follows secondary summaries, and the Liskov wording is the standard formulation.</li>
 <li>All code ran with the source-level-21 launcher on OpenJDK 25, not a JDK 21 binary.</li>
 <li>Nobody has timed the drill or the plan; every minute figure is the author's estimate (not measured).</li>
+<li>The Idempotency-Key header is still an IETF draft; the 409 and 422 split above follows version 09 and may change.</li>
 </ul>
 
 <h2 class="src">Sources</h2>
@@ -2009,4 +2283,8 @@ interface DispatchPolicy {             // other teams implement this
 <li>Oracle, "URI (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/net/URI.html, primary, read 15 Dec 2026 (<code>getQuery</code> decodes, <code>getRawQuery</code> does not).</li>
 <li>Oracle, "HttpClient (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpClient.html, primary, read 15 Dec 2026 (<code>AutoCloseable</code>; <code>close</code> since 21).</li>
 <li>Oracle, "Executors (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/Executors.html, primary, read 15 Dec 2026 (<code>newVirtualThreadPerTaskExecutor</code> since 21).</li>
+<li>Oracle, "HttpRequest.Builder (Java SE 21 &amp; JDK 21)", https://docs.oracle.com/en/java/javase/21/docs/api/java.net.http/java/net/http/HttpRequest.Builder.html, primary, read 15 Dec 2026.</li>
+<li>IETF, RFC 6585, "Additional HTTP Status Codes", April 2012, section 4, https://www.rfc-editor.org/rfc/rfc6585.html, primary, read 15 Dec 2026.</li>
+<li>IETF, RFC 9110, "HTTP Semantics", June 2022, sections 9.2.2, 10.2.3, 15.5.10 and 15.6, https://www.rfc-editor.org/rfc/rfc9110.html, primary, read 15 Dec 2026.</li>
+<li>IETF httpapi working group, "The Idempotency-Key HTTP Header Field", draft-ietf-httpapi-idempotency-key-header-09, 21 Nov 2026, https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/, primary (a draft), read 15 Dec 2026.</li>
 </ol></div>
