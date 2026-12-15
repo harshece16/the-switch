@@ -1046,7 +1046,7 @@ largest size seen 8</pre>
 <thead><tr><th>Environment</th><th>Run button</th><th>Autocomplete</th><th>Language</th><th>Tests</th><th>Interviewer sees</th></tr></thead>
 <tbody>
 <tr><td>CoderPad Interview pad</td><td>Yes, top left; shortcuts; part of the code can be run</td><td>Enhanced for Java, Python 3, JavaScript, C, C++ and others; typing a dot triggers it</td><td>Added with the Languages button</td><td>A Run Main / Run Tests switch for tests attached to the code</td><td>Your cursor with your name; every keystroke is kept, and playback opens after the interview ends</td></tr>
-<tr><td>HackerRank CodePair</td><td>Yes: "run and compile code live"</td><td>Not stated</td><td>"Over 35 languages"</td><td>Mentions automated tests; how they run is not stated</td><td>"Every keystroke recorded"; replays</td></tr>
+<tr><td>HackerRank CodePair</td><td>Yes: "run and compile code live"</td><td>Not stated</td><td>"over 35 languages"</td><td>Mentions automated tests; how they run is not stated</td><td>"every keystroke recorded"; replays</td></tr>
 <tr><td>CodeSignal live interview</td><td>Yes: "run, test, and debug"</td><td>Not stated</td><td>"70+ coding languages and frameworks"</td><td>Yes, as above</td><td>Video, audio, chat and whiteboard; playback not stated</td></tr>
 <tr><td>Plain shared document</td><td>No: nothing compiles</td><td>None</td><td>Whatever you type</td><td>None; you are the test runner</td><td>The text as you type it; whether history is kept depends on the tool</td></tr>
 </tbody></table>
@@ -1067,8 +1067,10 @@ public class Main {
     Map&lt;Integer, Integer&gt; count = new HashMap&lt;&gt;();
     for (int x : a) count.merge(x, 1, Integer::sum);
     List&lt;Integer&gt; keys = new ArrayList&lt;&gt;(count.keySet());
-    keys.sort((p, q) -&gt; count.get(q) != count.get(p).intValue()
-        ? count.get(q) - count.get(p) : p - q);
+    keys.sort((p, q) -&gt; {
+      int byCount = Integer.compare(count.get(q), count.get(p));
+      return byCount != 0 ? byCount : Integer.compare(p, q);
+    });
     return keys.subList(0, k);
   }
 
@@ -1079,15 +1081,15 @@ public class Main {
   }
 }</pre>
 
-<p>Say the line you would run if you could: "On the sample, 4 appears three times, 2 and 3 twice, so 4 then 2 on the tie rule." Then read your own code top to bottom once for the usual slips: a missing import, <code>==</code> on boxed <code>Integer</code> values (the listing compares with <code>intValue()</code> for this reason), an off-by-one in <code>subList</code>.</p>
+<p>Say the line you would run if you could: "On the sample, 4 appears three times, 2 and 3 twice, so 4 then 2 on the tie rule." Then read your own code top to bottom once for the usual slips: a missing import, <code>==</code> or a subtraction on boxed <code>Integer</code> values (the listing uses <code>Integer.compare</code> for both), an off-by-one in <code>subList</code>.</p>
 
 <h3>A hand trace with a value column</h3>
 <p>Some rounds score a dry run: you trace the code by hand without executing it. The habit is cheap. Take your list reverse (drill 1) on 1, 2, 3 and keep one column per variable. Each row is the state after one pass of the loop; say the final list before you type the last line.</p>
 <table>
-<thead><tr><th>Pass</th><th>prev</th><th>head</th><th>next</th><th>List so far</th></tr></thead>
+<thead><tr><th>Pass</th><th>prev</th><th>head</th><th>next</th><th>Reversed so far</th></tr></thead>
 <tbody>
-<tr><td class="num">0</td><td>null</td><td>1</td><td>-</td><td>1, 2, 3</td></tr>
-<tr><td class="num">1</td><td>1</td><td>2</td><td>2</td><td>1 &rarr; null</td></tr>
+<tr><td class="num">0</td><td>null</td><td>1</td><td>-</td><td>none</td></tr>
+<tr><td class="num">1</td><td>1</td><td>2</td><td>2</td><td>1</td></tr>
 <tr><td class="num">2</td><td>2</td><td>3</td><td>3</td><td>2, 1</td></tr>
 <tr><td class="num">3</td><td>3</td><td>null</td><td>null</td><td>3, 2, 1</td></tr>
 </tbody></table>
@@ -1110,6 +1112,7 @@ public class Main {
 <h2>Online assessments</h2>
 
 <p>Many Indian loops open with a timed online assessment. The vendors' own help pages (read 1 November 2026) say: Codility scores every task for correctness and, where possible, performance on large data, and its report includes a similarity check and a timeline marking pasted text; CodeSignal's general coding assessment allows 70 minutes unless the company sets another, keeps your highest-scoring submission per question, and proctors with photo ID, screen, camera and microphone; HackerRank's Proctor Mode flags tab switches, full-screen exits, webcam events, extra monitors and external AI assistants. Amazon's SDE II page describes 90 minutes for "two technical questions", then 20 minutes of design scenarios and an 8-minute work-style survey. A flag is a report to the employer, not an automatic rejection, but assume a person reads it.</p>
+<p>The formats you are likely to meet, and what each asks of you:</p>
 <table>
 <thead><tr><th>Format</th><th>What it usually means</th><th>What to do</th></tr></thead>
 <tbody>
@@ -1194,5 +1197,5 @@ public class Main {
 <li>OpenJDK 25 source, <code>Executors</code> and <code>ExecutorService</code> class comments, read 8 Nov 2026: the thread pool quotations.</li>
 <li>OpenJDK 25 running <code>java --source 21</code>, local install, used to compile and run every Java block in this chapter, 4, 7 and 8 Nov 2026.</li>
 <li>CoderPad documentation, "Using pad features", https://coderpad.io/resources/docs/interview/pads/using-pad-features/, "Code editor", https://coderpad.io/resources/docs/interview/pads/code-editor, and "Playback mode", https://coderpad.io/resources/docs/interview/pads/playback-mode/, read 15 Dec 2026 (Run button, Run Tests switch, autocomplete languages, cursors, keystroke playback and paste flags).</li>
-<li>HackerRank, "CodePair", https://www.hackerrank.com/work/codepair, and CodeSignal, "Live Tech Interviews", https://codesignal.com/?p=11272, read 15 Dec 2026 (running code, language counts, recording, whiteboard).</li>
+<li>HackerRank, "CodePair", https://www.hackerrank.com/work/codepair, and CodeSignal, "Live Tech Interviews", https://codesignal.com/live-tech-interviews/, read 15 Dec 2026 (running code, language counts, recording, whiteboard).</li>
 </ol></div>
