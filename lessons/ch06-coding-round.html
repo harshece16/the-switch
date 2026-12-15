@@ -134,6 +134,11 @@
 <p><b>Strong:</b> "I have the O(n squared) version; its cost is re-adding the same prefixes. Is there a structure I should keep between steps?" Interviewer: "What if you remembered the totals you have seen?" "A map from running total to count; at each j I look up total minus k. On [1, -1, 1] with k = 1 the totals are 0, 1, 0, 1 and the lookups give 1, 0, 2: three, which matches the three subarrays I can list. Coding it."</p>
 <p><i>Annotation: the strong candidate shows the work done first, names the cost, turns the hint into a data structure and tests it on a small case before typing. The weak one asked early and learned nothing from the answer. Some interviewers count any hint (author's estimate, not measured); the strong version still scores well because the recovery is fast.</i></p></div>
 
+<h3>When you disagree with the hint</h3>
+<p>Hints can be wrong, or only right for a case you have not tried. Say what you expected, build the smallest input that tests the hint, and trace it. If the trace proves the hint right, take it and say so; if not, show the numbers and ask.</p>
+<div class="example"><span class="tag">INVENTED example · testing a hint</span>
+<p>Interviewer: "Try sorting first." Candidate: "I expected a window here, because the order matters. Let me test sorting on [3, 1, 2] with target 5: sorted it is [1, 2, 3], and I find 2 + 3, but the pair sits at indexes 2 and 0 in the original, and you want indexes. So I need to keep the index with each value. That works, so I will sort pairs of value and index."</p></div>
+
 <p><b>Tests, in this order.</b> The sample; empty and one element; all equal; sorted and reverse sorted; a zero or negative; the maximum size (reason about its time, do not run it); the case that breaks the trap in your pattern's row below.</p>
 
 <h2>The pattern selector</h2>
@@ -1033,9 +1038,90 @@ largest size seen 8</pre>
 
 <p>Score each out of 6: 3 for correct code your own hand trace confirms, 1 for the cost sentence in your words, 1 for naming the main edge case before running, 1 for the follow-up in two sentences; subtract one per hint. Under 40 of 72 means the speed is not there yet: repeat the six sprints a week later with the listings closed. The numbers are the author's estimate (not measured). Chapter 5's readiness gate says how many of these to clear before you book loops.</p>
 
+<h2>The live screen: pads, docs and no run button</h2>
+<p class="for">For: SDE-1 to Staff.</p>
+<p>A screen is often a shared pad or a plain document, and what the tool does decides how you work. Ask the recruiter before the day: "which tool, and can I run code?" Settings are the employer's choice, so treat the table as what each vendor's own pages say (read 15 December 2026), not as a promise about your session. "Not stated" means the page I read is silent.</p>
+
+<table>
+<thead><tr><th>Environment</th><th>Run button</th><th>Autocomplete</th><th>Language</th><th>Tests</th><th>Interviewer sees</th></tr></thead>
+<tbody>
+<tr><td>CoderPad Interview pad</td><td>Yes, top left; shortcuts; part of the code can be run</td><td>Enhanced for Java, Python 3, JavaScript, C, C++ and others; typing a dot triggers it</td><td>Added with the Languages button</td><td>A Run Main / Run Tests switch for tests attached to the code</td><td>Your cursor with your name; every keystroke is kept, and playback opens after the interview ends</td></tr>
+<tr><td>HackerRank CodePair</td><td>Yes: "run and compile code live"</td><td>Not stated</td><td>"over 35 languages"</td><td>Mentions automated tests; how they run is not stated</td><td>"every keystroke recorded"; replays</td></tr>
+<tr><td>CodeSignal live interview</td><td>Yes: "run, test, and debug"</td><td>Not stated</td><td>"70+ coding languages and frameworks"</td><td>Yes, as above</td><td>Video, audio, chat and whiteboard; playback not stated</td></tr>
+<tr><td>Plain shared document</td><td>No: nothing compiles</td><td>None</td><td>Whatever you type</td><td>None; you are the test runner</td><td>The text as you type it; whether history is kept depends on the tool</td></tr>
+</tbody></table>
+
+<p>The first three rows are examples of vendors, not a statement of who uses what. Where a pad plays your session back, assume the interviewer can watch your hesitations, deletions and pastes: CoderPad's page says playback flags pastes from outside the editor, and that a paste "does not always equal cheating".</p>
+
+<h3>Java without an IDE</h3>
+<p>With no run button, or with one you cannot trust, write as if the file must compile on the first try. Write every import out (no wildcard to lean on), keep one file, and put the sample in <code>main</code> so a reader sees the answer you expect. This listing is the whole file and ran unchanged with <code>java --source 21 Main.java</code>; it printed <code>[4, 2]</code> and then <code>[7]</code>.</p>
+
+<pre>import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Main {
+  // k most frequent numbers, ties broken by smaller number first
+  static List&lt;Integer&gt; topK(int[] a, int k) {
+    Map&lt;Integer, Integer&gt; count = new HashMap&lt;&gt;();
+    for (int x : a) count.merge(x, 1, Integer::sum);
+    List&lt;Integer&gt; keys = new ArrayList&lt;&gt;(count.keySet());
+    keys.sort((p, q) -&gt; {
+      int byCount = Integer.compare(count.get(q), count.get(p));
+      return byCount != 0 ? byCount : Integer.compare(p, q);
+    });
+    return keys.subList(0, k);
+  }
+
+  public static void main(String[] args) {
+    int[] sample = {4, 1, 4, 2, 2, 4, 3, 3};   // sample input from the prompt
+    System.out.println(topK(sample, 2));         // expect [4, 2]
+    System.out.println(topK(new int[] {7}, 1));  // edge: one element, [7]
+  }
+}</pre>
+
+<p>Say the line you would run if you could: "On the sample, 4 appears three times, 2 and 3 twice, so 4 then 2 on the tie rule." Then read your own code top to bottom once for the usual slips: a missing import, <code>==</code> or a subtraction on boxed <code>Integer</code> values (the listing uses <code>Integer.compare</code> for both), an off-by-one in <code>subList</code>.</p>
+
+<h3>A hand trace with a value column</h3>
+<p>Some rounds score a dry run: you trace the code by hand without executing it. The habit is cheap. Take your list reverse (drill 1) on 1, 2, 3 and keep one column per variable. Each row is the state after one pass of the loop; say the final list before you type the last line.</p>
+<table>
+<thead><tr><th>Pass</th><th>prev</th><th>head</th><th>next</th><th>Reversed so far</th></tr></thead>
+<tbody>
+<tr><td class="num">0</td><td>null</td><td>1</td><td>-</td><td>none</td></tr>
+<tr><td class="num">1</td><td>1</td><td>2</td><td>2</td><td>1</td></tr>
+<tr><td class="num">2</td><td>2</td><td>3</td><td>3</td><td>2, 1</td></tr>
+<tr><td class="num">3</td><td>3</td><td>null</td><td>null</td><td>3, 2, 1</td></tr>
+</tbody></table>
+<p>Do the same for your window maximum (drill 9) on [1, 3, -1, -3, 5] with k = 3: the deque of indexes after each step is [0], [1], [1, 2], [1, 2, 3], [4], and the output is 3, 3, 5. If your trace and your code disagree, the code is wrong about half the time and the trace the rest (author's estimate, not measured), which is why you do it twice.</p>
+
+<div class="example"><span class="tag">INVENTED example · a 45-minute screen in a pad with no run button</span>
+<p>One medium problem ("the k most frequent numbers in a list"), then two behavioural questions. Minute plan, the author's estimate:</p>
+<ul>
+<li><b>0 to 2:</b> greetings; ask whether anything runs.</li>
+<li><b>2 to 8:</b> restate, ask about size, ties and empty input; write the sample as a comment.</li>
+<li><b>8 to 13:</b> say the brute force, then the map and the sort, with the cost.</li>
+<li><b>13 to 28:</b> type it, imports first, <code>main</code> with the sample last.</li>
+<li><b>28 to 34:</b> hand trace the sample and one edge; fix what the trace finds.</li>
+<li><b>34 to 42:</b> two behavioural questions, about four minutes each, one story from your own work apiece.</li>
+<li><b>42 to 45:</b> your questions for the interviewer.</li>
+</ul>
+<p>If the code is not typed by minute 28, stop polishing and finish a correct, slower version: the behavioural slot does not move.</p></div>
+
+
 <h2>Online assessments</h2>
 
 <p>Many Indian loops open with a timed online assessment. The vendors' own help pages (read 1 November 2026) say: Codility scores every task for correctness and, where possible, performance on large data, and its report includes a similarity check and a timeline marking pasted text; CodeSignal's general coding assessment allows 70 minutes unless the company sets another, keeps your highest-scoring submission per question, and proctors with photo ID, screen, camera and microphone; HackerRank's Proctor Mode flags tab switches, full-screen exits, webcam events, extra monitors and external AI assistants. Amazon's SDE II page describes 90 minutes for "two technical questions", then 20 minutes of design scenarios and an 8-minute work-style survey. A flag is a report to the employer, not an automatic rejection, but assume a person reads it.</p>
+<p>The formats you are likely to meet, and what each asks of you:</p>
+<table>
+<thead><tr><th>Format</th><th>What it usually means</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>Timed set of questions</td><td>Two or three coding problems in one sitting, with one clock for all</td><td>Read every limit first; bank the easiest</td></tr>
+<tr><td>Hidden tests, partial credit</td><td>Your code is run on cases you cannot see; each passed case or timing limit can add to the score</td><td>Submit a correct slow answer before a fast one; test the empty and largest cases</td></tr>
+<tr><td>Proctoring</td><td>Camera, screen or browser checks, with a report to the employer</td><td>Read the rules page; close other applications</td></tr>
+<tr><td>Multiple-choice section</td><td>Some tests add questions on concepts or output prediction beside the coding ones</td><td>Check the invitation; practise tracing code by hand (see the value column above)</td></tr>
+</tbody></table>
+
 <ul>
 <li><b>The limits are the spec of the hidden tests.</b> Find out whether the last or the best submission counts; run the sample plus one edge test of your own.</li>
 <li><b>Language and input.</b> Use the language you type fluently. Some tests give a function to fill; others give raw standard input, so type this until it is automatic. It reads tokens across line breaks and prints through one buffered writer (run on two cases: input 2 / 3 / 1 2 / 3 / 2 / 5 -1 prints 6 and 4; the input format here is invented).</li>
@@ -1074,6 +1160,8 @@ public class Main {
 <li><b>Honest preparation.</b> Run the platform's demo test, close other applications and monitors, open no other tab, and tell the recruiter in writing if something interrupts you. Ask in writing whether any AI tool is allowed; chapter 14 covers rounds where it is.</li>
 </ul>
 
+<p>Online assessments are often skipped for experienced or referred hires (author's estimate, not measured); ask the recruiter rather than assume.</p>
+
 <h3>Pacing two or three problems</h3>
 <p class="for">For: Intern, SDE-1, SDE-2.</p>
 <p>Campus tests give 2 or 3 problems in 60 to 90 minutes: the author's estimate, not measured. Read all limits first, bank the easiest, submit a brute force on a hard one, move on after 15 minutes stuck, write no new code in the last 8. Figure 7.5 shows one.</p>
@@ -1108,4 +1196,6 @@ public class Main {
 <li>OpenJDK 25 source, <code>java.util</code> class comments (<code>ArrayList</code>, <code>LinkedList</code>, <code>ArrayDeque</code>, <code>HashMap</code>, <code>TreeMap</code>, <code>PriorityQueue</code>, <code>Arrays</code>), read 4 Nov 2026: the Big-O table.</li>
 <li>OpenJDK 25 source, <code>Executors</code> and <code>ExecutorService</code> class comments, read 8 Nov 2026: the thread pool quotations.</li>
 <li>OpenJDK 25 running <code>java --source 21</code>, local install, used to compile and run every Java block in this chapter, 4, 7 and 8 Nov 2026.</li>
+<li>CoderPad documentation, "Using pad features", https://coderpad.io/resources/docs/interview/pads/using-pad-features/, "Code editor", https://coderpad.io/resources/docs/interview/pads/code-editor, and "Playback mode", https://coderpad.io/resources/docs/interview/pads/playback-mode/, read 15 Dec 2026 (Run button, Run Tests switch, autocomplete languages, cursors, keystroke playback and paste flags).</li>
+<li>HackerRank, "CodePair", https://www.hackerrank.com/work/codepair, and CodeSignal, "Live Tech Interviews", https://codesignal.com/live-tech-interviews/, read 15 Dec 2026 (running code, language counts, recording, whiteboard).</li>
 </ol></div>
