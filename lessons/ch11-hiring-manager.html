@@ -153,34 +153,34 @@ HINDSIGHT Same choice today. If reruns became rare I would take
 
 <p>Some managers do not run a conversation. They give you 45 minutes, a projector and a mixed panel, and ask you to present one project. At SDE-3 and Staff this is more likely than at lower levels (author's reading). The ten-minute spine above still applies, but now it must survive without you speaking over it: the panel reads before it listens.</p>
 
-<p><b>Timing.</b> About 20 minutes talking and 25 answering (author's estimate, not measured). Five slides in 20 minutes is about four minutes a slide, and the decision slide gets the longest. Leave the questions the time they need: a panel that has questions and no time to ask them marks you down for it, not itself.</p>
+<p><b>Timing.</b> About 20 minutes talking and 25 answering (author's estimate, not measured). Five slides in 20 minutes is about four minutes a slide, and the decision slide gets the longest. Leave the questions the time they need: a panel that runs out of time has fewer answers to score.</p>
 
 <h3>The one-pager</h3>
 <p>Send it ahead if the recruiter allows, and bring printed copies if not. It is a single page, not a summary of the slides; it is what a panel member reads when they have lost the thread. Six blocks, in this order:</p>
 
-<pre>PROBLEM    one sentence, with a number and a unit
+<pre>PROBLEM      one sentence, with a number and a unit
 CONSTRAINTS  what could not move: the team, the date, the data
-DECISION   what we chose, and the one option we rejected, and why
-RESULT     the before and after, and where each number came from
-MY PART    what I did, set against what the team did
-CHANGE     what I would do differently if I started again</pre>
+DECISION     what we chose, and the one option we rejected, and why
+RESULT       the before and after, and where each number came from
+MY PART      what I did, set against what the team did
+CHANGE       what I would do differently if I started again</pre>
 
 <div class="example"><span class="tag">INVENTED example · moving a nightly batch job to events</span>
 <p>Ritu Nair (invented), seven years in, moved a merchant-report job at an invented company, Cartwell, from a nightly batch to events. She presents to two people: Kabir (invented), a staff engineer, and Tanvi (invented), two years into the job. All numbers are invented.</p>
-<pre>PROBLEM    The 400 merchant reports were due by 07:00 and missed it
-           on 9 nights in 90; the batch ran 01:00 to about 06:40
+<pre>PROBLEM      The 400 merchant reports were due by 07:00 and missed it
+             on 9 nights in 90; the batch ran 01:00 to about 06:40
 CONSTRAINTS  No new datastore that quarter; the order service
-           could not take more than a few percent extra load
-DECISION   Orders publish a "closed" event; a consumer updates a
-           per-merchant summary. Rejected: a bigger batch box
-           with more parallel workers (see slide 3)
-RESULT     Reports ready within 4 minutes of the last order (p95)
-           from 90 nights of scheduler logs; support tickets on
-           late reports 120 a month to about 25 (ticket counts)
-MY PART    I designed the event shape, wrote the consumer, ran the
-           cutover. A teammate did the backfill; my manager
-           argued for the scope and kept the date
-CHANGE     I would add a replay command in week one, not week six</pre>
+             could not take more than a few percent extra load
+DECISION     Orders publish a "closed" event; a consumer updates a
+             per-merchant summary. Rejected: a bigger batch box
+             with more parallel workers (see slide 3)
+RESULT       Reports ready within 4 minutes of the last order (p95)
+             from 90 nights of scheduler logs; support tickets on
+             late reports 120 a month to about 25 (ticket counts)
+MY PART      I designed the event shape, wrote the consumer, ran the
+             cutover. A teammate did the backfill; my manager
+             argued for the scope and kept the date
+CHANGE       I would add a replay command in week one, not week six</pre>
 <p><i>Annotation: every number names its source, the rejected option is one line, and "my part" is a split, not a claim.</i></p></div>
 
 <h3>Five slides</h3>
@@ -553,7 +553,7 @@ REVISIT   Incidents not halved two quarters after the merge,
 <h2>After the loop: team-match calls and the committee</h2>
 <p class="for">For: SDE-2 to Staff.</p>
 
-<p>At some companies a pass in the loop is not an offer: you are cleared to be matched, and a hiring committee reviews the packet. At others the manager's call is the last step. Ask the recruiter which yours is, and what happens next, before the loop ends. The notes below are generic; this chapter names no company's process.</p>
+<p>At some companies a pass in the loop is not an offer: you are cleared to be matched, and a hiring committee reviews the packet. At others the manager's call is the last step. Ask the recruiter which yours is, and what happens next, before the loop ends. The notes below are generic, not any one company's process.</p>
 
 <div class="example"><span class="tag">INVENTED example · two team calls after a pass</span>
 <p>Imran Qureshi (invented), six years in, has passed the loop at an invented company, Northwind. Two managers want a call.</p>
@@ -567,7 +567,7 @@ REVISIT   Incidents not halved two quarters after the merge,
 
 <p>Afterwards, compare the calls on the same five lines, not on which manager was warmer. A team with a clear first project, a known page count and a stated measure is easier to succeed in, and easier for a committee to place you on. If a call leaves a blank, send a two-line email asking for it: the answer goes into the same record.</p>
 
-<p><b>While unmatched.</b> A pass is not an offer, and matching can take weeks. Keep other loops moving; do not pause them for one team. Ask the recruiter how long the pass stays valid, who owns the next step, and how many calls are normal before someone checks in. Write the date down. If you are close to the end of a notice period, say so in the next call: a seat that is open now is worth more to a manager than a candidate who is free in October.</p>
+<p><b>While unmatched.</b> A pass is not an offer, and matching can take weeks. Keep other loops moving; do not pause them for one team. Ask the recruiter how long the pass stays valid, who owns the next step, and how many calls are normal before someone checks in. Write the date down. If you are close to the end of a notice period, say so in the next call: a manager with a seat open now may move faster for someone who can join soon.</p>
 
 <h2>Practice and a rubric</h2>
 
