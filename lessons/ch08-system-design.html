@@ -224,11 +224,11 @@
 <p>The prompt: a service that sends a receipt by email after each order. Numbers invented: 200 orders a minute at peak.</p>
 <p><b>First, in a plain shared document.</b> Start with a legend, then a table. A table is faster than a picture here, because every row is a thing you will be asked about.</p>
 <pre>
-Legend:  [ ] service    ( ) queue    =| |= store    --> call    ..> async
-Path 1 (order placed):   [Orders] --> =|Orders DB|=   then ..> (Receipts)
-Path 2 (send receipt):   (Receipts) ..> [Sender] --> Mail provider
+Legend:  [ ] service    ( ) queue    =| |= store    --&gt; call    ..&gt; async
+Path 1 (order placed):   [Orders] --&gt; =|Orders DB|=   then ..&gt; (Receipts)
+Path 2 (send receipt):   (Receipts) ..&gt; [Sender] --&gt; Mail provider
 Path 3 (provider says
-        bounced):        Mail provider --> [Sender] ..> (Retry), 3 tries
+        try later):      Mail provider --&gt; [Sender] ..&gt; (Retry), 3 tries
 </pre>
 <table>
 <thead><tr><th>Box (by role)</th><th>Holds or does</th><th>Number</th><th>If it fails</th></tr></thead>
@@ -240,14 +240,14 @@ Path 3 (provider says
 </tbody></table>
 <p><b>Then, on paper to the camera.</b> The same design in four boxes, large, with the path numbers written on the arrows. Keep the legend in one corner and say it once.</p>
 <pre>
- [Orders] --1--> =|Orders DB|=
+ [Orders] --1--&gt; =|Orders DB|=
     |
     1b
     v
- (Receipts) --2--> [Sender] --2--> Mail provider
+ (Receipts) --2--&gt; [Sender] --2--&gt; Mail provider
                       ^                |
-                      +-------3--------+  bounce: retry, 3 tries
- Legend:  [ ] service  ( ) queue  =| |= store  --n--> request path n
+                      +-------3--------+  try later: retry, 3 tries
+ Legend:  [ ] service  ( ) queue  =| |= store  --n--&gt; request path n
 </pre>
 </div>
 
@@ -825,8 +825,8 @@ class RaceTest {
 <p>The candidate says: "I will design it as a new build, then mark what we actually did."</p>
 <ol>
 <li><b>Requirements and numbers first.</b> "Accept a payment request, charge once, tell the shop. About 1 million a day, so 12 a second on average and 100 at peak (assumed). A request must never be charged twice; a lost callback may arrive late, never be lost." The never-list comes before any box.</li>
-<li><b>Each store and queue, defended.</b> "A relational database for payments: the charge and its state change must commit together, and 12 a second is far inside one primary. A queue for shop callbacks: the shop is slow and must not slow a charge. A cache for idempotency keys: a repeat request within 24 hours must return the first answer. No document store; I had no need for one."</li>
-<li><b>What changes at 10x.</b> "100 a second on average, 1,000 at peak. The primary still holds the writes, but the callback queue needs partitioning by shop, and the idempotency check moves into the database as a unique key, because a cache miss under load would double-charge."</li>
+<li><b>Each store and queue, defended.</b> "A relational database for payments: the charge and its state change must commit together, and 12 a second is far inside one primary. A queue for shop callbacks: the shop is slow and must not slow a charge. The idempotency key as a unique column in the same database: a repeat within 24 hours gets the first answer, and two racing repeats cannot both charge. No document store; I had no need for one."</li>
+<li><b>What changes at 10x.</b> "About 120 a second on average, 1,000 at peak. The primary still holds the writes, but the callback queue needs partitioning by shop, and status reads move to a replica. The idempotency check stays in the database: a cache in front of it can save reads, but the unique key decides."</li>
 <li><b>Built, against what the team built.</b> "I built the idempotency check and the callback retry. The team chose the database, the provider and the gateway before I joined. If I were choosing the provider again, I would ask for a sandbox that can fail on demand." Say which parts were yours; do not claim the rest.</li>
 </ol></div>
 
