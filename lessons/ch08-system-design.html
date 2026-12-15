@@ -216,6 +216,43 @@
 <tr><td>7 Flash sale</td><td><code>POST /v1/sales/{id}/buy</code> with an Idempotency-Key: 201 with a 10-minute hold, or 409 sold out; <code>POST /v1/orders/{id}/confirm</code> from the payment saga: 200 paid, or 410 hold expired</td><td><code>stock(sku, bucket, avail)</code> with <code>CHECK (avail &gt;= 0)</code>, 20 buckets; holds; orders; <code>sale_buyers(sale_id, buyer_id)</code> as the primary key for one per buyer; an outbox. Key: <code>UPDATE stock SET avail = avail - 1 WHERE ... AND avail &gt;= 1</code>.</td></tr>
 </tbody></table>
 
+<h3>Drawing when there is no whiteboard</h3>
+
+<p>Some rounds give you a shared text document, a drawing tool you have not used, or a sheet of paper you hold up to the camera. The design is the same; the drawing changes. Ask the recruiter, a few days before, which tool the round will use, and open it once to find out whether it has boxes, arrows and a way to type a label.</p>
+
+<div class="example"><span class="tag">INVENTED example · one design, two ways</span>
+<p>The prompt: a service that sends a receipt by email after each order. Numbers invented: 200 orders a minute at peak.</p>
+<p><b>First, in a plain shared document.</b> Start with a legend, then a table. A table is faster than a picture here, because every row is a thing you will be asked about.</p>
+<pre>
+Legend:  [ ] service    ( ) queue    =| |= store    --&gt; call    ..&gt; async
+Path 1 (order placed):   [Orders] --&gt; =|Orders DB|=   then ..&gt; (Receipts)
+Path 2 (send receipt):   (Receipts) ..&gt; [Sender] --&gt; Mail provider
+Path 3 (provider says
+        try later):      Mail provider --&gt; [Sender] ..&gt; (Retry), 3 tries
+</pre>
+<table>
+<thead><tr><th>Box (by role)</th><th>Holds or does</th><th>Number</th><th>If it fails</th></tr></thead>
+<tbody>
+<tr><td>Orders service</td><td>Writes the order, then the event</td><td class="num">200 a minute</td><td>No order, no receipt</td></tr>
+<tr><td>Receipts queue</td><td>One message per order</td><td class="num">about 3 a second</td><td>Messages wait; nothing is lost</td></tr>
+<tr><td>Sender</td><td>Renders and sends, once per order id</td><td class="num">2 workers</td><td>The queue grows; page at 5 minutes</td></tr>
+<tr><td>Dedupe store</td><td>Order ids already sent</td><td class="num">one row an order</td><td>A duplicate email, not a lost one</td></tr>
+</tbody></table>
+<p><b>Then, on paper to the camera.</b> The same design in four boxes, large, with the path numbers written on the arrows. Keep the legend in one corner and say it once.</p>
+<pre>
+ [Orders] --1--&gt; =|Orders DB|=
+    |
+    1b
+    v
+ (Receipts) --2--&gt; [Sender] --2--&gt; Mail provider
+                      ^                |
+                      +-------3--------+  try later: retry, 3 tries
+ Legend:  [ ] service  ( ) queue  =| |= store  --n--&gt; request path n
+</pre>
+</div>
+
+<p>Three habits carry over to any tool. Name each box by its role (orders service, receipts queue), not by a product, so the picture survives a change of technology. Number the request paths and say each number as you trace it, because the interviewer cannot see your finger. Hold the paper steady, keep the writing large, and read out any label the camera might blur. Where a table says it faster than a picture, use the table.</p>
+
 <h2>Capacity estimation: the arithmetic you do out loud</h2>
 <p class="for">For: SDE-1 and up; interns facing a light design question.</p>
 
@@ -779,6 +816,21 @@ class RaceTest {
 </tbody></table>
 
 <p>Chapter 13 works typeahead (Design 9), video (8), file sync (11), key-value store (13), IDs (14), leaderboard (15) and job scheduler (17).</p>
+
+<h3>Your own system as the prompt</h3>
+
+<p>"Design the system you built" is a design round with one difference: you already know the answer, so the risk is telling a project story instead of a design. Redraw it as if you had a blank page and today's requirements. Chapter 16 › The project walk: ten minutes, one spine, and chapter 15 › The project deep-dive: twenty minutes on one system, cover the version where the question is about your part; this is the version where the board is yours.</p>
+
+<div class="example"><span class="tag">INVENTED example · a candidate's payments service</span>
+<p>The candidate says: "I will design it as a new build, then mark what we actually did."</p>
+<ol>
+<li><b>Requirements and numbers first.</b> "Accept a payment request, charge once, tell the shop. About 1 million a day, so 12 a second on average and 100 at peak (assumed). A request must never be charged twice; a lost callback may arrive late, never be lost." The never-list comes before any box.</li>
+<li><b>Each store and queue, defended.</b> "A relational database for payments: the charge and its state change must commit together, and 12 a second is far inside one primary. A queue for shop callbacks: the shop is slow and must not slow a charge. The idempotency key as a unique column in the same database: a repeat within 24 hours gets the first answer, and two racing repeats cannot both charge. No document store; I had no need for one."</li>
+<li><b>What changes at 10x.</b> "About 120 a second on average, 1,000 at peak. The primary still holds the writes, but the callback queue needs partitioning by shop, and status reads move to a replica. The idempotency check stays in the database: a cache in front of it can save reads, but the unique key decides."</li>
+<li><b>Built, against what the team built.</b> "I built the idempotency check and the callback retry. The team chose the database, the provider and the gateway before I joined. If I were choosing the provider again, I would ask for a sandbox that can fail on demand." Say which parts were yours; do not claim the rest.</li>
+</ol></div>
+
+<p><b>Keep the employer's details out.</b> Round every number ("about a million a day", not the real count) and use generic names: "the payment provider", "the ledger service", "the shop". Leave out customer names, internal tool names, prices, incident dates and anything under an NDA. A design's shape, its trade-offs and its failure handling are yours to share; the live figures and internal names are not. If the interviewer presses for a real number, say "I would rather not give the exact figure; the order of magnitude is what drives the design", and give the order.</p>
 
 <h2>The pushback bank: five follow-ups for each know-cold design</h2>
 
