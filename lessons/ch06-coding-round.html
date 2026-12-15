@@ -1,4 +1,4 @@
-<!-- title: The coding round | blurb: Recognise the pattern, type it, say the cost: the minute-by-minute moves, what to ask and say when stuck, a 19-row pattern selector with Java 21 template lines, a Big-O table, two first problems, eight verified solutions, one senior transcript, coding at Staff and Principal with a timed medium and a code-reading screen, the LRU cache, a bounded blocking queue written from blank with a stress test, a timed drill set and online-assessment pacing. -->
+<!-- title: The coding round | blurb: Recognise the pattern, type it, say the cost: the minute-by-minute moves, what to ask and say when stuck, a 19-row pattern selector with Java 21 template lines, a Big-O table, two first problems, eight verified solutions, one senior transcript, coding at Staff and Principal with a timed medium and a code-reading screen, the LRU cache, a worked bug bash of four bugs in an hour with git bisect, a bounded blocking queue written from blank with a stress test, a timed drill set and online-assessment pacing. -->
 
 <p class="lede">A coding problem is almost never new. Under the story sits one of a few shapes: two pointers, a window, a running total, ranges, a graph, a number you can search for, a table of smaller answers, a linked list. A stranger watches you recognise the shape, type it without fuss and say what it costs.</p>
 
@@ -899,7 +899,7 @@ class Lfu {
 <h2>A bug bash, worked: four bugs in an hour, no assistant</h2>
 <p class="for">For: SDE-2 to Staff.</p>
 
-<p>Four bugs, one hour: the six steps of "Debugging an existing codebase" on each, plus the stack trace, <code>git bisect</code> and a log line, which beat reading. With an assistant, see chapter 14 › A worked 60-minute round, with a planted bug.</p>
+<p>Four bugs, one hour: the six steps of "Debugging an existing codebase" on each, plus the stack trace, <code>git bisect</code> and a log line, which beat reading. With an assistant, see chapter 14, "A worked 60-minute round, with a planted bug".</p>
 
 <div class="example"><span class="tag">INVENTED EXAMPLE &middot; the settle repository</span>
 <p>Not a real interview, but the repository was built and every command below run; short listings are cut from it, and the minute marks are a plan (author's estimate, not measured). "<code>settle</code> reads a bank's settlement file, keeps a ledger and prints a bar per merchant. A ticket says the posted count is sometimes below the file's line count; production posts from eight threads. One hour, no assistant."</p></div>
@@ -1002,7 +1002,7 @@ $ git bisect reset</pre>
 
 <h3>Minutes 55 to 60: time is up, rank what is left</h3>
 <ol>
-<li><b>The race.</b> It comes and goes, so it ships. Next: an <code>AtomicLong</code>, then the stress test.</li>
+<li><b>The race.</b> It comes and goes, so a test run can miss it and it ships. Next: an <code>AtomicLong</code>, then the stress test.</li>
 <li><b>The order.</b> No amount is wrong. Next: a <code>TreeMap</code>.</li>
 </ol>
 
