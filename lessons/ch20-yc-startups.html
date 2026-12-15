@@ -381,23 +381,224 @@ add rounds or facts the post does not state; mark any guess as a guess.</pre><p>
 
 <h2>Is this startup worth joining? Questions and numbers</h2>
 <p class="for">For: SDE-2 to Staff.</p>
-<p>To be written (money and law writer).</p>
+<p>Joining a YC company is a bet that it lives long enough for your work and equity to count. Once an offer is close, ask the founders these questions, and ask for numbers, not adjectives. The last column is the author's judgement.</p>
+
+<table><thead><tr><th>Ask</th><th>Why it matters</th><th>A weak answer</th></tr></thead><tbody>
+<tr><td>Runway: months until the cash runs out at today's spending</td><td>Without a new round, your job lasts at most this long.</td><td>"We're fine", with no number</td></tr>
+<tr><td>Revenue or usage, and its growth over six months</td><td>Growth is what the next round's investors pay for.</td><td>Sign-ups and unpaid pilots only</td></tr>
+<tr><td>The last round: date, lead investor, amount</td><td>When cash last came in, and who backs the company.</td><td>No date, or no lead</td></tr>
+<tr><td>Monthly burn</td><td>The other half of the runway sum. Hiring you raises it.</td><td>Only the cash in the bank</td></tr>
+<tr><td>Who decides on engineering, and who on equity?</td><td>Who sets your scope, and who signs your grant.</td><td>"We'll figure it out"</td></tr>
+<tr><td>The plan if the next round slips</td><td>A real plan names cuts, a bridge or a revenue target, with a date.</td><td>"It won't slip"</td></tr>
+<tr><td>What happened to the last engineer who left?</td><td>How a company talks about leavers is how it will talk about you.</td><td>Blame, or silence</td></tr>
+<tr><td>Hours, and days in person</td><td>An on-site role in another city or country changes the next three sections.</td><td>"Flexible", left undefined</td></tr>
+</tbody></table>
+
+<p><b>Runway</b> is cash in the bank divided by net burn: a month's spending minus that month's revenue. Work it out yourself from the founder's numbers.</p>
+
+<div class="example"><span class="tag">INVENTED example · runway before and after a hiring plan</span>
+<p>A seed-stage company has USD 2,400,000 in the bank. It spends USD 230,000 a month and earns USD 70,000, so net burn is 230,000 − 70,000 = USD 160,000 and runway is 2,400,000 ÷ 160,000 = 15 months. It plans three hires, you among them, adding USD 40,000 a month: net burn becomes USD 200,000 and runway 2,400,000 ÷ 200,000 = 12 months. A round takes three to six months to raise (author's estimate), so this company must start raising by month six to nine of your first year. Ask how far along that is.</p></div>
+
+<p><b>What YC put in.</b> YC's standard deal is USD 500,000 in two SAFEs: USD 125,000 on a post-money SAFE for 7 per cent of the company, and USD 375,000 on an uncapped SAFE with a "most favoured nation" (MFN) clause, which converts in the priced round on the terms of the lowest-cap SAFE. With a lowest cap of USD 15 million, YC's page works it out as 375,000 ÷ 15,000,000 = 2.5 per cent. The USD 125,000 SAFE converts into 7 per cent of the company's equity, counting any existing option pool (YC, "The Y Combinator Standard Deal", read 16 Dec 2026). A SAFE becomes shares only at the first priced round, so a young YC company's "valuation" may be a SAFE cap, not a price per share.</p>
+
+<h3>Public signals you can check</h3>
+<ul>
+<li><b>The company's YC job page</b> shows its batch, founding year, team size, status and location. Kalpa Labs' page for a founding ML infrastructure engineer, read 15 Dec 2026, showed batch F25, founded 2025, a team of 3, a San Francisco company hiring in Bengaluru, and a posted band of USD 50K to 110K with 0.20 to 1.00 per cent equity: what the company advertised, not what a hire gets.</li>
+<li><b>How long the role has been open.</b> A job page's source can carry the date the role was posted: the Kalpa Labs page's had a <code>datePosted</code> of 30 Oct 2026. If a role has been open for months, ask what changed.</li>
+</ul>
+
+<h3>Red flags</h3>
+<p>The author's judgement: each is a reason to slow down and ask again, in writing.</p>
+<ul>
+<li>No runway number, or two founders giving different ones.</li>
+<li>Equity as a percentage with no share count, or shares with no total (next section).</li>
+<li>Pay "deferred until the round closes", or a start date tied to a round that has not closed.</li>
+<li>A contract from an entity the offer never named.</li>
+<li>Full-time hours, a manager and a company laptop on a contractor agreement, with no date to change it.</li>
+<li>An unpaid trial longer than a take-home, or a paid one with no written terms.</li>
+<li>A one- or two-day deadline on equity you have not been able to value.</li>
+</ul>
 
 <h2>Equity at a YC startup</h2>
 <p class="for">For: SDE-2 to Staff.</p>
-<p>To be written (money and law writer).</p>
+<p>Chapter 2, "Stock: grant, cliff, schedule, vest", covers the words and the Indian tax; chapter 18, "Startup ESOPs: valuing them honestly", covers what they are worth. This section adds what is particular to a US-style YC company: options in a US parent, a percentage that shrinks with every SAFE and round, and investors who are paid first.</p>
+
+<h3>What YC's own pages tell employees</h3>
+<ul>
+<li><b>Strike price:</b> the fair market value of a share from the company's most recent 409A valuation, a valuation made for US tax rules (YC, "Understanding Startup Stock Options", 2020).</li>
+<li><b>Vesting:</b> commonly four years with a one-year cliff (same source).</li>
+<li><b>Exercise window:</b> leavers often have just 90 days to buy vested options; some companies have moved to 5, 7 or 10 years (same source). With 90 days, leaving means paying the exercise price and Indian tax quickly or losing the options. Get the window in writing.</li>
+<li><b>ISO and NSO</b> are US tax labels; the explainer says an ISO becomes an NSO 90 days after you leave. They do not set your Indian tax: an employee is taxed on exercise as a perquisite (Income-tax Act 2025, s.17(1)(d), read 16 Dec 2026; chapter 2). Whether any US tax applies to you is a question for a CA.</li>
+<li><b>What the offer should state:</b> the number of shares, the price per share, and the company's valuation or its total shares outstanding (YC, "A Guide to Employee Equity", 2016).</li>
+<li><b>Early exercise</b>, buying before you vest: the 2016 guide says most companies do not allow it; the 2020 explainer says many startups do. Ask, and see a CA before using it from India.</li>
+</ul>
+
+<h3>Your percentage, from the fully diluted count</h3>
+<p>Your percentage is your options divided by the fully diluted share count: every share issued plus every option in the pool, granted or not. Ask for your options, the fully diluted count used, and whether that count treats the SAFEs as converted. A count without them makes your percentage look larger than it will be after the next round (author's reading).</p>
+
+<h3>Dilution: SAFEs, rounds and the pool</h3>
+<p>Your options stay the same; the count they are divided by grows. SAFEs, YC's included, become shares at the first priced round; each priced round issues new preferred shares; and new investors often ask for a bigger option pool before they invest, so the top-up dilutes existing holders, not them (author's explanation).</p>
+
+<h3>Liquidation preference</h3>
+<p>This part is the author's explanation. Preferred shares usually carry a liquidation preference: in a sale, their holders get their money back before common holders get anything. With a <b>1x non-participating</b> preference, each investor takes the larger of its money back or what its shares would fetch as common, never both. A <b>participating</b> preference takes both, leaving less for you. Your options are common stock, so in a sale for less than all the preferences together (the stack) they are worth nothing. Ask for the stack, the multiple, and whether any class participates.</p>
+
+<div class="example"><span class="tag">INVENTED example · one grant, two rounds, three sales</span>
+<p>You join an invented US company with an Indian subsidiary. Your grant is 48,000 options at a strike of USD 0.25, when the fully diluted count is 9,600,000. Every preference is 1x non-participating. To keep the sums short, the company has no SAFEs; a real YC company would, adding to the count and the stack. For the sales, assume you are fully vested and every share in the count, the unused pool included, takes part.</p>
+<pre>
+Grant        48,000 / 9,600,000                        = 0.50%
+Series A     pool +400,000; 2,500,000 new shares at USD 2.00
+             raises USD 5,000,000; count 12,500,000
+             48,000 / 12,500,000                       = 0.384%
+Series B     3,125,000 new shares at USD 4.80
+             raises USD 15,000,000; count 15,625,000
+             48,000 / 15,625,000                       = 0.3072%
+Stack        5,000,000 + 15,000,000                    = USD 20,000,000
+Common       15,625,000 - 2,500,000 - 3,125,000        = 10,000,000 shares
+Paper value  48,000 x (4.80 - 0.25) at the B price     = USD 218,400
+</pre>
+<table><thead><tr><th>Sale of the company at</th><th>The investors</th><th>Common gets per share</th><th>Your 48,000 options, after the strike</th></tr></thead><tbody>
+<tr><td>USD 15 million</td><td>Take all of it: the sale is below the USD 20 million stack</td><td class="num">USD 0</td><td class="num">USD 0</td></tr>
+<tr><td>USD 30 million</td><td>Both take their money back</td><td class="num">(30 − 20) million ÷ 10,000,000 = USD 1.00</td><td class="num">48,000 × (1.00 − 0.25) = USD 36,000</td></tr>
+<tr><td>USD 125 million</td><td>Both convert to common</td><td class="num">125 million ÷ 15,625,000 = USD 8.00</td><td class="num">48,000 × (8.00 − 0.25) = USD 372,000</td></tr>
+</tbody></table>
+<p>Why the investors choose so. At USD 30 million, A converting would share the USD 15 million left after B's preference over 12,500,000 shares: 2,500,000 × 15,000,000 ÷ 12,500,000 = USD 3,000,000, less than its USD 5,000,000. B converting would share the USD 25 million left after A's over 13,125,000 shares: 3,125,000 × 25,000,000 ÷ 13,125,000, about USD 5.95 million, less than its USD 15,000,000. At USD 125 million, converting pays A 2,500,000 × 8 = USD 20,000,000 and B 3,125,000 × 8 = USD 25,000,000, more than either preference.</p>
+<p><b>The cost of exercising.</b> All 48,000 cost 48,000 × 0.25 = USD 12,000, or Rs 10,80,000 at an invented Rs 90 a dollar. Exercise as an employee of the Indian subsidiary when the fair market value is an invented USD 0.80, and the perquisite is 48,000 × (0.80 − 0.25) = USD 26,400, or Rs 23,76,000. On top of a taxable salary of Rs 25 lakh, the whole perquisite falls in the 30 per cent slab and the total, Rs 48,76,000, stays under Rs 50 lakh, so the tax at 31.2 per cent is 23,76,000 × 0.312 = Rs 7,41,312 (chapter 2, "Income tax on salary"). Cash out: 10,80,000 + 7,41,312 = Rs 18,21,312, for shares nobody may buy until a sale. Check the real rupee rate and fair market value with a CA.</p></div>
+
+<p>Against the paper value of USD 218,400, a sale below the stack pays nothing, a sale at one and a half times the money invested pays about a sixth, and only the large sale pays more (Figure 20.7).</p>
+
+<figure class="fig"><svg viewBox="0 0 560 152" role="img" aria-label="Bar chart: 48,000 options pay nothing at a USD 15 million sale, USD 36,000 at 30 million and USD 372,000 at 125 million, against a paper value of USD 218,400.">
+<text x="10" y="16" text-anchor="start" font-weight="700">What 48,000 options pay at three sales (INVENTED, USD before tax)</text>
+<text x="10" y="47" text-anchor="start">Sale USD 15m</text>
+<rect class="fl" x="130" y="32" width="1" height="22"/><text x="137" y="47" text-anchor="start">0</text>
+<text x="10" y="81" text-anchor="start">Sale USD 30m</text>
+<rect class="fl" x="130" y="66" width="31" height="22"/><text x="167" y="81" text-anchor="start">36,000</text>
+<text x="10" y="115" text-anchor="start">Sale USD 125m</text>
+<rect class="fa" x="130" y="100" width="320" height="22"/><text x="456" y="115" text-anchor="start">372,000</text>
+<line class="ac" x1="317.9" y1="26" x2="317.9" y2="128"/><text x="317.9" y="144" text-anchor="middle">paper value 218,400</text>
+</svg><figcaption>Figure 20.7. One grant, three sales, against its paper value. Invented company; see the table.</figcaption></figure>
+
+<p>Value the grant as chapter 18 does: at zero in the cash years, and as a prize after that. If the company has run tender offers or buybacks, chapter 2, "Stock: grant, cliff, schedule, vest", has the questions to ask.</p>
 
 <h2>Hired from India: contractor, employer of record or subsidiary</h2>
 <p class="for">For: SDE-2 to Staff.</p>
-<p>To be written (money and law writer).</p>
+<p>A US company that hires you to work from India does it in one of three ways: a contract you invoice against; an employer of record (EOR), a vendor that employs you in India on its behalf; or its own Indian subsidiary. An India-based YC startup with a US parent usually employs its Indian team through the Indian company (author's reading). The mode decides your PF, gratuity, tax and how you hold options, so ask which it is before you discuss the number.</p>
+
+<table><thead><tr><th>Mode</th><th>How it works</th><th>PF, gratuity, Form 16, leave</th><th>Path to options</th><th>Check and ask</th></tr></thead><tbody>
+<tr><td>Contractor</td><td>You invoice the company, usually in dollars, and it pays you from abroad.</td><td>None by law: no employer PF, gratuity or Form 16, and no paid leave unless the contract writes it in. You pay your own tax and, above a threshold, GST (next section).</td><td>US plans often allow grants to contractors (author's reading); Indian rules were written for employees, so take any grant to a CA (next section).</td><td>The contracting entity and its country; who owns what you write; payment terms; notice; whether and when you become an employee.</td></tr>
+<tr><td>Employer of record</td><td>A vendor's Indian company is your legal employer; you work for the startup. Remote, one such vendor, says it runs payroll, benefits (equity included) and HR (a vendor's claim).</td><td>Yours as the vendor's employee: chapter 2, "Provident fund", "Gratuity" and "Income tax on salary". Read the payslip.</td><td>From the startup's plan; ask who handles the exercise, the tax on it and the foreign-exchange reporting.</td><td>The vendor's Indian entity; who sets your raises; the vendor contract's notice period; what happens if the startup ends the arrangement.</td></tr>
+<tr><td>Indian subsidiary</td><td>The startup's own Indian company employs you.</td><td>As with any Indian employer: chapter 2.</td><td>The parent's plan, reported by your employer (next section).</td><td>That the company exists and runs payroll; whether you sign with it or the parent.</td></tr>
+</tbody></table>
+
+<p><b>The company's risks reach you.</b> Misclassifying a contractor in India may lead to fines and penalties, Remote's India page says (a vendor's claim), and staff working in India may give a foreign company a taxable presence there, a "permanent establishment" (author's reading). Either can push a company to move you to an EOR or a subsidiary at short notice. Ask whether your start date, pay and vesting carry over if the mode changes.</p>
+
+<p><b>A contractor fee against a salary.</b> The fee must also cover what an employer would add: PF, gratuity, paid leave, health cover and an accountant. Take those out, then compare as chapter 18, "Comparing two offers like for like", does.</p>
 
 <h2>Tax and law for each mode, from 1 April 2026</h2>
 <p class="for">For: SDE-2 to Staff.</p>
-<p>To be written (money and law writer).</p>
+<div class="callout warn"><span class="tag">Not advice</span><p>This section names rules to take to a chartered accountant (CA); it is not advice for your case. The rules were read on the government pages cited, on 16 Dec 2026, and they change: check the current text before you act.</p></div>
+
+<p>From 1 April 2026 the Income-tax Act 2025 applies. An employee of an EOR or a subsidiary is taxed on salary as chapter 2, "Income tax on salary", describes: the employer deducts tax monthly and issues Form 16. Most of what follows is for the contractor, whose foreign client deducts no Indian tax (author's reading).</p>
+
+<h3>A contractor's income</h3>
+<p>A contractor's income is from a profession, not salary, so chapter 2's salary rules, the standard deduction among them, do not apply.</p>
+<ul>
+<li><b>Presumptive income, s.58.</b> A resident individual in a "specified profession" with gross receipts of Rs 50 lakh or less in the year (Rs 75 lakh if cash receipts are at most 5 per cent of them) may declare 50 per cent of gross receipts as income, or more if more was earned. No loss, allowance or deduction is then allowed against that income. Declaring less than 50 per cent, with income above the tax-free limit, means keeping books and having them audited (Income-tax Act 2025, s.58, read 16 Dec 2026). The list of specified professions in s.62(4) includes "information technology" alongside legal, medical, engineering and others (s.62, read 16 Dec 2026); whether your contract falls in it, and which books s.62(1) makes you keep, are questions for a CA.</li>
+<li><b>Advance tax.</b> If the year's tax, after any tax deducted at source, is Rs 10,000 or more, you pay it in advance (s.404, s.405): usually 15, 45, 75 and 100 per cent of it by 15 June, 15 September, 15 December and 15 March. A professional declaring under s.58 pays it all by 15 March instead, and a payment by 31 March still counts (s.408, read 16 Dec 2026).</li>
+</ul>
+
+<h3>GST on exported services</h3>
+<p>Writing software for a client abroad can be an export of services. The IGST Act 2017, s.2(6), sets five conditions: you are in India; the client is outside India; the place of supply is outside India; you are paid in convertible foreign exchange (or in rupees where the RBI permits); and you and the client are not two establishments of one person. An export is zero-rated (s.16(1)) and counts as an inter-State supply (s.7(5)(a)).</p>
+<ul>
+<li><b>Threshold.</b> Notification No. 10/2017-Integrated Tax exempts suppliers of inter-State services from registering while their aggregate turnover, computed on an all-India basis, is Rs 20 lakh or less in a financial year (Rs 10 lakh in some special category States). Aggregate turnover includes exports (CGST Act 2017, s.2(6); threshold in s.22). Check the notification's current text with a CA.</li>
+<li><b>LUT.</b> Once registered, you can export without paying IGST under a Letter of Undertaking (IGST Act, s.16(3)), filed in Form GST RFD-11 before the export (CGST Rules 2017, Rule 96A). If payment does not arrive within the time Rule 96A allows, the tax falls due with interest.</li>
+<li><b>The bank's record.</b> Your bank will ask what each inward payment is for. Ask the bank and your CA what to state and which document to keep; the author could not confirm the codes on an RBI page, so none are listed here.</li>
+</ul>
+
+<div class="example"><span class="tag">INVENTED example · a contractor's year under s.58</span>
+<p>Rohan invoices a US startup USD 4,000 a month, USD 48,000 a year, received at an invented Rs 90 a dollar: Rs 43,20,000 of gross receipts, none in cash. His CA confirms his work is a specified profession. Under s.58 he declares 50 per cent, Rs 21,60,000, taxed on chapter 2's new-regime slabs. That is above Rs 12 lakh, so no rebate applies.</p>
+<pre>
+Rs  0 to  4 lakh      nil                       =        0
+Rs  4 to  8 lakh      5%  of 4,00,000           =   20,000
+Rs  8 to 12 lakh      10% of 4,00,000           =   40,000
+Rs 12 to 16 lakh      15% of 4,00,000           =   60,000
+Rs 16 to 20 lakh      20% of 4,00,000           =   80,000
+Rs 20 to 21.6 lakh    25% of 1,60,000           =   40,000
+Tax                                             = 2,40,000
+Cess at 4%                                      =    9,600
+Total, all of it due by 15 March                = 2,49,600
+</pre>
+<p>That is 2,49,600 ÷ 43,20,000, about 5.8 per cent of his receipts. His turnover is above Rs 20 lakh, so he registers for GST and files the LUT before he invoices. Whether the old regime suits him better is a question for his CA.</p></div>
+
+<h3>Options in a foreign parent: FEMA and the LRS</h3>
+<p>Paying for a US parent's shares sends money abroad, so foreign-exchange rules apply too. Under the RBI's Overseas Investment Directions 2022 (para 22), shares a resident gets under a foreign company's employee stock option or benefit scheme count as overseas portfolio investment (OPI) while the holding stays within 10 per cent of the company with no control; the money paid counts towards the Liberalised Remittance Scheme (LRS) limit; the employer files the reporting in Form OPI; and the foreign company may buy the shares back. The LRS limit is USD 250,000 per financial year across a resident individual's permitted current and capital account remittances (RBI, LRS Master Direction, read 16 Dec 2026). Two questions for a CA: whether a contractor, not being an employee, can hold such shares (the conditions sit in Schedule III of the Overseas Investment Rules 2022, which the author could not read on a government page); and whether the TDS deferral in s.392(3), which refers to an eligible start-up under s.140, can apply to a foreign parent's plan.</p>
+
+<h3>Reporting foreign shares in your return</h3>
+<p>Foreign assets and foreign income go in the return's Schedule FA and Schedule FSI. The Ministry of Finance's release of 16 Nov 2024 says compliance with both is mandatory under the Black Money Act 2015. Section 43 of that Act provides for a penalty of Rs 10 lakh on a resident (other than one not ordinarily resident) whose return leaves out, or gets wrong, a foreign asset or foreign income, but not where such assets, other than immovable property, total Rs 20 lakh or less (s.43, read 16 Dec 2026). That exemption is from the penalty, not from reporting (author's reading). Section 43 still refers to the old Act's return, so check with a CA how it applies now, and whether vested but unexercised options belong in the schedule.</p>
+
+<h3>Tax paid abroad</h3>
+<p>If another country taxes the same income, Rule 76 of the Income-tax Rules 2026 gives a resident a credit: the lower of the Indian and the foreign tax on that income, at the telegraphic transfer buying rate, and not for foreign tax you dispute until the dispute is settled. File Form No. 44, with a certificate or statement of the foreign income and tax, within twelve months of the end of the tax year in most cases; an accountant must verify the form where the foreign tax is Rs 1 lakh or more (Rule 76, read 16 Dec 2026). Form No. 44 appears to take over from the old Form 67 (author's reading; check with a CA).</p>
+
+<table><thead><tr><th>Item</th><th>Employee (Indian entity or EOR)</th><th>Contractor</th><th>Source, read 16 Dec 2026</th></tr></thead><tbody>
+<tr><td>How income is taxed</td><td>Salary; monthly TDS; Form 16</td><td>Professional income, with no Indian TDS by a foreign client (author's reading); 50 per cent presumptive up to Rs 50 lakh of receipts (75 lakh with little cash), if a specified profession</td><td>Chapter 2; 2025 Act, s.58, s.62(4)</td></tr>
+<tr><td>Advance tax</td><td>If tax left after TDS is Rs 10,000 or more</td><td>Yes; under s.58, all by 15 March</td><td>2025 Act, s.404, s.405, s.408</td></tr>
+<tr><td>GST</td><td>None on salary (author's reading)</td><td>Register above Rs 20 lakh; export under an LUT</td><td>CGST Act s.2(6), s.22; IGST Act s.2(6), s.7(5)(a), s.16; Notification 10/2017-Integrated Tax; Rule 96A</td></tr>
+<tr><td>Exercising options</td><td>A perquisite (chapter 2). Through an EOR the grant is not from your legal employer: ask a CA (author's reading)</td><td>Not a salary perquisite, since s.17 covers an employer's grant: ask a CA</td><td>2025 Act, s.17(1)(d)</td></tr>
+<tr><td>Paying for foreign shares</td><td>OPI within the LRS; employer reports in Form OPI</td><td>Whether a non-employee qualifies: ask a CA</td><td>RBI Overseas Investment Directions 2022, para 22; LRS Master Direction</td></tr>
+<tr><td>Foreign assets in the return</td><td>Schedule FA; s.43 penalty risk</td><td>Same</td><td>Release of 16 Nov 2024; Black Money Act 2015, s.43</td></tr>
+<tr><td>Tax paid abroad</td><td>Credit under Rule 76, Form No. 44</td><td>Same</td><td>Income-tax Rules 2026, Rule 76</td></tr>
+</tbody></table>
 
 <h2>A paid trial while you are employed</h2>
 <p class="for">For: SDE-2 to Staff.</p>
-<p>To be written (money and law writer).</p>
+<p>Some YC companies end their process with a paid trial ("The paid work trial", above). If you still have a job, that is paid outside work. India has no single law on moonlighting: what decides it is your contract, your employer's policies and, for some workplaces, standing orders and State shops and establishments laws (King Stubb &amp; Kasiva, a law firm's article, 12 Nov 2026; secondary). Read them before you agree a date.</p>
+<ul>
+<li><b>Exclusivity.</b> The Indian Contract Act 1872, s.27, makes an agreement restraining anyone from a lawful profession, trade or business void "to that extent". In the law firm's reading, a restriction during employment is generally not void under s.27, while one that runs after you leave is read strictly. So assume an exclusivity clause binds you now, and ask a lawyer if it matters.</li>
+<li><b>Who owns the work.</b> Under the Copyright Act 1957, s.17(c), the employer is the first owner of work made in the course of employment under a contract of service, unless an agreement says otherwise. After-hours work is not automatically outside it: the law firm lists the link to your duties and the use of the employer's resources or IP as factors. Many contracts assign more than the Act does (author's reading), so read your IP clause.</li>
+<li><b>Confidentiality.</b> India has no single, comprehensive trade-secrets statute; contract and the law on breach of confidence protect confidential information (same article). Bring nothing from your job: no code, data, customer names, internal tools or prompts.</li>
+<li><b>Notice.</b> During notice you are still employed, and all of this still applies (chapter 2, "Notice, buyout, early release and bonds").</li>
+</ul>
+
+<p>The author's way through it:</p>
+<ol>
+<li>Read your contract and your employer's outside-work policy.</li>
+<li>Ask for consent in writing. Asking tells your employer you are looking; if you cannot ask, or they refuse, ask the startup to hold the trial after your last day or to judge you another way.</li>
+<li>Use your own laptop and accounts, on leave days or weekends, never the employer's hardware, network or time.</li>
+<li>Get the trial's terms in writing first: scope, days, pay, who owns what you write, and an NDA if either side wants one.</li>
+<li>Treat the pay as professional income ("Tax and law for each mode, from 1 April 2026", above).</li>
+</ol>
+
+<div class="example"><span class="tag">INVENTED example · a consent email</span>
+<pre>
+Subject: Consent for two days of paid outside work, 9-10 January
+
+Hi Meera,
+
+A start-up abroad has asked me to do two days of paid, fixed-scope
+work on 9 and 10 January. I will take both days as leave.
+
+- The work is unrelated to our products, customers and competitors.
+- I will use my own laptop and accounts, nothing of the company's.
+- I will not use or share any company information.
+
+Clause 14 of my contract asks for written consent for outside work.
+May I have it?
+
+Thanks,
+Arjun
+</pre>
+</div>
+
+<div class="ask"><span class="tag">Ask your AI</span>
+<pre>
+I have an offer from a YC startup to work from India. Below are the
+offer letter, the option grant and my current contract [names removed].
+Tell me: the hiring mode and what it means for PF, gratuity, Form 16
+and leave; my percentage of the fully diluted count; what my options
+pay at sales of 1x, 1.5x and 5x the money raised, after preferences;
+the cash to exercise, with Indian tax; and the tax and FEMA questions
+to take to a CA. Mark what you are unsure of.
+</pre>
+<p><b>A good answer contains:</b> the legal employer, named from the documents, and what that means for PF, gratuity and Form 16; your percentage of a fully diluted count that includes the SAFEs; a payout at each sale price after the preference stack, with the working; the exercise cost plus the perquisite tax; the LRS, Form OPI, Schedule FA and, for a contractor, GST questions; and questions for a CA, not rules stated as certain.</p></div>
 
 <h2 class="src">Sources</h2><div class="sources"><ol>
 <li>Y Combinator, "How to Hire Your First Engineer", 2018, https://www.ycombinator.com/blog/how-to-hire-your-first-engineer, read 15 Dec 2026.</li>
@@ -416,7 +617,7 @@ add rounds or facts the post does not state; mark any guess as a guess.</pre><p>
 <li>GetCrux, "Founding Engineer (Backend / Analytics) – GetCrux", https://www.ycombinator.com/companies/getcrux/jobs/Q7UBlgM-founding-engineer-backend-analytics-getcrux, read 15 Dec 2026.</li>
 <li>Instawork, "Staff Software Engineer", https://www.ycombinator.com/companies/instawork/jobs/fiQWJnC-staff-software-engineer, read 15 Dec 2026.</li>
 <li>Karat Financial, "Founding Security Engineer", https://www.ycombinator.com/companies/karat-financial/jobs/gD75RKp-founding-security-engineer, read 15 Dec 2026.</li>
-<li>Kalpa Labs, "Founding ML Infrastructure Engineer", https://www.ycombinator.com/companies/kalpa-labs/jobs/0f7ceoC-founding-ml-infrastructure-engineer, read 15 Dec 2026.</li>
+<li>Kalpa Labs, "Founding ML Infrastructure Engineer", https://www.ycombinator.com/companies/kalpa-labs/jobs/0f7ceoC-founding-ml-infrastructure-engineer, read 15 Dec 2026 (a posted band; posts change).</li>
 <li>Lab0, "Member of Technical Staff (MTS): Agent Harness", https://www.ycombinator.com/companies/lab0/jobs/kXEBDal-member-of-technical-staff-mts-agent-harness, read 15 Dec 2026.</li>
 <li>LiteLLM, "Forward Deployed Engineer - India", https://www.ycombinator.com/companies/litellm/jobs/8ya5TlZ-forward-deployed-engineer-india, read 15 Dec 2026.</li>
 <li>Mederva, "Founding Research Engineer", https://www.ycombinator.com/companies/mederva/jobs/243nIzK-founding-research-engineer, read 15 Dec 2026.</li>
@@ -427,4 +628,16 @@ add rounds or facts the post does not state; mark any guess as a guess.</pre><p>
 <li>Two Dots, "Product Engineer", https://www.ycombinator.com/companies/two-dots/jobs/ntVRsMt-product-engineer, read 15 Dec 2026.</li>
 <li>Vouch, "Senior Software Engineer", https://www.ycombinator.com/companies/vouch/jobs/GUQDZKg-senior-software-engineer, read 15 Dec 2026.</li>
 <li>Y Combinator, company pages for Airbnb, DoorDash, Instacart, Brex, Deel, Gusto, PagerDuty, Retool, GitLab, Supabase, PostHog, Meesho, Groww and Zepto, https://www.ycombinator.com/companies/airbnb and the same address with each name, read 15 Dec 2026.</li>
+<li>Y Combinator, "The Y Combinator Standard Deal", https://www.ycombinator.com/deal, read 16 Dec 2026.</li>
+<li>Y Combinator, "Understanding Startup Stock Options", 16 Sep 2020, https://www.ycombinator.com/blog/understanding-startup-stock-options-berbix/, read 16 Dec 2026.</li>
+<li>Y Combinator, "A Guide to Employee Equity", 3 Aug 2016, https://www.ycombinator.com/blog/a-guide-to-employee-equity/, read 16 Dec 2026.</li>
+<li>Remote, "Employer of Record &amp; Payroll Services | India | Remote", https://remote.com/country-explorer/india, read 16 Dec 2026 (an EOR vendor's own claims).</li>
+<li>Income Tax Department, Income-tax Act 2025: section 58 (presumptive income), https://www.incometaxindia.gov.in/w/section-58-138; section 62 (books, specified professions), https://www.incometaxindia.gov.in/w/section-62-134; sections 404, 405 and 408 (advance tax), https://www.incometaxindia.gov.in/w/section-404-6, https://www.incometaxindia.gov.in/w/section-405-6, https://www.incometaxindia.gov.in/w/section-408-6; section 17 (perquisites), https://www.incometaxindia.gov.in/w/section-17-225; section 392 (TDS on salary), https://wm.incometaxindia.gov.in/w/section-392-6; read 16 Dec 2026.</li>
+<li>Income Tax Department, Income-tax Rules 2026, Rule 76 (foreign tax credit), https://www.incometaxindia.gov.in/w/rule-76-3, read 16 Dec 2026.</li>
+<li>CBIC, CGST Act 2017, section 2(6), https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter1/section2_v1.00.html; section 22, https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter6/section22_v1.00.html; CGST Rules 2017, Rule 96A, https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter10/rule96a_v1.00.html; read 16 Dec 2026.</li>
+<li>CBIC, IGST Act 2017, section 2(6), https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_IGST_Act/active/chapteri/section2_v1.00.html; section 7, https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_IGST_Act/active/chapteriv/section7_v1.00.html; section 16, https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_IGST_Act/active/chaptervii/section16_v1.00.html; Notification No. 10/2017-Integrated Tax, 13 Oct 2017, https://cbic-gst.gov.in/hindi/pdf/integrated-tax/10_2017_IT.pdf; read 16 Dec 2026.</li>
+<li>Reserve Bank of India, Master Direction, Liberalised Remittance Scheme (LRS), updated 6 Sep 2024, https://www.rbi.org.in/Scripts/BS_ViewMasterDirections.aspx?id=10192; Master Direction, Foreign Exchange Management (Overseas Investment) Directions, 2022, 22 Aug 2022, para 22, https://www.rbi.org.in/scripts/BS_ViewMasDirections.aspx?id=12381; read 16 Dec 2026.</li>
+<li>Income Tax Department, Black Money (Undisclosed Foreign Income and Assets) and Imposition of Tax Act 2015, section 43, https://wm.incometaxindia.gov.in/w/section-43-114; Press Information Bureau, Ministry of Finance release on Schedule FA and FSI, 16 Nov 2024, https://pib.gov.in/PressReleasePage.aspx?PRID=2073820; read 16 Dec 2026.</li>
+<li>Indian Contract Act 1872, section 27 (Income Tax Department's copy), https://wm.incometaxindia.gov.in/w/section-27-155; Copyright Act 1957, section 17 (Copyright Office), https://copyright.gov.in/Copyright_Act_1957/chapter_iv.html; read 16 Dec 2026.</li>
+<li>King Stubb &amp; Kasiva, "Moonlighting in India: Intellectual Property Ownership, Confidentiality and Employment Restrictions", 12 Nov 2026, https://ksandk.com/labour-employment/moonlighting-india-ip-ownership-confidentiality/, read 16 Dec 2026 (a law firm's article; secondary).</li>
 </ol></div>
