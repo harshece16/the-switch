@@ -1,6 +1,6 @@
-<!-- title: The HLD casebook | blurb: Eighteen system designs worked in one fixed shape, from a URL shortener to serving a ranking model: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
+<!-- title: The HLD casebook | blurb: Nineteen system designs worked in one fixed shape, from a URL shortener to serving a ranking model: requirements, the arithmetic said out loud, the API and tables, a figure, deep dives with numbers, what fails and what the user sees, the follow-ups an interviewer pushes, and where each level's answer can stop. -->
 
-<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map, a scheduler, a multi-tenant SaaS, a log search and a model server. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: eighteen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
+<p class="lede">Most system design prompts are a few systems in different clothes: a link service, a feed, a chat, a matcher, a checkout, a video service, a search box, a crawler, a file store, a queue, a key-value store, an ID service, a leaderboard, a live map, a scheduler, a multi-tenant SaaS, a log search, a model server and a stock brokerage. Chapter 11 taught the round itself: the 45-minute clock, the arithmetic, the building blocks and the rubric. Chapter 12 taught the foundations underneath: replication, partitioning, caching, messaging, idempotency, leases and consensus. This chapter is the casebook: nineteen designs, each in the same nine parts, with the numbers done out loud, the places where it is actually hard, what fails, and where each level's answer can stop. Walk each design once with a pen; in the round, adapt the nearest one instead of starting from a blank board.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
@@ -14,7 +14,7 @@
 <li><b>How every design here is laid out:</b> the nine parts, the clock, and the conventions for the numbers.</li>
 <li><b>The designs, numbered as in chapter 11:</b> 1 a URL shortener, 2 a news feed, 3 a payments ledger (worked in chapter 11), 4 chat, 5 ride matching, 6 a notification system (worked in chapter 11), 7 checkout and a flash sale, 8 a video platform, 9 typeahead, 10 a web crawler.</li>
 <li><b>Designs 11 to 17:</b> 11 a cloud file store with sync, 12 a distributed message queue, 13 a distributed key-value store and cache, 14 a unique ID generator, 15 top-N and leaderboards over a sliding window, 16 live location tracking and proximity search, 17 a distributed job scheduler.</li>
-<li><b>Designs 18 to 20:</b> 18 a multi-tenant SaaS with tenants, permissions and an audit trail, 19 log search and aggregation, 20 serving a ranking model.</li>
+<li><b>Designs 18 to 21:</b> 18 a multi-tenant SaaS with tenants, permissions and an audit trail, 19 log search and aggregation, 20 serving a ranking model, 21 a stock brokerage with orders, FIX and the order management system.</li>
 <li><b>A closing table:</b> each design, the one idea it tests and the deep dive to lead with. Every design is also a drill: cover its answer, set a 45-minute clock, and mark yourself with chapter 11's rubric.</li>
 </ul>
 <p>Every Java block is cut from a program run with <code>java --source 21</code> (OpenJDK 25) whose <code>main</code> checks throw <code>AssertionError</code> on failure; the SQL ran in sqlite3, except Design 18's row-security statements, which need PostgreSQL and were not run.</p></div>
@@ -1941,6 +1941,510 @@ POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
 <li><b>Cost.</b> 12 rankers Rs 1.44 lakh and 2 user-store nodes Rs 0.32 lakh a month, Rs 1.76 lakh. Without the item cache, 19 more nodes at Rs 16,000 (Rs 3.04 lakh) would nearly triple it.</li>
 </ul></div>
 
+<h2>Design 21: a stock brokerage: orders, FIX and the order management system</h2>
+<p class="for">For: SDE-2, SDE-3, Staff at broker, fintech and exchange-facing teams. Other roles: the state machine and the idempotent order call. This design is new here; chapter 11 does not number it.</p>
+
+<p><b>It is X, except Y.</b> It is an order service with a payment in front of it, except that the other side is an exchange you do not control. It answers on its own schedule, speaks a protocol with its own sequence numbers, and can answer after you have already given up waiting. Chapter 11's Design 3, the payments ledger, taught money that moves once and always balances; this design adds an order whose state lives in two places, yours and the exchange's, and a job that keeps them equal.</p>
+
+<div class="callout warn"><span class="tag">Not advice</span>
+<p>This teaches how a design round treats a brokerage. It is not trading, tax, legal or compliance advice, and not a guide to a real broker's systems. Which protocol a member uses, the exchange's rate limits, the record-keeping rules and the margin rules are set by the exchange, the clearing body and SEBI and change. Check their current documents before you build anything real.</p></div>
+
+<div class="example"><span class="tag">INVENTED example · a retail broker</span>
+<p>A broker has 30 million registered clients. On a busy day 4 million open the app and 1.5 million place at least one order. They place 6 million order actions in all (new, cancel, amend), and 15% of them land in the first 5 minutes after the market opens. A client watches 10 instruments, and the broker offers 3,000 listed instruments. Every figure is an assumption, made for teaching, not data about any real broker.</p></div>
+
+<h3>Requirements</h3>
+<p><b>Clarify first.</b> Ask these before you draw anything, and write the answers on the board:</p>
+<ul>
+<li>Which products? Assume cash-market equity orders on NSE and BSE: market and limit orders, day validity, buy and sell. Margin, futures and options, IPOs, mutual funds and algo orders are out of scope; name them so the interviewer can pull one in.</li>
+<li>Who connects to the exchange: you, or a vendor's gateway? Assume the broker is a member and runs its own exchange connectivity.</li>
+<li>Which clients? A web app and a mobile app, over the public internet, on flaky mobile networks.</li>
+<li>Is "the order is placed" the exchange's acknowledgement, or our API's reply? Assume the exchange's: the client sees "sent", then "open", then "executed".</li>
+</ul>
+<ul>
+<li><b>Functional.</b> Place, cancel and amend an order. Show live order status and fills. Block funds before an order goes out and release them when it ends. Update positions and holdings from fills. Stream live prices. Notify on fills and rejects. Keep an audit trail of every change.</li>
+<li><b>Non-functional.</b> Peak of 10,000 order actions a second (derived below). Our own p99 from API receipt to the order on the wire under 25 ms (author's estimate of a fair target; the exchange's own time is not ours). Never send the same order twice. Never lose a fill. Never let funds go negative. No order state is ever "guessed": it is confirmed, or marked unknown and reconciled. 99.99% available during market hours.</li>
+<li><b>Out of scope.</b> Clearing and settlement, margin models, tax reports, the exchange's matching engine, KYC.</li>
+</ul>
+
+<h3>Estimates</h3>
+<ul>
+<li>6 million actions a day. 15% in the first 5 minutes is 900,000 in 300 seconds: 3,000 a second on average, and an assumed 3 times that in the busiest second, about 9,000. Design for 10,000 order actions a second. <b>So</b> the open sets the size, and the rest of the day is a rounding error (the day's average is 6 million over a 6-hour market, about 280 a second; assumed).</li>
+<li>Each order produces about 2.5 execution reports (an ack and 1.5 fills, assumed): 25,000 reports a second at the peak. <b>So</b> inbound reports outnumber outbound orders 2.5 to 1.</li>
+<li>Writes. A new order costs 3 writes (the order row, a funds block and an event). A report costs 3 (the order, the ledger and the position). 10,000 x 3 + 25,000 x 3 is 105,000 writes a second. At an assumed 8,000 a shard, 105,000 x 1.5 / 8,000 is 19.7, so 24 shards, 8 per zone. <b>So</b> shard by client id: every write for one client stays on one shard.</li>
+<li>One exchange session carries one ordered stream. Assume the broker is allowed 8 sessions at 1,500 messages a second each: 12,000 a second. <b>So</b> the peak already uses 83% of what the sessions allow, and a queue with a priority sits in front of them. The real allotment is the member's, and the exchange sets it.</li>
+<li>Market data. 1.5 million connected clients x 10 instruments is 15 million subscriptions. Sending each tick to each watcher would be 5,000 watchers per instrument on average times the tick rate. Instead send each client at most 1 update a second per instrument: 15 million a second at 100 bytes is 1.5 GB/s, 12 Gbit/s over about 25 edge nodes of 60,000 sockets each (assumed). <b>So</b> the socket edge and conflation, not the OMS, make the biggest fleet.</li>
+<li>Storage. 6 million actions x 3.5 events x 300 bytes is 6.3 GB a day, about 2.3 TB a year. <b>So</b> keeping years of history is cheap; keeping it queryable and tamper-evident is the work.</li>
+</ul>
+
+<h3>API and data model</h3>
+<pre>
+POST /v1/orders           Idempotency-Key: 7f3c...   (made on the phone)
+  {symbol, exchange, side, qty, type: MARKET|LIMIT, price?, validity}
+  -&gt; 202 {order_id, status: "PENDING_NEW"}
+POST /v1/orders/{id}/cancel     Idempotency-Key: ...
+POST /v1/orders/{id}/amend      {qty?, price?}   Idempotency-Key: ...
+GET  /v1/orders/{id}  |  GET /v1/orders?day=today
+WS   /v1/stream   subscribe {orders: true, quotes: [symbols]}
+</pre>
+<p>The call answers 202, not 200: "accepted for processing". The final truth arrives on the stream, or on a poll. Tables, all sharded by client id:</p>
+<table><thead><tr><th>Table</th><th>Key</th><th>Carries</th></tr></thead><tbody>
+<tr><td>orders</td><td>(client_id, order_id)</td><td>symbol, side, qty, cum_qty, price, status, the ClOrdID chain, venue, created_at</td></tr>
+<tr><td>idempotency</td><td>(client_id, key)</td><td>request hash, order_id; unique, so a retry finds the same row</td></tr>
+<tr><td>order_events</td><td>(order_id, seq)</td><td>every state change and every FIX message in and out, raw, append-only</td></tr>
+<tr><td>executions</td><td>(venue, exec_id)</td><td>order_id, last_qty, last_px; the unique key is the dedupe</td></tr>
+<tr><td>ledger</td><td>(client_id, entry_id)</td><td>BLOCK, RELEASE, TRADE entries, each tied to an order or exec id</td></tr>
+<tr><td>positions</td><td>(client_id, symbol)</td><td>quantity, average price; derived from executions</td></tr>
+</tbody></table>
+<p>The FIX session store (the sequence numbers and every message sent) lives with the gateway, not with the client shards: a session is one stream, owned by one process.</p>
+
+<h3>The high-level design</h3>
+<p>Figure 13.28 shows the order path across the top and the three things it touches on the way. The market data path runs along the bottom and never goes through the OMS.</p>
+<figure class="fig"><svg viewBox="0 0 560 300" role="img" aria-label="Brokerage: clients call an API gateway, then the order management system, which asks the risk checks, writes the order store, and sends through the exchange gateway to the exchange; execution reports return to update the funds ledger, positions and notifications; a separate market data path conflates exchange ticks and pushes them to clients over websockets"><defs><marker id="b19m40" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m40a" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="20" width="100" height="56" rx="3"/><text x="60" y="44" text-anchor="middle">Clients</text><text x="60" y="58" text-anchor="middle">web, mobile</text><rect class="fl" x="135" y="20" width="110" height="56" rx="3"/><text x="190" y="44" text-anchor="middle">API gateway</text><text x="190" y="58" text-anchor="middle">auth, rate limit</text><rect class="fa" x="270" y="20" width="120" height="56" rx="3"/><text x="330" y="44" text-anchor="middle" style="fill:#fff">OMS</text><text x="330" y="58" text-anchor="middle" style="fill:#fff">validate, state</text><rect class="fl" x="415" y="20" width="135" height="56" rx="3"/><text x="482" y="44" text-anchor="middle">Exchange gateway</text><text x="482" y="58" text-anchor="middle">FIX session</text><polyline class="ln" points="110,40 135,40" marker-end="url(#b19m40)"/><polyline class="ln" points="245,40 270,40" marker-end="url(#b19m40)"/><polyline class="ln" points="390,40 415,40" marker-end="url(#b19m40)"/><polyline class="ac" points="415,60 390,60" marker-end="url(#b19m40a)"/><text x="402" y="14" text-anchor="middle">orders</text><text x="402" y="90" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#1e3bd4;">reports</text><rect class="fl" x="270" y="120" width="120" height="40" rx="3"/><text x="330" y="138" text-anchor="middle">Risk checks</text><text x="330" y="152" text-anchor="middle">limits, price band</text><rect class="fl" x="135" y="120" width="110" height="40" rx="3"/><text x="190" y="138" text-anchor="middle">Funds ledger</text><text x="190" y="152" text-anchor="middle">block, release</text><polyline class="ln" points="330,76 330,120" marker-end="url(#b19m40)"/><text x="338" y="102" text-anchor="start">check</text><polyline class="ln" points="270,140 245,140" marker-end="url(#b19m40)"/><rect class="fl" x="270" y="190" width="120" height="40" rx="3"/><text x="330" y="208" text-anchor="middle">Order store</text><text x="330" y="222" text-anchor="middle">events, audit</text><polyline class="ln" points="330,160 330,190" marker-end="url(#b19m40)"/><text x="338" y="180" text-anchor="start">persist</text><rect class="fl" x="135" y="190" width="110" height="40" rx="3"/><text x="190" y="208" text-anchor="middle">Positions</text><text x="190" y="222" text-anchor="middle">holdings</text><polyline class="ac" points="270,210 245,210" marker-end="url(#b19m40a)"/><rect class="fl" x="415" y="190" width="135" height="40" rx="3"/><text x="482" y="208" text-anchor="middle">Notifications</text><text x="482" y="222" text-anchor="middle">push, SMS, email</text><polyline class="ln" points="390,210 415,210" marker-end="url(#b19m40)"/><rect class="fl" x="415" y="250" width="135" height="40" rx="3" stroke-dasharray="4 3"/><text x="482" y="268" text-anchor="middle">Exchange feed</text><text x="482" y="282" text-anchor="middle">ticks</text><rect class="fl" x="270" y="250" width="120" height="40" rx="3" stroke-dasharray="4 3"/><text x="330" y="268" text-anchor="middle">Market data</text><text x="330" y="282" text-anchor="middle">conflate</text><rect class="fl" x="135" y="250" width="110" height="40" rx="3" stroke-dasharray="4 3"/><text x="190" y="268" text-anchor="middle">Socket edge</text><text x="190" y="282" text-anchor="middle">websockets</text><polyline class="ln" points="415,270 390,270" stroke-dasharray="4 3" marker-end="url(#b19m40)"/><polyline class="ln" points="270,270 245,270" stroke-dasharray="4 3" marker-end="url(#b19m40)"/><polyline class="ln" points="135,270 60,270 60,76" stroke-dasharray="4 3" marker-end="url(#b19m40)"/></svg><figcaption>Figure 13.28. Orders (ink) go from the client to the OMS, through risk checks, into the order store, and out through the exchange gateway. Execution reports (accent) come back and update the order store, positions, the funds ledger and notifications. The dashed market data path never touches the OMS.</figcaption></figure>
+<p>The parts, in the order an order meets them:</p>
+<ul>
+<li><b>Client API and gateway.</b> Authenticates, rate-limits, checks the idempotency key and answers 202.</li>
+<li><b>OMS (order management system).</b> Owns the order: validates the request, runs the state machine, persists every change, and routes. One order has one owner process at a time, so two events never race on it.</li>
+<li><b>Pre-trade risk checks.</b> Run inside the OMS before anything is sent: funds or margin blocked, quantity and value limits, and a price check against the exchange's band (below).</li>
+<li><b>Exchange gateway.</b> Holds the FIX session: encodes orders, keeps sequence numbers, sends heartbeats, recovers after a disconnect, and turns reports back into events for the OMS.</li>
+<li><b>Funds ledger, positions, notifications.</b> Consumers of the OMS's events. Only the ledger can change a balance.</li>
+<li><b>Market data.</b> A separate service from the exchange feed to the clients. It scales with watchers, the OMS with orders, and they must not share a failure.</li>
+</ul>
+<p><b>OMS against EMS.</b> An order management system tracks the life of an order: its state, its risk, its audit and its position effect. An execution management system decides how and where to work it: which venue, in what slices, with which algorithm. A retail cash-equity broker mostly needs the first and a thin router for the second (NSE or BSE, picked by a rule such as best price or a client setting). A Staff answer says when the second grows: several venues, large orders, smart order routing.</p>
+
+<h3>Deep dive 1: the order lifecycle as a state machine</h3>
+<p>An order is a state machine and the OMS is the only thing allowed to move it. Figure 13.29 shows the states. Each name below maps to a FIX OrdStatus(39) value in the table after it.</p>
+<figure class="fig"><svg viewBox="0 0 560 250" role="img" aria-label="Order state machine: pending new goes to new on an ack or to rejected; new goes to partially filled or filled; partially filled goes to filled; new and partially filled go to pending cancel or pending replace; pending cancel goes to canceled; new and partially filled can expire at day end"><defs><marker id="b19m41" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m41a" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fa" x="10" y="34" width="110" height="34" rx="3"/><text x="65" y="55" text-anchor="middle" style="fill:#fff">PENDING_NEW</text><rect class="fl" x="170" y="34" width="80" height="34" rx="3"/><text x="210" y="55" text-anchor="middle">NEW</text><rect class="fl" x="300" y="34" width="130" height="34" rx="3"/><text x="365" y="55" text-anchor="middle">PARTIALLY_FILLED</text><rect class="fl" x="470" y="34" width="80" height="34" rx="3"/><text x="510" y="55" text-anchor="middle">FILLED</text><rect class="fl" x="150" y="110" width="120" height="34" rx="3"/><text x="210" y="131" text-anchor="middle">PENDING_CANCEL</text><rect class="fl" x="300" y="110" width="130" height="34" rx="3"/><text x="365" y="131" text-anchor="middle">PENDING_REPLACE</text><rect class="fl" x="10" y="200" width="100" height="34" rx="3"/><text x="60" y="221" text-anchor="middle">REJECTED</text><rect class="fl" x="150" y="200" width="100" height="34" rx="3"/><text x="200" y="221" text-anchor="middle">CANCELED</text><rect class="fl" x="470" y="200" width="80" height="34" rx="3"/><text x="510" y="221" text-anchor="middle">EXPIRED</text><polyline class="ac" points="120,51 170,51" marker-end="url(#b19m41a)"/><text x="145" y="45" text-anchor="middle">ack</text><polyline class="ln" points="250,51 300,51" marker-end="url(#b19m41)"/><text x="275" y="45" text-anchor="middle">fill</text><polyline class="ln" points="430,51 470,51" marker-end="url(#b19m41)"/><text x="450" y="45" text-anchor="middle">fill</text><polyline class="ln" points="210,34 210,16 510,16 510,34" marker-end="url(#b19m41)"/><text x="360" y="12" text-anchor="middle">full fill</text><polyline class="ln" points="65,68 65,200" marker-end="url(#b19m41)"/><text x="73" y="140" text-anchor="start">reject</text><polyline class="ln" points="210,68 210,110" marker-end="url(#b19m41)"/><text x="218" y="92" text-anchor="start">cancel</text><polyline class="ln" points="365,68 365,110" marker-end="url(#b19m41)"/><text x="373" y="92" text-anchor="start">amend</text><polyline class="ln" points="200,144 200,200" marker-end="url(#b19m41)"/><text x="208" y="176" text-anchor="start">canceled</text><polyline class="ln" points="400,68 400,92 490,92 490,200" marker-end="url(#b19m41)"/><text x="445" y="86" text-anchor="middle">day end</text></svg><figcaption>Figure 13.29. Order states. Accent is where an order starts. A rejected cancel or amend returns the order to the state it was in; a replace that is accepted returns it to NEW or PARTIALLY_FILLED with the new quantity; fills keep arriving while a cancel is pending; the exchange can also cancel by itself (a market halt).</figcaption></figure>
+<table><thead><tr><th>Our state</th><th>OrdStatus(39)</th><th>ExecType(150)</th><th>What moved it</th></tr></thead><tbody>
+<tr><td>PENDING_NEW</td><td>A</td><td>A</td><td>We accepted the order and sent it; the exchange has not answered. Set by us, before the ack</td></tr>
+<tr><td>NEW</td><td>0</td><td>0</td><td>The exchange acknowledged it</td></tr>
+<tr><td>PARTIALLY_FILLED</td><td>1</td><td>F (Trade)</td><td>A fill that leaves quantity open</td></tr>
+<tr><td>FILLED</td><td>2</td><td>F (Trade)</td><td>CumQty reached OrderQty</td></tr>
+<tr><td>PENDING_CANCEL</td><td>6</td><td>6</td><td>A cancel request is out; not yet confirmed</td></tr>
+<tr><td>PENDING_REPLACE</td><td>E</td><td>E</td><td>An amend is out; not yet confirmed</td></tr>
+<tr><td>CANCELED</td><td>4</td><td>4</td><td>Cancelled, by request or by the exchange</td></tr>
+<tr><td>REJECTED</td><td>8</td><td>8</td><td>The exchange refused it</td></tr>
+<tr><td>EXPIRED</td><td>C</td><td>C</td><td>A day order reached the end of the day</td></tr>
+</tbody></table>
+<p>The codes are from the FIX 4.4 dictionary (read 16 Dec 2026). Whether a given venue sends Pending New (A) before the ack is its own choice; the OMS holds PENDING_NEW from the moment it sends either way. Four rules make the machine safe.</p>
+<ul>
+<li><b>Pending states exist because the answer is not instant.</b> A cancel request does not cancel anything. The FIX specification says a Pending Cancel status "does not indicate that the order has been canceled", and a cancel is accepted only if the order can be pulled without executing. Between your request and the answer, the order can still fill. So fills must be legal in PENDING_CANCEL and PENDING_REPLACE, and a fill that completes the order wins: the cancel is then rejected as too late.</li>
+<li><b>Status precedence.</b> When more than one status applies, FIX reports the highest-precedence one, and Pending Cancel and Pending Replace outrank Filled, Partially Filled and New. An order that is partly filled with a cancel pending reports 39=6, not 39=1. Your OMS must keep CumQty and LeavesQty separately from the status, because the status no longer tells you whether there were fills.</li>
+<li><b>Quantity arithmetic.</b> In general OrderQty = CumQty + LeavesQty. The exceptions are the orders that ended without filling: for a cancelled, expired or rejected order LeavesQty may be 0. An amend carries the total intended quantity, including what is already executed, so it is never "the new open quantity", and an amend to a quantity at or below CumQty makes no sense.</li>
+<li><b>Illegal transitions throw.</b> A fill before the ack, an ack after a reject, a fill after a cancel is confirmed, a cancel of a filled order: each is a bug in us or in the venue, and it must be loud, logged and sent to a queue for a human, not silently ignored. The one exception is a duplicate ExecID, which is ignored on purpose (below).</li>
+</ul>
+<p>The first Java listing is the machine, with the arithmetic and the dedupe. Its checks cover a partial fill, a duplicate, a fill during a pending cancel, a cancel confirmed, an amend, an exchange-side cancel and every illegal move named above.</p>
+<pre>
+import java.util.HashSet;
+import java.util.Set;
+
+public class Oms {
+  enum Status {
+    PENDING_NEW, NEW, PARTIALLY_FILLED, FILLED,
+    PENDING_CANCEL, PENDING_REPLACE, CANCELED, REJECTED, EXPIRED;
+
+    boolean terminal() {
+      return this == FILLED || this == CANCELED
+          || this == REJECTED || this == EXPIRED;
+    }
+    boolean open() {
+      return this == NEW || this == PARTIALLY_FILLED;
+    }
+    boolean working() {
+      return open() || this == PENDING_CANCEL || this == PENDING_REPLACE;
+    }
+  }
+
+  static class Order {
+    final String clOrdId;
+    long qty;
+    long cumQty;
+    Status status = Status.PENDING_NEW;
+    private Status before;
+    private final Set&lt;String&gt; seenExecIds = new HashSet&lt;&gt;();
+
+    Order(String clOrdId, long qty) {
+      if (qty &lt;= 0) throw new IllegalArgumentException("qty");
+      this.clOrdId = clOrdId;
+      this.qty = qty;
+    }
+
+    long leavesQty() {
+      return status.terminal() &amp;&amp; status != Status.FILLED
+          ? 0 : qty - cumQty;
+    }
+
+    private void need(boolean ok, String what) {
+      if (!ok) {
+        throw new IllegalStateException(what + " in " + status);
+      }
+    }
+
+    void ack() {
+      need(status == Status.PENDING_NEW, "ack");
+      status = Status.NEW;
+    }
+    void reject() {
+      need(status == Status.PENDING_NEW, "reject");
+      status = Status.REJECTED;
+    }
+    void expire() {
+      need(status.open(), "expire");
+      status = Status.EXPIRED;
+    }
+    void cancelRequested() {
+      need(status.open(), "cancel request");
+      before = status;
+      status = Status.PENDING_CANCEL;
+    }
+    /** A requested cancel is done, or the exchange cancelled it itself. */
+    void canceled() {
+      need(status.working(), "canceled");
+      status = Status.CANCELED;
+    }
+    void replaceRequested() {
+      need(status.open(), "replace request");
+      before = status;
+      status = Status.PENDING_REPLACE;
+    }
+    void replaced(long newTotalQty) {
+      need(status == Status.PENDING_REPLACE, "replaced");
+      need(newTotalQty &gt; cumQty, "replace to &lt;= cum");
+      qty = newTotalQty;
+      status = cumQty &gt; 0 ? Status.PARTIALLY_FILLED : Status.NEW;
+    }
+    void cancelOrReplaceRejected() {
+      need(status == Status.PENDING_CANCEL
+          || status == Status.PENDING_REPLACE, "cancel reject");
+      status = before;
+    }
+
+    /** Returns false for a duplicate ExecID: nothing changes. */
+    boolean fill(String execId, long lastQty) {
+      need(status.working(), "fill");
+      if (!seenExecIds.add(execId)) return false;
+      if (lastQty &lt;= 0 || lastQty &gt; qty - cumQty) {
+        seenExecIds.remove(execId);
+        throw new IllegalArgumentException("overfill " + lastQty);
+      }
+      cumQty += lastQty;
+      if (cumQty == qty) {
+        status = Status.FILLED;
+      } else if (status == Status.NEW) {
+        status = Status.PARTIALLY_FILLED;
+      } // a pending cancel or replace stays pending while fills arrive
+      return true;
+    }
+  }
+
+  static void mustThrow(Runnable r, String why) {
+    try {
+      r.run();
+    } catch (IllegalStateException | IllegalArgumentException e) {
+      return;
+    }
+    throw new AssertionError("no exception: " + why);
+  }
+
+  public static void main(String[] args) {
+    Order o = new Order("C-1", 100);
+    o.ack();
+    o.fill("E1", 30);
+    if (o.status != Status.PARTIALLY_FILLED || o.cumQty != 30
+        || o.leavesQty() != 70) throw new AssertionError("partial");
+    if (o.fill("E1", 30)) throw new AssertionError("dup applied");
+    if (o.cumQty != 30) throw new AssertionError("dup changed cum");
+    o.cancelRequested();
+    o.fill("E2", 20); // fills still arrive while the cancel is pending
+    if (o.status != Status.PENDING_CANCEL || o.cumQty != 50) {
+      throw new AssertionError("fill during pending cancel");
+    }
+    o.canceled();
+    if (o.leavesQty() != 0 || o.cumQty != 50) {
+      throw new AssertionError("canceled");
+    }
+    mustThrow(() -&gt; o.fill("E3", 1), "fill after cancel");
+    mustThrow(o::ack, "ack after cancel");
+
+    Order p = new Order("C-2", 10);
+    mustThrow(() -&gt; p.fill("X", 1), "fill before ack");
+    p.ack();
+    p.replaceRequested();
+    p.replaced(25);
+    if (p.qty != 25 || p.status != Status.NEW) {
+      throw new AssertionError("replace");
+    }
+    p.fill("E1", 25);
+    if (p.status != Status.FILLED || p.leavesQty() != 0) {
+      throw new AssertionError("filled");
+    }
+    mustThrow(p::cancelRequested, "cancel a filled order");
+    mustThrow(() -&gt; new Order("C-3", 5).canceled(), "cancel before ack");
+
+    Order h = new Order("C-7", 5); // exchange cancels at a market halt
+    h.ack();
+    h.fill("E1", 2);
+    h.canceled();
+    if (h.status != Status.CANCELED || h.leavesQty() != 0) {
+      throw new AssertionError("unsolicited cancel");
+    }
+    Order r = new Order("C-4", 5);
+    r.reject();
+    mustThrow(r::ack, "ack after reject");
+    Order s = new Order("C-5", 5);
+    s.ack();
+    s.cancelRequested();
+    s.cancelOrReplaceRejected();
+    if (s.status != Status.NEW) throw new AssertionError("back to NEW");
+    s.expire();
+    mustThrow(() -&gt; s.fill("E1", 1), "fill after expiry");
+    Order t = new Order("C-6", 5);
+    t.ack();
+    mustThrow(() -&gt; t.fill("E1", 6), "overfill");
+    if (t.cumQty != 0) throw new AssertionError("overfill applied");
+  }
+}
+</pre>
+<p>Run it with <code>java --source 21 Oms.java</code>. It prints nothing when every check holds, and throws an <code>AssertionError</code> when one fails.</p>
+
+<h3>Deep dive 2: FIX, the language the exchange gateway speaks</h3>
+<p><b>What it is.</b> FIX is the Financial Information eXchange protocol, looked after by the FIX Trading Community, which describes itself as an independent, non-profit, industry-driven standards body. It is text, not binary: a message is a list of <code>tag=value</code> fields. The FIX session layer specification (June 2020) splits it in two. The <b>session layer</b> delivers an ordered, gap-free stream of messages between two parties: logon, heartbeats, sequence numbers, resend. The <b>application layer</b> is the business: orders, execution reports, cancels. Recovery of business meaning is the application's job, not the session's: the session only makes sure you know which messages you missed.</p>
+<p><b>A plain statement about reality.</b> FIX is the common language of the industry, but exchanges also publish their own native, often binary, APIs, and which protocol a broker uses on a given route is specific to the exchange and the member. For example, NSE's capital-market trading protocol document describes its own binary message format over TCP/IP, not FIX. So read this section as how a FIX-style session works and how an OMS must treat it. The same ideas (sequence numbers, a stateful session, execution reports, idempotent handling) appear in the native protocols; the tags and the names change.</p>
+
+<h4>The wire format</h4>
+<p>Each field is <code>tag=value</code> followed by one SOH byte, the control character 0x01. A real message is unreadable in a terminal because SOH does not print, so every FIX document, and the listing below, shows it as <code>|</code>. In the code it is the Java character <code>'\u0001'</code>. A message looks like this (the display form, from the listing's own output):</p>
+<pre>
+8=FIX.4.4|9=126|35=D|49=BROKER1|56=NSEGW|34=2|52=20261216-04:15:00.123|
+11=C-1001|55=INFY|54=1|38=10|40=2|44=1500.50|59=0|60=20261216-04:15:00|
+10=204|
+</pre>
+<p>It is one line on the wire; it is broken here to fit the page. The company ids and the symbol are invented.</p>
+<table><thead><tr><th>Tag</th><th>Name</th><th>Rule</th></tr></thead><tbody>
+<tr><td>8</td><td>BeginString</td><td>First field. Names the version, such as FIX.4.4 (the session spec also lists FIXT.1.1)</td></tr>
+<tr><td>9</td><td>BodyLength</td><td>Second field. Counts octets from after the SOH that ends tag 9 up to and including the SOH that ends the field just before tag 10</td></tr>
+<tr><td>35</td><td>MsgType</td><td>Third field. D is a new order, 8 an execution report, 0 a heartbeat</td></tr>
+<tr><td>49 / 56</td><td>SenderCompID / TargetCompID</td><td>Who sent it, who it is for</td></tr>
+<tr><td>34</td><td>MsgSeqNum</td><td>The message's number in this session, from 1, one more each time</td></tr>
+<tr><td>52</td><td>SendingTime</td><td>When it was sent, in UTC</td></tr>
+<tr><td>10</td><td>CheckSum</td><td>Last field. Three characters: the sum of every octet before tag 10, modulo 256, zero-padded. Its SOH ends the message</td></tr>
+</tbody></table>
+<p>BodyLength and CheckSum are how a receiver notices a damaged message at all. Change one byte in transit and the checksum no longer matches; drop or add one and the length is wrong. The receiver must not act on such a message. The listing below builds both and rejects every corruption it tries.</p>
+<pre>
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Fix {
+  static final char SOH = '\u0001';
+
+  // Body = every field after 9= and before 10=, each ending in SOH.
+  static String encode(String msgType, String sender, String target,
+                       int seq, String sendingTime, List&lt;String[]&gt; app) {
+    StringBuilder b = new StringBuilder();
+    b.append("35=").append(msgType).append(SOH);
+    b.append("49=").append(sender).append(SOH);
+    b.append("56=").append(target).append(SOH);
+    b.append("34=").append(seq).append(SOH);
+    b.append("52=").append(sendingTime).append(SOH);
+    for (String[] f : app) {
+      b.append(f[0]).append('=').append(f[1]).append(SOH);
+    }
+    String body = b.toString();
+    int len = body.getBytes(StandardCharsets.US_ASCII).length;
+    String head = "8=FIX.4.4" + SOH + "9=" + len + SOH;
+    String pre = head + body;
+    return pre + "10=" + checksum(pre) + SOH;
+  }
+
+  static String checksum(String s) {
+    int sum = 0;
+    byte[] raw = s.getBytes(StandardCharsets.US_ASCII);
+    for (byte x : raw) {
+      sum += x &amp; 0xFF;
+    }
+    return String.format("%03d", sum % 256);
+  }
+
+  static Map&lt;String, String&gt; decode(String msg) {
+    int tail = msg.lastIndexOf(SOH + "10=");
+    if (tail &lt; 0 || !msg.endsWith("" + SOH) || msg.length() - tail != 8) {
+      throw new IllegalArgumentException("no trailer");
+    }
+    String pre = msg.substring(0, tail + 1);
+    String want = msg.substring(tail + 4, tail + 7);
+    if (!checksum(pre).equals(want)) {
+      throw new IllegalArgumentException("bad CheckSum(10)");
+    }
+    Map&lt;String, String&gt; m = new LinkedHashMap&lt;&gt;();
+    for (String f : msg.split("" + SOH)) {
+      int eq = f.indexOf('=');
+      if (eq &lt;= 0) throw new IllegalArgumentException("bad field " + f);
+      m.put(f.substring(0, eq), f.substring(eq + 1));
+    }
+    var keys = new ArrayList&lt;&gt;(m.keySet());
+    if (!keys.get(0).equals("8") || !keys.get(1).equals("9")) {
+      throw new IllegalArgumentException("8 and 9 must come first");
+    }
+    int start = msg.indexOf(SOH, msg.indexOf(SOH) + 1) + 1;
+    if (Integer.parseInt(m.get("9")) != tail + 1 - start) {
+      throw new IllegalArgumentException("bad BodyLength(9)");
+    }
+    return m;
+  }
+
+  static boolean rejects(String msg) {
+    try {
+      decode(msg);
+      return false;
+    } catch (IllegalArgumentException e) {
+      return true;
+    }
+  }
+
+  public static void main(String[] args) {
+    List&lt;String[]&gt; app = List.of(
+        new String[] {"11", "C-1001"}, new String[] {"55", "INFY"},
+        new String[] {"54", "1"}, new String[] {"38", "10"},
+        new String[] {"40", "2"}, new String[] {"44", "1500.50"},
+        new String[] {"59", "0"}, new String[] {"60", "20261216-04:15:00"});
+    String msg = encode("D", "BROKER1", "NSEGW", 2,
+        "20261216-04:15:00.123", app);
+    Map&lt;String, String&gt; m = decode(msg);
+    if (!m.get("35").equals("D") || !m.get("11").equals("C-1001")
+        || !m.get("44").equals("1500.50") || !m.get("34").equals("2")) {
+      throw new AssertionError("round trip");
+    }
+    // BodyLength counts from after 9=..SOH to the SOH before 10=.
+    int bodyLen = Integer.parseInt(m.get("9"));
+    int start = msg.indexOf(SOH, msg.indexOf(SOH) + 1) + 1;
+    if (bodyLen != msg.lastIndexOf(SOH + "10=") + 1 - start) {
+      throw new AssertionError("BodyLength");
+    }
+    if (m.get("10").length() != 3) throw new AssertionError("CheckSum");
+    // Corrupt one byte of the price: the checksum no longer matches.
+    String bad = msg.replace("44=1500.50", "44=1500.51");
+    if (!rejects(bad)) throw new AssertionError("corruption accepted");
+    // Wrong BodyLength with a recomputed (correct) checksum is rejected.
+    String pre = msg.replace("9=" + bodyLen, "9=" + (bodyLen + 1));
+    int t = pre.lastIndexOf(SOH + "10=");
+    String fixed = pre.substring(0, t + 1) + "10="
+        + checksum(pre.substring(0, t + 1)) + SOH;
+    if (!rejects(fixed)) throw new AssertionError("bad length accepted");
+    if (!rejects("8=FIX.4.4" + SOH)) throw new AssertionError("short");
+    System.out.println(msg.replace(SOH, '|'));
+  }
+}
+</pre>
+<p>Run it with <code>java --source 21 Fix.java</code>. It prints the message above, then throws if a corrupted checksum, a wrong BodyLength or a short message is accepted. The listing treats the message as ASCII, as the session spec's definition of the counted octets assumes.</p>
+
+<h4>Session messages</h4>
+<table><thead><tr><th>MsgType</th><th>Name</th><th>Used for</th></tr></thead><tbody>
+<tr><td>A</td><td>Logon</td><td>Start the session. Carries HeartBtInt(108), may carry ResetSeqNumFlag(141) and NextExpectedMsgSeqNum(789)</td></tr>
+<tr><td>0</td><td>Heartbeat</td><td>"I am alive". Sent when nothing else has been sent for the heartbeat interval; also the answer to a TestRequest, echoing its TestReqID(112)</td></tr>
+<tr><td>1</td><td>TestRequest</td><td>"Are you there?". Sent when nothing at all has been received for the interval</td></tr>
+<tr><td>2</td><td>ResendRequest</td><td>"I missed messages BeginSeqNo(7) to EndSeqNo(16)". EndSeqNo 0 means everything after BeginSeqNo</td></tr>
+<tr><td>3</td><td>Reject</td><td>A message that is well-formed on the wire but wrong at the session level</td></tr>
+<tr><td>4</td><td>SequenceReset</td><td>With GapFillFlag(123)=Y and NewSeqNo(36): "skip ahead; do not resend those"</td></tr>
+<tr><td>5</td><td>Logout</td><td>End the session, in an orderly way</td></tr>
+</tbody></table>
+
+<h4>Application messages and the fields that matter</h4>
+<table><thead><tr><th>MsgType</th><th>Name</th><th>Direction</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>D</td><td>NewOrderSingle</td><td>to exchange</td><td>Place an order</td></tr>
+<tr><td>8</td><td>ExecutionReport</td><td>from exchange</td><td>Every answer about an order: ack, fill, cancel confirmed, reject, expired</td></tr>
+<tr><td>F</td><td>OrderCancelRequest</td><td>to exchange</td><td>Cancel the whole remaining quantity</td></tr>
+<tr><td>G</td><td>OrderCancelReplaceRequest</td><td>to exchange</td><td>Amend an order</td></tr>
+<tr><td>9</td><td>OrderCancelReject</td><td>from exchange</td><td>"I did not cancel or amend it", with a reason</td></tr>
+<tr><td>H</td><td>OrderStatusRequest</td><td>to exchange</td><td>"What is the state of this order?"; answered with an ExecutionReport</td></tr>
+</tbody></table>
+<table><thead><tr><th>Tag</th><th>Name</th><th>What to remember</th></tr></thead><tbody>
+<tr><td>11</td><td>ClOrdID</td><td>The id we choose for each request. A cancel or amend gets a new one</td></tr>
+<tr><td>41</td><td>OrigClOrdID</td><td>On F and G: the ClOrdID of the order's most recent non-rejected request. The ClOrdID chain is a list; keep it</td></tr>
+<tr><td>37</td><td>OrderID</td><td>The id the other side gives the order. Do not use it as ours</td></tr>
+<tr><td>17</td><td>ExecID</td><td>The id of this one report. The dedupe key</td></tr>
+<tr><td>39</td><td>OrdStatus</td><td>Where the order is now (table in deep dive 1)</td></tr>
+<tr><td>150</td><td>ExecType</td><td>Why this report was sent: a new ack, a trade, a cancel, a reject</td></tr>
+<tr><td>54, 38, 44, 40</td><td>Side, OrderQty, Price, OrdType</td><td>1 buy, 2 sell; the quantity; the limit price; 1 market, 2 limit</td></tr>
+<tr><td>14, 151, 6</td><td>CumQty, LeavesQty, AvgPx</td><td>Filled so far, still open, average fill price</td></tr>
+</tbody></table>
+<p>Two points catch people. First, an amend's OrderQty is the new <i>total</i> quantity, including what has already filled. Second, an execution report is the only message that tells you anything about an order: a new order does not return "OK", it returns, later, a report with 150=0. Until it arrives you are in PENDING_NEW.</p>
+
+<h4>Sequence numbers, gaps and reconnects</h4>
+<p>The session spec calls its model optimistic: there is no acknowledgement of each message. Instead, each side numbers what it sends, 1, 2, 3, and keeps two counters: the next number it will send, and the next number it expects to receive. A gap is how a loss is found. The rules, from the specification:</p>
+<ul>
+<li><b>Number higher than expected.</b> A message was missed. Send a ResendRequest for the gap. Process what comes, then the resent messages.</li>
+<li><b>Number lower than expected, and not marked as a possible duplicate.</b> Something is badly wrong: send a Logout and end the session. Do not process it.</li>
+<li><b>Resent messages</b> keep their original MsgSeqNum and carry PossDupFlag(43)=Y, with OrigSendingTime(122) set to the original time. The receiver must work out whether it already processed that message. For us that is the ExecID check.</li>
+<li><b>Session messages are not resent.</b> A heartbeat or logon from an hour ago has no value. Instead the sender answers with a SequenceReset in gap fill mode (GapFillFlag=Y, NewSeqNo=n), which means "numbers up to n are filled; carry on from n". A sender may also gap-fill over application messages it no longer wants to resend, such as old orders.</li>
+<li><b>Heartbeats.</b> If nothing has been sent for the heartbeat interval, send a Heartbeat. If nothing has been received for the interval, send a TestRequest and wait a bit longer than one interval (the spec suggests a threshold of 1.2 to 2.0 intervals). No answer: send a Logout and drop the connection.</li>
+<li><b>Reconnect.</b> Open the transport, send Logon. Both sides compare numbers, ask for what they missed, and the exchange replays. A session may be agreed to run for a trading day, with a scheduled reset (a Logon with ResetSeqNumFlag=Y and number 1) at a time both sides agree. When and how the numbers reset is a rule between you and the counterparty.</li>
+</ul>
+<figure class="fig"><svg viewBox="0 0 560 330" role="img" aria-label="FIX session sequence between the broker and the exchange gateway: logon exchange, a new order, an acknowledgement, a partial fill, a fill, and heartbeats, each with its sequence number"><defs><marker id="b19m42" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m42a" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fa" x="40" y="8" width="140" height="30" rx="3"/><text x="110" y="27" text-anchor="middle" style="fill:#fff">Broker (initiator)</text><rect class="fl" x="380" y="8" width="160" height="30" rx="3"/><text x="460" y="27" text-anchor="middle">Exchange gateway</text><line class="ln" x1="110" y1="38" x2="110" y2="322"/><line class="ln" x1="460" y1="38" x2="460" y2="322"/><polyline class="ln" points="110,62 460,62" marker-end="url(#b19m42)"/><text x="285" y="56" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Logon 35=A 34=1 108=30</text><polyline class="ac" points="460,92 110,92" marker-end="url(#b19m42a)"/><text x="285" y="86" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Logon 35=A 34=1</text><polyline class="ln" points="110,126 460,126" marker-end="url(#b19m42)"/><text x="285" y="120" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">NewOrderSingle 35=D 34=2 11=C-1001</text><polyline class="ac" points="460,156 110,156" marker-end="url(#b19m42a)"/><text x="285" y="150" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ExecReport 35=8 34=2 150=0 39=0</text><polyline class="ac" points="460,186 110,186" marker-end="url(#b19m42a)"/><text x="285" y="180" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ExecReport 34=3 150=F 39=1 14=4 17=X1</text><polyline class="ac" points="460,216 110,216" marker-end="url(#b19m42a)"/><text x="285" y="210" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ExecReport 34=4 150=F 39=2 14=10 17=X2</text><polyline class="ac" points="460,252 110,252" marker-end="url(#b19m42a)"/><text x="285" y="246" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Heartbeat 35=0 34=5</text><polyline class="ln" points="110,282 460,282" marker-end="url(#b19m42)"/><text x="285" y="276" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Heartbeat 35=0 34=3</text><text x="285" y="312" text-anchor="middle">each side numbers its own messages from 1</text></svg><figcaption>Figure 13.30. An invented session, not a capture. Each direction has its own sequence counter, so the broker's heartbeat is its third message and the exchange's is its fifth. The execution reports carry the ExecIDs that the OMS stores to drop a duplicate.</figcaption></figure>
+<p>The session can be perfect and the OMS still be wrong: the session tells you a message was lost, not what an order's state is. That is the next section.</p>
+
+<h3>Deep dive 3: the hard parts</h3>
+<p><b>1. Idempotent placement.</b> A phone sends an order, the network drops, the app retries. Without care, the client buys twice. The fix is a key made on the client, once per intention (a random id made when the user taps Buy, not when the request is sent), sent in a header. The server makes a row in the idempotency table with a unique key on (client id, key) in the same transaction as the order. A second request with the same key and the same body returns the first answer. The same key with a different body is an error, since it means a bug. The key stays at least a trading day.</p>
+<p>There is a second id inside: the OMS makes its own ClOrdID for the exchange and stores it with the order <i>before</i> sending. The two ids do different jobs: the key protects the API against a retried tap; the ClOrdID lets you recognise your order in the exchange's reports.</p>
+<p><b>2. The unknown state.</b> You send an order and the connection drops before any report. Is it live at the exchange? You do not know, and each of the two easy answers is wrong. Resend blindly, and you may place it twice. Give up and mark it failed, and the client may hold an open order that you have told them does not exist. The answer is to mark the order UNKNOWN (an OMS state of its own, a flag on PENDING_NEW), keep the funds blocked, and settle it from the exchange's side:</p>
+<ol>
+<li>Reconnect. The session layer replays the reports you missed, with PossDupFlag set. Feed them through the same path as live ones.</li>
+<li>If the order is still unknown, send an OrderStatusRequest (H) for its ClOrdID. The answer is an ExecutionReport. An unknown-order reject there means the exchange never had it: now it is safe to fail it, release funds, and let the client try again.</li>
+<li>If the session cannot be recovered, the order stays UNKNOWN, an alert fires and an operator reconciles by hand against the exchange's order book. Do not auto-resolve an unknown order by timeout alone.</li>
+</ol>
+<p>Never <i>resend</i> an order with a new ClOrdID to "retry". If you must re-send the same message in the session layer, it keeps its number and is marked PossDupFlag=Y; the exchange can then see it is the same one. Whether a particular exchange does that for orders is its own rule: read its documents.</p>
+<p><b>3. Exactly-once fills.</b> The session may replay a report after a reconnect. The network may deliver it twice. Treat every report as possibly a duplicate. The executions table has a unique key on (venue, ExecID), and the update to the order, the ledger and the position happens in the same transaction as the insert. A duplicate fails the insert and is dropped, and the code in the first listing does the same in memory. This is why the ledger can be strict.</p>
+<p><b>4. Funds: block before, release after.</b> Before the order leaves, the OMS writes a block entry for the worst-case cost: for a limit buy, quantity x price plus an allowance for charges (the allowance is the broker's rule). The block and the order row go in one transaction. On a fill, the ledger turns the filled part of the block into a trade entry at the actual price and releases any difference. On a reject, a cancel or an expiry, it releases what is left. Every block carries the order id, so a missing release is found by a query: blocks whose order is terminal but whose block is open. Do not trust a release you did not see: the release is its own event, not an assumption.</p>
+<div class="example"><span class="tag">INVENTED example · a block and its release</span>
+<p>A client places a limit buy of 10 at 1,500.50 (fees ignored for the example). The block is 15,005.00. Six shares fill at 1,500.40: the trade entry is 9,002.40 and the part of the block for them (6 x 1,500.50 = 9,003.00) turns into it, releasing 0.60. The client cancels the other 4: the remaining block of 6,002.00 is released. The ledger sums to the actual cost, 9,002.40.</p></div>
+<p><b>5. End-of-day reconciliation.</b> Your records are a belief. The exchange's records, and the clearing body's, are the truth you settle against. After the close, load the exchange's trade and order files for the member, and compare, per client and per order: the number of fills, the quantity, the price and the ExecIDs. Three kinds of difference exist. A trade they have and you do not: a lost fill; make the entry, tell the client, and find out why. A trade you have and they do not: a phantom; reverse it. A mismatch of price or quantity: investigate. The names, formats and times of these files are the exchange's and the member's agreement; check the current documents rather than a book. Reconciliation is a nightly job that ends in a report with zero breaks, or a ticket for each one.</p>
+<p><b>6. A ledger built from events.</b> The funds ledger and the positions are not rows that are updated; they are sums over append-only entries: BLOCK, RELEASE, TRADE, CORRECTION. A wrong entry is fixed by a new, opposite entry, never an update. The balance is a read model, rebuilt at any time from the entries, and a reconciliation break is fixed by a visible correction. The pattern, its snapshots and its replay are in chapter 12, "12. Event sourcing and CQRS". The same property helps the audit.</p>
+<p><b>7. Audit and record keeping.</b> Keep the raw FIX messages in and out, the order events, who or what caused each (the client, an operator, the risk engine, the exchange) and the time of each, on write-once or append-only storage, with a checksum chain or a periodic signed digest so tampering shows. The broker must keep these records and show them on request. For how long and in what form is regulated record keeping; check the current SEBI circulars, since this chapter has not read them.</p>
+
+<h3>Deep dive 4: risk, market data, latency and the open</h3>
+<p><b>Pre-trade risk.</b> Checks run in the OMS before the order is sent, in order of cost, and each reject says why. (1) Is the client active, the market open, the symbol tradable? (2) Quantity and order value inside the client's limits and the broker's. (3) A fat-finger check: is the limit price a sane distance from the last price? (4) The exchange's price band. NSE's published FAQ says a security's daily price band is a range around the previous close (a 20% band means 20% either way), the band sizes are 2%, 5%, 10% or 20%, and securities with derivatives have an operating range of 10%. An order outside it would be rejected by the exchange anyway, so rejecting it at home is faster and cheaper. The bands change, and the broker must load the current ones every day, not hard-code them. (5) Funds: block the amount. Do it last, since it writes. The index circuit filters are another thing: the same FAQ says that on a market-wide halt outstanding orders are cancelled, so your OMS will receive cancels you did not ask for (the diagram's exchange-side cancel) and a reopen with a call auction.</p>
+<p><b>Market data.</b> Live prices have a very different shape from orders. They are one-to-many, tolerate loss and lateness (the next tick fixes it), and their volume depends on how many clients watch, not on how many trade. The design: the feed handler reads the exchange's ticks, a conflation stage keeps only the latest tick per instrument per short interval, and an edge tier of websocket servers holds the client connections. Each edge subscribes upstream to the instruments its clients watch (the fan-out is by instrument, so one upstream message serves a whole edge). Per client, conflate to the latest value once a second, and send a snapshot first, then updates. A slow client gets conflated harder or is dropped; it must never make a queue grow. A client that reconnects asks for a snapshot, not a replay. The order stream goes over the same socket, but its messages are never conflated or dropped: a fill must arrive, and gaps are repaired by a fetch of the orders list.</p>
+<p><b>Latency budget.</b> This is the author's estimate, not a measurement, for the part we control, at p99:</p>
+<table><thead><tr><th>Step</th><th>Budget</th></tr></thead><tbody>
+<tr><td>API gateway: auth, idempotency check</td><td>5 ms</td></tr>
+<tr><td>OMS: validate, risk checks, block funds</td><td>10 ms</td></tr>
+<tr><td>Persist the order and its event</td><td>5 ms</td></tr>
+<tr><td>FIX encode, checksum, write to the socket</td><td>2 ms</td></tr>
+<tr><td>Our part, API to the wire</td><td>about 22 ms (rounded to 25)</td></tr>
+<tr><td>Exchange round trip (assumed)</td><td>20 ms</td></tr>
+<tr><td>Report to OMS to client push</td><td>15 ms</td></tr>
+<tr><td>Total, excluding the mobile network</td><td>about 60 ms</td></tr>
+</tbody></table>
+<p>Two choices keep it. The state change and the send are ordered: write PENDING_NEW and the block, then send, then wait for the report (the order is in the store before it is on the wire, so a crash leaves a known row). And the slow work (notifications, positions, the audit copy) hangs off the event stream, after the send.</p>
+<p><b>The open.</b> The peak is 3 times the average for 5 minutes, and a queue is how you survive it. Between the OMS and the exchange gateway sits a priority queue per session: cancels first, then amends, then new orders. If the exchange limits message rate per session (assumed 1,500 a second here; the real number is the exchange's), the queue holds the excess for seconds, and the client sees PENDING_NEW for longer. Shed load at the edge, not at the exchange: rate-limit per client at the gateway, and when the queue is deeper than a few seconds, answer a new order with a clear "busy, try again" before its funds are blocked. Never drop a cancel. Pre-warm the fleet before the open, and run the open as a drill: replay a recorded open at 2 times speed in a test environment, the week before.</p>
+
+<h3>Failures and follow-ups</h3>
+<table><thead><tr><th>Failure or push</th><th>Answer</th></tr></thead><tbody>
+<tr><td>The FIX connection drops mid-session.</td><td>Orders sent but not answered become UNKNOWN. Reconnect, resolve the number gap by ResendRequest, replay through the normal path, then OrderStatusRequest for any still open. Never resend with a new ClOrdID.</td></tr>
+<tr><td>The exchange's reports arrive twice.</td><td>Dedupe on (venue, ExecID), in the same transaction as the update.</td></tr>
+<tr><td>A fill arrives for a cancel in progress.</td><td>Legal. Apply it. If it completes the order, the cancel is rejected as too late and the order is FILLED.</td></tr>
+<tr><td>The OMS node dies with orders in flight.</td><td>One owner per order, by client shard, with a lease and a fencing token (chapter 12, "Leases and fencing tokens"). The successor loads the events and carries on. The FIX session is owned by one gateway process; it fails over with the stored sequence numbers.</td></tr>
+<tr><td>The session's stored sequence numbers are lost.</td><td>You cannot tell what you missed. Stop sending; agree a reset with the exchange; reconcile every open order against its order book before restarting.</td></tr>
+<tr><td>A client's money shows negative.</td><td>A release was applied twice, or a block was missed. Check the entries for the order; correct with an opposite entry; add the invariant check to the nightly job.</td></tr>
+<tr><td>The market-data edge saturates.</td><td>Conflate harder, shed the slowest consumers, add edge nodes. The order path is not touched.</td></tr>
+<tr><td>Reconciliation shows a break.</td><td>Classify as lost fill, phantom or mismatch. Fix by a visible correction, not an edit, and tell the client.</td></tr>
+<tr><td>"Why not use Kafka for the OMS?"</td><td>For the event stream out of it, yes. Inside, an order needs a single writer and a transaction with its funds block; a log does not give that.</td></tr>
+<tr><td>"How would you add a second exchange?"</td><td>A router in front of the exchange gateways, a gateway per venue (each with its own protocol and session), and venue-prefixed ids, so an ExecID is only unique with its venue.</td></tr>
+</tbody></table>
+
+<h3>How it is examined</h3>
+<p>The prompt is usually "Design a stock trading platform" or "Design the order flow for a broker". The probes, in order: "What happens when the user taps Buy twice?", "The exchange never answers; what do you show?", "Draw the order's states", "What if a fill comes after the cancel?", "How do you know the balance is right?". A weak answer draws gateway, database and exchange and never mentions a state other than done. A weak answer to the follow-up on retries says "retry until it works".</p>
+<table><thead><tr><th>An SDE-2 answer can stop at</th><th>SDE-3 adds</th><th>Staff adds</th></tr></thead><tbody>
+<tr><td>The API with an idempotency key and a 202. The state machine with pending states, partial fills and the rule that a fill is legal while a cancel is pending. The funds block and release. A queue for the exchange.</td><td>FIX in detail: sequence numbers, gap detection, ResendRequest and gap fill, heartbeats; the unknown state and its resolution by status request; ExecID dedupe in a transaction; the risk checks in order, with the price band; nightly reconciliation with its three kinds of break; the event-sourced ledger.</td><td>Failure domains: one session per gateway, shards by client, what a lost sequence store costs. Multi-exchange routing and what is shared. Rollout: a shadow OMS replaying real orders against a simulator, a canary on a small client group, a kill switch that stops new orders but never cancels. Controls: who can reset a session or force a state, with two-person approval and audit.</td></tr>
+</tbody></table>
+<p><b>What a weak answer misses.</b> At SDE-2: the pending states, and that the exchange, not the API, says an order is live. At SDE-3: the unknown state after a disconnect, and the duplicate report. At Staff: that the system's hardest bug is a belief that differs from the exchange's, and what catches it.</p>
+<div class="callout"><span class="tag">Operate it · Design 21: stock brokerage</span><ul>
+<li><b>Roll out and roll back.</b> Never change the session code on a trading day. Test a new gateway build against the exchange's test environment (check its availability and rules with the exchange), then deploy after the close, with the stored sequence numbers carried over. Roll back by redeploying the old build and keeping the sequence store; a new build must read old events.</li>
+<li><b>Blast radius.</b> A client shard, a gateway or a session is one failure domain; the market-data tier is another and its failure only hides prices. Have a kill switch for new orders per client, per symbol and global; cancels always stay on.</li>
+<li><b>Watch.</b> Orders in PENDING_NEW older than a few seconds, orders in UNKNOWN, sequence gaps per session, heartbeat misses, duplicate ExecIDs dropped, funds blocked against terminal orders, reconciliation breaks, queue depth and p99 for each step of the budget.</li>
+<li><b>Cost.</b> The market-data edge is the biggest fleet and scales with watchers; conflation is the lever. Order storage is small (about 6 GB a day, invented); the cost of retention is the audit tier and the people who run reconciliation.</li>
+</ul></div>
+
 <h2>All the designs on one page</h2>
 <p>Each design tests one idea, and the deep dive to lead with is the one that answers it. Rows 3 and 6 are worked in chapter 11, the last row in chapter 14.</p>
 <table><thead><tr><th>#</th><th>Design</th><th>The one idea it tests</th><th>Lead the deep dive with</th></tr></thead><tbody>
@@ -1964,6 +2468,7 @@ POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
 <tr><td class="num">18</td><td>Multi-tenant SaaS</td><td>One tenant never sees or slows another</td><td>The tenant id leading every key, with row security behind it</td></tr>
 <tr><td class="num">19</td><td>Log search and aggregation</td><td>Searchable in seconds, mostly never read</td><td>Time-partitioned index with tiers, then fan-out and merge</td></tr>
 <tr><td class="num">20</td><td>Serving a ranking model</td><td>Features at serving must match features at training</td><td>Logged served features, then the latency budget and fallback ladder</td></tr>
+<tr><td class="num">21</td><td>Stock brokerage</td><td>Your order state and the exchange's must agree</td><td>The order state machine, then the unknown state after a disconnect</td></tr>
 <tr><td class="num">-</td><td>An LLM feature</td><td>Tokens, rupees and an eval set as design numbers</td><td>Chapter 14, "A worked LLM-feature design, with numbers"</td></tr>
 </tbody></table>
 <p>Before a mock, cover the last two columns and say them for any row. If you cannot, reread that design.</p>
@@ -2032,4 +2537,9 @@ POST /v1/rank  {request_id, user_id, context, candidate_ids[300]}
 <li>Martin Zinkevich, Google, "Rules of Machine Learning", https://developers.google.com/machine-learning/guides/rules-of-ml, read 15 Dec 2026. Rule 29, log serving features and train from them.</li>
 <li>Feast, "Point-in-time joins", https://docs.feast.dev/getting-started/concepts/point-in-time-joins, read 15 Dec 2026. Features as they stood at each event time.</li>
 <li>Google Cloud, "Introduction to Vertex AI Model Monitoring", https://cloud.google.com/vertex-ai/docs/model-monitoring/overview, read 15 Dec 2026. The definition of training-serving skew.</li>
+<li>FIX Trading Community, "FIX Session Layer Technical Specification", Technical Standard, June 2020, https://www.fixtrading.org/wp-content/uploads/download-manager-files/FIX_Session_Layer_June_2020.pdf, read 16 Dec 2026. Header and trailer tags, BodyLength and CheckSum, sequence numbers, resend and gap fill, heartbeats and test requests.</li>
+<li>FIX Trading Community, home page, https://www.fixtrading.org/, read 16 Dec 2026. How it describes itself and the protocol.</li>
+<li>Onix Solutions, "FIX 4.4 Dictionary" (a vendor's copy of the FIX 4.4 specification), pages for ExecutionReport, NewOrderSingle, OrderCancelRequest, OrderCancelReplaceRequest, OrderCancelReject, OrderStatusRequest and tags 39, 40, 54, 59 and 150, https://www.onixs.biz/fix-dictionary/4.4/index.html, read 16 Dec 2026. Message and field meanings, OrdStatus and ExecType values.</li>
+<li>NSE, "Basic FAQs on Secondary Market", https://nsearchives.nseindia.com/web/sites/default/files/2023-02/Basic%20FAQs%20on%20Secondary%20Market.pdf, read 16 Dec 2026. Questions 34 and 35: price bands and index circuit filters.</li>
+<li>NSE, "Trimmed Protocol for Non-NEAT Front End (NNF), Capital Market Trading System", version 6.1, May 2025, https://nsearchives.nseindia.com/web/sites/default/files/inline-files/TP_CM_Trimmed_NNF_PROTOCOL_6.1.pdf, read 16 Dec 2026. The exchange's own binary message format over TCP/IP.</li>
 </ol></div>
