@@ -107,7 +107,12 @@ ran, using only the language's standard library; it checks with throws (`throw n
 prints output that the text shows beside it. Type-check TypeScript with `tsc --noEmit --strict --erasableSyntaxOnly`,
 then run `node File.ts` (Node 26 strips the types); run Python with `python3 file.py`. TypeScript keeps the two-space
 indent; Python uses four spaces, as PEP 8 asks. SQL says where it ran: SQLite when it ran there, and "not run" for
-SQL written for PostgreSQL and checked only against its documentation.
+SQL written for PostgreSQL and checked only against its documentation. Chapter 20 may also print TSX and Rust. TSX keeps two
+spaces, uses only react, react-dom, typescript and @types from npm, is type-checked with `tsc --noEmit --strict
+--jsx react-jsx` and runs under Node with `react-dom/server` checks that throw. Rust keeps four spaces and the standard
+library, runs with `rustc --edition 2021` in the official `rust:1-slim` image and checks with `assert!`. A compiler
+error is printed only as real `rustc` output, and the text says where lines were trimmed. Code these tools cannot run
+(an effect, a race against time) is labelled type-checked or explained only.
 
 Chapter 6's testing section is the other exception: a JUnit 5 or Mockito block is a complete test class, run
 with `junit-platform-console-standalone` and `mockito-core` (plus `byte-buddy`, `byte-buddy-agent` and `objenesis`)
