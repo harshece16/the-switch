@@ -1,6 +1,6 @@
 <!-- title: YC startups: the rounds and the fundamentals | blurb: How Y Combinator companies hire engineers at each stage, the rounds their job pages name and what each judges, the fundamentals those rounds assume, and the money and law of joining a US startup from India. -->
 
-<p class="lede">A Y Combinator startup hires in a handful of rounds, and several look nothing like the big-company loop of chapters 6 to 16: a deep dive on something you shipped, a take-home built with your own AI tools, a customer problem left vague on purpose, a paid trial. This chapter maps the rounds YC companies' job pages named on 15 Dec 2026, then teaches what they assume of an engineer who has worked mostly in Java: one feature shipped alone on Postgres, deployed and watched, TypeScript and Python, and an LLM feature with its evals. It ends with the money and law of joining from India.</p>
+<p class="lede">A Y Combinator startup hires in a handful of rounds, and several look nothing like the big-company loop of chapters 6 to 16: a deep dive on something you shipped, a take-home built with your own AI tools, a customer problem left vague on purpose, a paid trial. This chapter maps the rounds YC companies' job pages named on 15 Dec 2026, then teaches what they assume of an engineer who has worked mostly in Java: one feature shipped alone on Postgres, deployed and watched, TypeScript and Python, React and React Native, Rust, and an LLM feature with its evals. It ends with the money and law of joining from India.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
@@ -979,6 +979,355 @@ True + True = 2 | isinstance(True, int): True
 </tbody></table>
 <div class="verdict"><span class="tag">Takeaway</span><p>Learn the event loop and the GIL before the syntax, keep money in integer paise and ids in strings, use === and None defaults by habit, and type-check in CI, since neither runtime does.</p></div>
 
+<h2>Fundamentals: React and React Native for a backend engineer</h2>
+<p class="for">For: SDE-2 to Staff.</p>
+<p>A full-stack startup loop rarely tests CSS. It tests whether you can build a screen that loads, fails and empties properly, and whether you know why it re-rendered. TypeScript was named on 19 of the 46 job pages in "The stack the posts ask for" above; a TypeScript backend usually sits next to a React front end (author's judgement). This section teaches React's model, then React Native, from the official docs read on 16 Dec 2026.</p>
+
+<h3>Components, props and state</h3>
+<p>A component is a function that returns a description of the screen, written in JSX, a syntax that looks like HTML inside TypeScript. <b>Props</b> are its inputs, passed in by the parent and read-only. <b>State</b> is its memory. The React docs: "Components need to 'remember' things: the current input value, the current image, the shopping cart. In React, this kind of component-specific memory is called state." A plain local variable cannot do this job for two reasons the docs give: it does not persist between renders, and changing it does not trigger a render.</p>
+<p>For a Java engineer the nearest picture is a pure function from (props, state) to a view, called again each time an input changes. You do not mutate the screen; you describe what it should be and React works out the changes. State is local to each component instance: render the same component twice and each copy has its own state.</p>
+
+<h3>Rendering, committing and keys</h3>
+<p>The docs name three steps: trigger, render and commit. A render is triggered by the first mount or by a state setter. "Render" means React calls your component. "Commit" means React changes the DOM, and on a re-render "React only changes the DOM nodes if there's a difference between renders". So "my component re-rendered" does not mean "the page was repainted": it means your function ran again. Figure 20.2 shows the loop.</p>
+<figure class="fig"><svg viewBox="0 0 560 140" role="img" aria-label="The React update loop in four boxes: trigger by a state setter or first mount, render by calling the component, commit by changing the DOM only where the output differs, then effects run after commit; a line from the last box back to the first shows that an event handler or an effect calls a setter and the loop starts again">
+<rect class="fl" x="10" y="14" width="120" height="50" rx="4"/><text x="70" y="34" text-anchor="middle">1 Trigger</text><text x="70" y="52" text-anchor="middle">setter or mount</text>
+<rect class="fa" x="150" y="14" width="120" height="50" rx="4"/><text x="210" y="34" text-anchor="middle">2 Render</text><text x="210" y="52" text-anchor="middle">call component</text>
+<rect class="fl" x="290" y="14" width="120" height="50" rx="4"/><text x="350" y="34" text-anchor="middle">3 Commit</text><text x="350" y="52" text-anchor="middle">DOM, if changed</text>
+<rect class="fl" x="430" y="14" width="120" height="50" rx="4"/><text x="490" y="34" text-anchor="middle">4 Effects</text><text x="490" y="52" text-anchor="middle">run after commit</text>
+<line class="ln" x1="130" y1="39" x2="150" y2="39"/><line class="ln" x1="270" y1="39" x2="290" y2="39"/><line class="ln" x1="410" y1="39" x2="430" y2="39"/>
+<line class="ac" x1="490" y1="64" x2="490" y2="94"/><line class="ac" x1="490" y1="94" x2="70" y2="94"/><line class="ac" x1="70" y1="94" x2="70" y2="64"/>
+<text x="280" y="116" text-anchor="middle">A click handler or an effect calls a setter: the loop starts again.</text>
+</svg><figcaption>Figure 20.2. One React update: trigger, render, commit, effects. Only the render step runs your component.</figcaption></figure>
+<p>In a list, give each item a <code>key</code> from your data, such as the row's database id. The docs: "Keys tell React which array item each component corresponds to", and a key "must not change". An array index is what React uses if you give no key, and it "often leads to subtle and confusing bugs" once items are inserted, deleted or reordered: a typed-in value can stay on the wrong row. <code>key={Math.random()}</code> is worse, since it recreates every row on every render.</p>
+
+<h3>Hooks, and the dependency array</h3>
+<p>A hook is a function whose name starts with <code>use</code>. The rule from the docs: hooks "can only be called at the top level of your components or your own Hooks", never inside a condition or a loop, because React matches them by call order.</p>
+<table><thead><tr><th>Hook</th><th>Use it for</th><th>The mistake</th></tr></thead><tbody>
+<tr><td><code>useState</code></td><td>Memory that changes what the screen shows</td><td>Storing what you can compute: a full name next to first and last name. The docs: calculate it during rendering</td></tr>
+<tr><td><code>useEffect</code></td><td>Keeping the component in step with something outside React: a timer, a socket, a network request for the current query</td><td>Using it for logic caused by a click. The docs: that belongs in the event handler</td></tr>
+<tr><td><code>useMemo</code>, <code>useCallback</code></td><td>Caching a slow calculation, or a value or function handed to a memo-wrapped child or used as another hook's dependency</td><td>Wrapping everything. The docs: "There is no benefit" in other cases, and the code must work without it</td></tr>
+<tr><td>Your own <code>useX</code></td><td>Sharing stateful logic: a fetch with its three states</td><td>Expecting shared state. Each call gets its own state; to share, lift state up</td></tr>
+</tbody></table>
+<p>The dependency array tells <code>useEffect</code> when to run again. Omitted, the effect runs after every commit. Empty, <code>[]</code>, it runs after the first commit only. With values, it runs after the first commit and after any commit where one of them changed. Every reactive value the effect reads must be listed; the docs warn that suppressing the linter means you "lie to React". The function an effect returns is its <b>cleanup</b>: it runs before the next run and on unmount. In development, Strict Mode runs setup, cleanup and setup once more on purpose, so a missing cleanup shows up early.</p>
+<p>On memoising, the docs say to measure first (they suggest timing the calculation and call 1 ms or more significant), and that React Compiler can memoise automatically. A sound interview answer: "I do not add useMemo by habit. I add it after the profiler shows a slow calculation or a memo child re-rendering."</p>
+
+<h3>Data fetching: three states and a race</h3>
+<p>A screen that loads data has at least three states besides success: loading, error and empty. Model them as one value rather than three booleans, so an impossible combination (loading and error together) cannot be written. This is the discriminated union you met in "Fundamentals: TypeScript and Python for a Java engineer", and it is the closest thing in TypeScript to Java's sealed interfaces.</p>
+<p>The race: a user types "hell", then "hello". Two requests fly, and "network responses may arrive in a different order than you sent them". If the answer for "hell" lands last, it overwrites the right one. The docs' fix is a flag set in cleanup, which the hook below uses. They also say that "modern frameworks provide more efficient built-in data fetching mechanisms", and name server-state libraries such as TanStack Query and SWR. The honest position for an interview: know the hand-written version so you can explain what the library does for you (caching, deduplication, retries, cancelling), then say which one you would pick for the team's stack.</p>
+<p>One small file, run for real: the hook, a component that renders each state, and checks that throw. It was type-checked with <code>tsc --noEmit --strict --jsx react-jsx</code> (React 19.3.1, TypeScript 7.0.2 from npm), compiled to JavaScript, and run with Node 26. The hook is type-checked only: <code>renderToString</code> renders once on the server and never runs effects, so the race flag is explained by the docs, not shown by this run.</p>
+<pre>
+import { useEffect, useState } from "react";
+import { renderToString } from "react-dom/server";
+
+type Order = { id: string; customer: string; paise: number };
+type Load =
+  | { kind: "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "ok"; orders: Order[] };
+
+function rupees(paise: number): string {
+  const rest = String(paise % 100).padStart(2, "0");
+  return `Rs ${Math.trunc(paise / 100)}.${rest}`;
+}</pre>
+<pre>
+export function useOrders(
+  fetchOrders: (query: string) =&gt; Promise&lt;Order[]&gt;,
+  query: string,
+): Load {
+  const [load, setLoad] = useState&lt;Load&gt;({ kind: "loading" });
+  useEffect(() =&gt; {
+    let ignore = false; // set by cleanup: a stale answer is dropped
+    setLoad({ kind: "loading" });
+    fetchOrders(query).then(
+      (orders) =&gt; {
+        if (!ignore) setLoad({ kind: "ok", orders });
+      },
+      (e: unknown) =&gt; {
+        if (!ignore) setLoad({ kind: "error", message: String(e) });
+      },
+    );
+    return () =&gt; {
+      ignore = true;
+    };
+  }, [fetchOrders, query]);
+  return load;
+}
+
+export function OrderList({ load }: { load: Load }) {
+  const [filter, setFilter] = useState("");
+  if (load.kind === "loading") return &lt;p&gt;Loading orders...&lt;/p&gt;;
+  if (load.kind === "error") return &lt;p role="alert"&gt;{load.message}&lt;/p&gt;;
+  const shown = load.orders.filter((o) =&gt;
+    o.customer.toLowerCase().includes(filter.toLowerCase()));
+  return (
+    &lt;div&gt;
+      &lt;input
+        aria-label="Filter by customer"
+        value={filter}
+        onChange={(e) =&gt; setFilter(e.target.value)}
+      /&gt;
+      {shown.length === 0 ? (
+        &lt;p&gt;No orders match.&lt;/p&gt;
+      ) : (
+        &lt;ul&gt;
+          {shown.map((o) =&gt; (
+            &lt;li key={o.id}&gt;{`${o.customer}: ${rupees(o.paise)}`}&lt;/li&gt;
+          ))}
+        &lt;/ul&gt;
+      )}
+    &lt;/div&gt;
+  );
+}</pre>
+<pre>
+function check(name: string, load: Load, has: string[], not: string[]) {
+  const html = renderToString(&lt;OrderList load={load} /&gt;);
+  for (const s of has) {
+    if (!html.includes(s)) throw new Error(`${name}: missing "${s}"`);
+  }
+  for (const s of not) {
+    if (html.includes(s)) throw new Error(`${name}: unexpected "${s}"`);
+  }
+}
+
+const orders: Order[] = [
+  { id: "o1", customer: "Bansal Agencies", paise: 125000 },
+  { id: "o3", customer: "Mehta Traders", paise: 99950 },
+];
+check("loading", { kind: "loading" }, ["Loading orders"], ["&lt;ul&gt;"]);
+check("error", { kind: "error", message: "Try again" },
+  ['role="alert"', "Try again"], ["&lt;ul&gt;"]);
+check("empty", { kind: "ok", orders: [] }, ["No orders match."], ["&lt;li"]);
+check("list", { kind: "ok", orders },
+  ["Bansal Agencies: ", "Rs 1250.00", "Rs 999.50"], ["No orders"]);</pre>
+<p>Running it prints nothing and exits 0. Changing an expected string, say "Rs 999.50" to "Rs 999.51", makes it throw <code>list: missing "Rs 999.51"</code>. Two details are worth knowing. The text of each row is built as one string, because <code>renderToString</code> otherwise puts a comment marker between adjacent text pieces and a substring check on "name: amount" fails. And the input is <b>controlled</b>: it gets <code>value</code> and <code>onChange</code>, so React forces the field to show the state. The docs warn that <code>value</code> without <code>onChange</code> makes the field impossible to type into, and that an input cannot switch between controlled and uncontrolled, which is what happens when the value starts as <code>undefined</code>.</p>
+
+<h3>Where state lives</h3>
+<p>Ask three questions in order. Can it be computed from other state or props? Then compute it. Does only one component use it? Keep it local. Do two siblings need it? The docs: "move it to their closest common parent", known as lifting state up. When many components deep in the tree need it, <b>context</b> lets a parent make information available "no matter how deep it is" without passing props through each layer, and a reducer collects a component's update logic in one function. State that is really a copy of the server's data (orders, users) is a different kind, and a server-state library or a framework's fetching owns it, not your own store. You do not need to name five state libraries; you need to say which kind of state you have.</p>
+
+<h3>Server and client components</h3>
+<p>Say only what react.dev says. A Server Component "renders ahead of time, before bundling, in an environment separate from your client app", either once at build time or per request on a web server. It "cannot use interactive APIs like useState". To add interactivity you compose it with a Client Component marked <code>"use client"</code>. There is no directive for Server Components: <code>"use server"</code> marks Server Functions, a common mix-up. For a backend engineer the useful view is that a Server Component is where a data query can sit next to the markup, which moves the old "fetch in an effect" waterfall to the server. How a given framework wires this up is its own documentation's job.</p>
+
+<h3>Testing what the user sees</h3>
+<p>The React Testing Library's guiding principle is "The more your tests resemble the way your software is used, the more confidence they can give you." Query by what a person perceives (a label, a role, visible text) rather than by component instances or state. The check above does this in small: it asserts on the rendered text, not on the hook's variables. A test that reaches into state breaks when you rename a variable and still passes when the button does nothing.</p>
+
+<h3>React Native</h3>
+<p>React Native keeps React's model and swaps the output. Its core components are backed by native views: the docs map <code>View</code> to Android's <code>ViewGroup</code> and iOS's <code>UIView</code>, <code>Text</code> to <code>TextView</code> and <code>UITextView</code>, <code>ScrollView</code> to the platforms' scroll views, and <code>TextInput</code> to <code>EditText</code> and <code>UITextField</code>. There is no DOM and no HTML; <code>View</code> is "a non-scrolling div" only as an analogy. Hooks, props, state, keys and effects work the same.</p>
+<p>The New Architecture is enabled by default since React Native 0.76. It "removes the asynchronous bridge between JavaScript and native and replaces it with JavaScript Interface (JSI)", an interface that lets JavaScript "hold a reference to a C++ object" and call its methods "without serialization costs". Fabric is the new rendering system; its pipeline has three phases, render (on the JavaScript thread), commit (usually a background thread, where layout is calculated) and mount (on the UI thread, where host views are changed). Turbo Native Modules are how your own native code is called from JavaScript, with a Codegen tool that generates the Android and iOS interfaces from a TypeScript or Flow spec. That is all an app developer needs to say; the docs themselves say app developers do not need the internals to be effective. Figure 20.3 stacks the layers.</p>
+<figure class="fig"><svg viewBox="0 0 560 170" role="img" aria-label="The React Native layers from top to bottom: your React components in JavaScript, the JavaScript Interface, the Fabric renderer and Turbo Native Modules in C++, and the host views of Android and iOS">
+<rect class="fa" x="130" y="10" width="300" height="30" rx="4"/><text x="280" y="30" text-anchor="middle">Your components, hooks, state (JavaScript)</text>
+<rect class="fl" x="130" y="52" width="300" height="30" rx="4"/><text x="280" y="72" text-anchor="middle">JSI: direct references, no bridge</text>
+<rect class="fl" x="130" y="94" width="143" height="30" rx="4"/><text x="201" y="114" text-anchor="middle">Fabric renderer</text>
+<rect class="fl" x="287" y="94" width="143" height="30" rx="4"/><text x="358" y="114" text-anchor="middle">Turbo Native Modules</text>
+<rect class="fl" x="130" y="136" width="300" height="26" rx="4"/><text x="280" y="153" text-anchor="middle">Android and iOS host views</text>
+<line class="ln" x1="280" y1="40" x2="280" y2="52"/><line class="ln" x1="201" y1="82" x2="201" y2="94"/><line class="ln" x1="358" y1="82" x2="358" y2="94"/><line class="ln" x1="201" y1="124" x2="201" y2="136"/><line class="ln" x1="358" y1="124" x2="358" y2="136"/>
+</svg><figcaption>Figure 20.3. The React Native layers: your JavaScript on top, host views at the bottom, JSI between them.</figcaption></figure>
+<p>Four practical points. <b>Expo</b> describes itself as "a React Native framework that makes developing Android and iOS apps easier", with file-based routing and a standard library of native modules; most startups starting a new app use it or a similar framework (author's judgement). <b>Lists</b>: <code>FlatList</code> renders only a window of items, so "it's possible to scroll faster than the fill rate and momentarily see blank content", and state inside a row "is not preserved when content scrolls out of the render window", so keep it in the data. Give it a <code>keyExtractor</code> that returns a stable id. It is a <code>PureComponent</code>, so anything <code>renderItem</code> depends on beyond <code>data</code> must go through <code>extraData</code>, or the row will not update. <code>getItemLayout</code> can skip measuring when row heights are fixed. <b>Platform differences</b>: <code>Platform.OS</code> and <code>Platform.select</code> for small differences, and <code>.ios.</code> and <code>.android.</code> file extensions when the code differs more. <b>Shipping</b>: a release goes through each store's review. Expo's update service can send JavaScript, styling and image changes over the air, but not native code, new permissions or an SDK version change, and its docs say you must follow each store's rules; changes in app behaviour usually need review. Do not promise a founder an instant fix for everything.</p>
+
+<h3>How it is asked</h3>
+<p>A backend engineer at a small company is not expected to match a front-end specialist. They are expected to ship a working screen and reason about it (author's judgement, not measured):</p>
+<table><thead><tr><th>Level</th><th>What a loop asks about the front end</th></tr></thead><tbody>
+<tr><td>SDE-2</td><td>Build a screen from an API: loading, error and empty states, a controlled form, a list with proper keys. Explain why a component re-rendered</td></tr>
+<tr><td>SDE-3</td><td>Where state lives and why; a fetch race and how you fixed it; what the server-state library does for you; a re-render you profiled and what you changed</td></tr>
+<tr><td>Staff</td><td>How the API shape helps or hurts the client (pagination, partial failure, versioning for apps you cannot force to update); the web-versus-native decision and its cost; what you would test and where</td></tr>
+</tbody></table>
+<p><b>Q (SDE-2): "This list loses what I typed when I delete a row. Why?"</b> A model answer: "The key is the array index. After a delete, the rows below shift up, so React matches each input to the wrong item and keeps its typed value. I key by the row's id, which does not change."</p>
+<p><b>Q (SDE-3): "Search results sometimes show the previous query's data. Why, and how do you fix it?"</b> A model answer: "Responses can arrive out of order, so a slow answer for the old query overwrites the new one. In an effect I set an ignore flag in the cleanup, so a stale answer is dropped. In a real app I would use the framework's or a server-state library's fetching, which also gives caching and retries. I would also debounce typing so fewer requests start."</p>
+<p><b>Q (Staff): "Our mobile app is on 40 percent of users' phones at an old version. You want to change an API. What now?"</b> A model answer: "A change an old app cannot read has to be additive, or versioned. I would add fields rather than rename, keep the old shape until the old versions are below a threshold we pick, and send a minimum-version signal so the app can ask for an update. Over-the-air updates cover JavaScript only, not native code, and still follow store rules, so I would not count on them for this."</p>
+<p>The mistake that costs most is a vague front-end claim you cannot back: "I know React" on a resume, then no answer on keys or effects. List what you have built and be ready to open it.</p>
+<div class="verdict"><span class="tag">Takeaway</span><p>React re-runs a function when state changes and commits only the difference; keep one state per fact, list every effect dependency and clean up, key lists by id, model loading, error and empty as one value, and test what the user sees. React Native swaps the DOM for native views and the New Architecture, and ships through store review.</p></div>
+
+<h2>Fundamentals: Rust for a Java engineer</h2>
+<p class="for">For: SDE-3 to Staff, if a post names Rust.</p>
+<p>Rust is a systems language with no garbage collector, "no runtime or garbage collector" in its own words, whose compiler checks memory and thread safety. It is the hardest language in this chapter to fake, because the compiler rejects what a Java engineer writes by reflex. That sample of 46 job pages did not count Rust, so this chapter has no number for it. Read this section for the model, and read the last part before you put Rust on a resume.</p>
+
+<h3>The shift: who owns the value</h3>
+<p>Java's garbage collector lets you share any object freely and finds out later what is still reachable. Rust decides at compile time. The Rust Book gives three rules: "Each value in Rust has an owner. There can only be one owner at a time. When the owner goes out of scope, the value will be dropped." Assigning a value to another variable <b>moves</b> it: after <code>let b = a;</code> the name <code>a</code> is no longer valid, and the compiler says so. Rust "will never automatically create 'deep' copies of your data"; you call <code>clone</code> to ask for one.</p>
+<p>To read a value without taking it, you <b>borrow</b> it with <code>&amp;</code>. The rule: "At any given time, you can have either one mutable reference or any number of immutable references. References must always be valid." In Java terms: many readers, or one writer, never both at once. That is what lets Rust "prevent data races at compile time", the book's phrase for two pointers touching the same data, one writing, with no synchronisation. Figure 20.4 follows one value through those steps.</p>
+<figure class="fig"><svg viewBox="0 0 560 170" role="img" aria-label="One Vec across five steps: a owns it, then it moves to b so a is no longer valid, then b lends it to many readers with &amp;b, then to one writer with &amp;mut b, and at the closing brace b is dropped and the memory freed">
+<text x="60" y="14" text-anchor="middle">let a = vec![1]</text><text x="170" y="14" text-anchor="middle">let b = a;</text><text x="280" y="14" text-anchor="middle">show(&amp;b)</text><text x="390" y="14" text-anchor="middle">grow(&amp;mut b)</text><text x="500" y="14" text-anchor="middle">} scope ends</text>
+<rect class="fa" x="10" y="26" width="100" height="26" rx="4"/><text x="60" y="43" text-anchor="middle">a owns the Vec</text>
+<rect class="fl" x="120" y="26" width="100" height="26" rx="4"/><text x="170" y="43" text-anchor="middle">a: moved out</text>
+<line class="ac" x1="60" y1="52" x2="60" y2="86"/><line class="ac" x1="60" y1="86" x2="120" y2="86"/><text x="14" y="76" text-anchor="start">move</text>
+<rect class="fa" x="120" y="72" width="100" height="26" rx="4"/><text x="170" y="89" text-anchor="middle">b owns the Vec</text>
+<rect class="fl" x="230" y="72" width="100" height="26" rx="4"/><text x="280" y="89" text-anchor="middle">&amp;b: any readers</text>
+<rect class="fl" x="340" y="72" width="100" height="26" rx="4"/><text x="390" y="89" text-anchor="middle">&amp;mut b: writer</text>
+<rect class="fl" x="450" y="72" width="100" height="26" rx="4"/><text x="500" y="89" text-anchor="middle">b dropped, freed</text>
+<line class="ln" x1="220" y1="85" x2="230" y2="85"/><line class="ln" x1="330" y1="85" x2="340" y2="85"/><line class="ln" x1="440" y1="85" x2="450" y2="85"/>
+<text x="10" y="132" text-anchor="start">Borrow rule: any number of readers, or one writer, never both at once.</text>
+<text x="10" y="152" text-anchor="start">Owner leaves scope: the value is dropped. No garbage collector runs.</text>
+</svg><figcaption>Figure 20.4. One value across scopes: owned, moved, lent to readers, lent to one writer, dropped.</figcaption></figure>
+<p><b>Lifetimes</b>, honestly: a lifetime is the compiler's name for how long a reference stays valid, and its job is to stop dangling references. The compiler has a borrow checker that compares the scope of each reference with the scope of the data. Annotations such as <code>'a</code> do not change how long anything lives; they "describe the relationships of the lifetimes of multiple references to each other". Most of the time you write none, because of elision rules: a function with one reference input gets the same lifetime on its output. You write them when a function takes two references and returns one, because then the compiler cannot tell which input the result borrows from. Many people meet this only in function signatures and in structs that hold references; when stuck, return an owned value (<code>String</code> instead of <code>&amp;str</code>) and optimise later (author's judgement).</p>
+
+<h3>The map from Java</h3>
+<table><thead><tr><th>Topic</th><th>Java 21</th><th>Rust</th></tr></thead><tbody>
+<tr><td>Memory</td><td>Garbage collector; any reference may be shared</td><td>Ownership and borrowing checked at compile time; no collector</td></tr>
+<tr><td>Absence</td><td>null; Optional by convention</td><td>No null. <code>Option&lt;T&gt;</code> is <code>Some(T)</code> or <code>None</code>, and <code>Option&lt;i8&gt;</code> cannot be added to an <code>i8</code> until you unwrap it</td></tr>
+<tr><td>Errors</td><td>Exceptions, checked and unchecked</td><td>"Rust doesn't have exceptions": <code>Result&lt;T, E&gt;</code> for errors you can handle, <code>panic!</code> when the program must stop</td></tr>
+<tr><td>Propagating</td><td><code>throws</code> and stack unwinding</td><td><code>?</code> returns the <code>Err</code> from the function at once, converting it through <code>From</code></td></tr>
+<tr><td>Variants</td><td>Sealed interface and records; a switch with no <code>default</code> is checked</td><td><code>enum</code> whose variants carry data; <code>match</code> must cover every variant</td></tr>
+<tr><td>Interfaces</td><td><code>interface</code>, implemented in the class</td><td><code>trait</code>, implemented in a separate <code>impl Trait for Type</code> block; no inheritance</td></tr>
+<tr><td>Generics</td><td>Erased by the compiler: one class serves every parameterisation</td><td>Monomorphised: a copy per concrete type (static dispatch); <code>Box&lt;dyn Trait&gt;</code> for dynamic dispatch</td></tr>
+<tr><td>Shared heap</td><td>Any object</td><td><code>Box&lt;T&gt;</code> owns one heap value; <code>Rc&lt;T&gt;</code> counts owners on one thread; <code>Arc&lt;T&gt;</code> does it across threads</td></tr>
+<tr><td>Threads</td><td><code>synchronized</code>, locks; safety is your discipline</td><td><code>Arc&lt;Mutex&lt;T&gt;&gt;</code>; <code>Send</code> and <code>Sync</code> checked at compile time</td></tr>
+<tr><td>Build</td><td>Maven or Gradle</td><td>Cargo: "Rust's build system and package manager"; packages are called crates</td></tr>
+</tbody></table>
+<p>Java and Rust agree on one thing: both want the compiler to refuse an incomplete switch. Oracle's docs say a switch over a sealed hierarchy "doesn't need a default case label" because the compiler knows the permitted subclasses, and the Rust Book says "Matches in Rust are exhaustive". Rust goes further: the enum variants carry their data, so no cast is needed, and adding a variant makes every <code>match</code> without a catch-all arm fail to compile.</p>
+
+<h3>One program, run</h3>
+<p>The same orders domain as "One program, three languages" above, in Rust with the standard library only: a parser that returns <code>Result</code>, an enum for the problems, a borrow and a mutable borrow, a generic function that returns <code>Option</code>, a trait, and four threads adding to one map through <code>Arc&lt;Mutex&lt;T&gt;&gt;</code>. First the types and the parser:</p>
+<pre>
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+#[derive(Debug)]
+struct Order {
+    id: String,
+    customer: String,
+    paise: i64,
+}
+
+#[derive(Debug, PartialEq)]
+enum Problem {
+    Missing(&amp;'static str),
+    BadAmount(String),
+}
+
+fn parse(id: &amp;str, customer: &amp;str, amount: &amp;str) -&gt; Result&lt;Order, Problem&gt; {
+    if customer.trim().is_empty() {
+        return Err(Problem::Missing("customer"));
+    }
+    let paise: i64 = amount
+        .parse()
+        .map_err(|_| Problem::BadAmount(amount.to_string()))?;
+    if paise &lt;= 0 {
+        return Err(Problem::BadAmount(amount.to_string()));
+    }
+    Ok(Order { id: id.to_string(), customer: customer.to_string(), paise })
+}
+
+fn describe(p: &amp;Problem) -&gt; String {
+    match p {
+        Problem::Missing(field) =&gt; format!("{field} missing"),
+        Problem::BadAmount(raw) =&gt; format!("bad amount {raw:?}"),
+    }
+}</pre>
+<p>Three details. <code>?</code> in <code>parse</code> returns the mapped <code>Err</code> at once. <code>Problem::Missing</code> holds a <code>&amp;'static str</code>, the one lifetime written in this program: a string literal lives for the whole run. <code>describe</code> takes <code>&amp;Problem</code>, a borrow, so the caller still owns the error afterwards. Now the functions that borrow, a generic, a trait and its impl:</p>
+<pre>
+// The caller keeps ownership; this only reads.
+fn total(orders: &amp;[Order]) -&gt; i64 {
+    orders.iter().map(|o| o.paise).sum()
+}
+
+// Takes `&amp;mut`: nobody else may read or write the Vec meanwhile.
+fn add_fee(orders: &amp;mut Vec&lt;Order&gt;, paise: i64) {
+    orders.push(Order { id: "fee".into(), customer: "us".into(), paise });
+}
+
+fn largest&lt;T: PartialOrd + Copy&gt;(xs: &amp;[T]) -&gt; Option&lt;T&gt; {
+    let mut it = xs.iter();
+    let mut best = *it.next()?; // `?` returns None early on an empty slice
+    for &amp;x in it {
+        if x &gt; best {
+            best = x;
+        }
+    }
+    Some(best)
+}
+
+trait Describe {
+    fn line(&amp;self) -&gt; String;
+}
+
+impl Describe for Order {
+    fn line(&amp;self) -&gt; String {
+        format!("{} {} {}", self.id, self.customer, self.paise)
+    }
+}</pre>
+<p><code>total</code> takes a slice <code>&amp;[Order]</code>, a shared borrow that ends at the call. <code>add_fee</code> takes <code>&amp;mut Vec&lt;Order&gt;</code>: while it runs, nobody else can read or write that vector. In <code>largest</code>, <code>it.next()?</code> works in a function that returns <code>Option</code>, so an empty slice returns <code>None</code> early; <code>T: PartialOrd + Copy</code> is a trait bound, Rust's version of <code>T extends Comparable</code> in Java. Last, <code>main</code>, which doubles as the test:</p>
+<pre>
+fn main() {
+    // Errors are values.
+    assert_eq!(parse("o1", "Bansal", "125000").unwrap().paise, 125000);
+    let e = parse("o5", " ", "1000").unwrap_err();
+    assert_eq!(e, Problem::Missing("customer"));
+    let e = parse("o8", "Iyer", "700.5").unwrap_err();
+    assert_eq!(describe(&amp;e), "bad amount \"700.5\"");
+
+    // Ownership: a move, then a borrow, then a mutable borrow.
+    let orders = vec![parse("o1", "Bansal", "125000").unwrap()];
+    let moved = orders; // `orders` is moved; using it now will not compile
+    let mut orders = moved;
+    assert_eq!(total(&amp;orders), 125000); // shared borrow, ends at the call
+    add_fee(&amp;mut orders, 500); // exclusive borrow, ends at the call
+    assert_eq!(total(&amp;orders), 125500);
+    assert_eq!(orders[1].line(), "fee us 500");
+
+    // No null: absence is Option, and the compiler makes you handle it.
+    assert_eq!(largest(&amp;[3, 9, 4]), Some(9));
+    assert_eq!(largest::&lt;i64&gt;(&amp;[]), None);
+
+    // Threads: Arc shares, Mutex guards; Send/Sync are checked at compile
+    // time.
+    let totals = Arc::new(Mutex::new(HashMap::&lt;String, i64&gt;::new()));
+    let mut handles = Vec::new();
+    for (name, paise) in [("a", 100), ("b", 200), ("a", 300), ("b", 400)] {
+        let totals = Arc::clone(&amp;totals);
+        handles.push(thread::spawn(move || {
+            let mut map = totals.lock().unwrap();
+            *map.entry(name.to_string()).or_insert(0) += paise;
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    let map = totals.lock().unwrap();
+    assert_eq!(map["a"], 400);
+    assert_eq!(map["b"], 600);
+}</pre>
+<p>It was compiled and run in the official <code>rust:1-slim</code> Docker image (rustc 1.100.1) with <code>rustc --edition 2021 main.rs -o main &amp;&amp; ./main</code>. It prints nothing and exits 0. The two mistakes a Java engineer makes first are real compiler errors; this file, run in the same image, produced them:</p>
+<pre>
+error[E0382]: borrow of moved value: `a`
+ --&gt; bad.rs:4:20
+2 |     let a = vec![1, 2, 3];
+  |         - move occurs because `a` has type `Vec&lt;i32&gt;`,
+  |           which does not implement the `Copy` trait
+3 |     let b = a;
+  |             - value moved here
+4 |     println!("{}", a.len());
+  |                    ^ value borrowed here after move
+
+error[E0502]: cannot borrow `v` as mutable because it is also
+borrowed as immutable
+6 |     let first = &amp;v[0];
+  |                  - immutable borrow occurs here
+7 |     v.push(2);
+  |     ^^^^^^^^^ mutable borrow occurs here
+8 |     println!("{b:?} {first}");
+  |                      ----- immutable borrow later used here
+</pre>
+<p>The second error is Java's <code>ConcurrentModificationException</code> caught before the program runs: you held a reference into a vector, then grew it, which may move its storage. The output is trimmed and re-wrapped here to the lines that matter.</p>
+
+<h3>Box, Rc, Arc, Send and Sync</h3>
+<p><code>Box&lt;T&gt;</code> puts a value on the heap and leaves a pointer on the stack. The book gives three uses: a recursive type whose size would otherwise be infinite, a large value you want to hand over without copying, and a trait object (<code>Box&lt;dyn Draw&gt;</code>) when you care only that a value implements a trait. <code>Rc&lt;T&gt;</code> lets several owners share a value on <b>one thread</b>. It cannot cross threads: the book shows the compiler refusing with "the trait <code>Send</code> is not implemented for <code>Rc&lt;Mutex&lt;i32&gt;&gt;</code>", because two threads could update its count at once. <code>Arc&lt;T&gt;</code> is the same with an atomic count, which costs more, so the standard library does not use it by default. <code>Mutex&lt;T&gt;</code> lets one thread at a time in, and the data is reachable only through the lock, so you cannot forget to take it. A mutex can still deadlock; Rust prevents data races, not every logic error.</p>
+<p><code>Send</code> means ownership of a value "can be transferred between threads"; <code>Sync</code> means it is safe to reference from several threads. The compiler adds them to your types by itself. You meet them as an error message, then learn to read it.</p>
+
+<h3>Async, in concepts</h3>
+<p>An <code>async fn</code> returns a future, and "futures in Rust are lazy: they don't do anything until you ask them to with the await keyword". The standard library has no runtime: "async code needs a runtime: a Rust crate that manages the details of executing asynchronous code". Tokio, which calls itself "an asynchronous runtime for the Rust programming language", is described by the book as "the most widely used async runtime in Rust today, especially for web applications". So the first day of a Rust web service is choosing and adding a runtime crate in <code>Cargo.toml</code>; the Java comparison is that there is no virtual-thread scheduler built in. Know that much, and that a blocking call inside an async task stalls other tasks on that thread, as one slow callback does in the event-loop column of the table above (author's reading of how an executor works).</p>
+
+<h3>Where startups use it, and what they ask</h3>
+<p>This is the author's judgement, not measured. Rust shows up where a team wants speed or memory control without a collector: a database or storage engine, a proxy or gateway, a parser, a CLI shipped to users, a wasm module. A product backend in CRUD and queues is usually written in TypeScript, Python or Go.</p>
+<table><thead><tr><th>Level</th><th>What a loop asks someone who lists Rust</th></tr></thead><tbody>
+<tr><td>SDE-2</td><td>Explain a move versus a borrow; fix a compile error on screen; <code>Option</code> and <code>Result</code> with <code>?</code>; write a small enum and match</td></tr>
+<tr><td>SDE-3</td><td>Why does this not compile with two threads? <code>Arc&lt;Mutex&lt;T&gt;&gt;</code> against channels; trait object against generic and the cost of each; reading a lifetime error</td></tr>
+<tr><td>Staff</td><td>When Rust is the right tool and when it is not; the cost of hiring and onboarding; an unsafe boundary and how it is reviewed; how you would migrate one hot path from Java without rewriting the service</td></tr>
+</tbody></table>
+<p><b>Q (SDE-2): "What happens here, and why?" (<code>let b = a;</code> then using <code>a</code>)</b> A model answer: "The Vec is moved to b, so a is invalid and the compiler stops me. Only one variable owns it, and it frees the memory when it leaves scope. If I want both, I clone, and pay for a copy. If I only want to read, I lend it with &amp;."</p>
+<p><b>Q (SDE-3): "Why can an <code>Arc&lt;Mutex&lt;T&gt;&gt;</code> go into a thread but an <code>Rc</code> cannot?"</b> A model answer: "Rc counts owners without atomic operations, so two threads cloning it can corrupt the count. It is not Send, and the compiler rejects it. Arc uses an atomic count, so it is Send. The Mutex makes sure only one thread touches the data at a time, and I can only reach the data through its lock."</p>
+<p><b>Q (Staff): "We have a Java service where 5 percent of the code uses 80 percent of the CPU. Do we rewrite it in Rust?"</b> A model answer: "Not the service. I would profile first to confirm the hot path, try cheaper fixes in Java, and only then consider Rust for that one component behind a clear interface, with the cost counted: a second toolchain, people who can review it, and a build that works for every environment. I would measure before and after, and be ready to say no if the gain is under what the cost justifies."</p>
+<p><b>Do not list it unless you can write it.</b> An interviewer who sees Rust on a resume can hand you a borrow-checker error and ask you to fix it, and "I read the book" will not carry that. One honest line for a resume is "Rust: one small program, on GitHub, compiled and tested", then be ready for the questions above. A 30-day start (author's estimate, not measured): week 1, the ownership chapters and re-typing the program above; week 2, port a small Java tool; week 3, threads and a trait object; week 4, one crate with tests, <code>cargo test</code> green.</p>
+<div class="verdict"><span class="tag">Takeaway</span><p>In Rust every value has one owner, borrows are many readers or one writer, absence is Option and failure is Result with ?, and the compiler checks threads through Arc, Mutex, Send and Sync. List it only if you can fix a borrow error live.</p></div>
+
 <h2>Fundamentals: an LLM feature, from API call to RAG</h2>
 <p class="for">For: SDE-2 to Staff.</p>
 <p>In the same sample of 46 pages, 19 mentioned LLMs, OpenAI, Anthropic, RAG or GPT. Chapter 14, "The AI concepts a design or AI round probes", covers the concepts; this section is the code underneath one INVENTED feature, drafting payment reminders for Chukta's agents, on Anthropic's Messages API. Other vendors' APIs were not checked.</p>
@@ -1538,7 +1887,7 @@ Paper value  48,000 x (4.80 - 0.25) at the B price     = USD 218,400
 <p>Why the investors choose so. At USD 30 million, A converting would share the USD 15 million left after B's preference over 12,500,000 shares: 2,500,000 × 15,000,000 ÷ 12,500,000 = USD 3,000,000, less than its USD 5,000,000. B converting would share the USD 25 million left after A's over 13,125,000 shares: 3,125,000 × 25,000,000 ÷ 13,125,000, about USD 5.95 million, less than its USD 15,000,000. At USD 125 million, converting pays A 2,500,000 × 8 = USD 20,000,000 and B 3,125,000 × 8 = USD 25,000,000, more than either preference.</p>
 <p><b>The cost of exercising.</b> All 48,000 cost 48,000 × 0.25 = USD 12,000, or Rs 10,80,000 at an invented Rs 90 a dollar. Exercise as an employee of the Indian subsidiary when the fair market value is an invented USD 0.80, and the perquisite is 48,000 × (0.80 − 0.25) = USD 26,400, or Rs 23,76,000. On top of a taxable salary of Rs 25 lakh, the whole perquisite falls in the 30 per cent slab and the total, Rs 48,76,000, stays under Rs 50 lakh, so the tax at 31.2 per cent is 23,76,000 × 0.312 = Rs 7,41,312 (chapter 2, "Income tax on salary"). Cash out: 10,80,000 + 7,41,312 = Rs 18,21,312, for shares nobody may buy until a sale. Check the real rupee rate and fair market value with a CA.</p></div>
 
-<p>Against the paper value of USD 218,400, a sale below the stack pays nothing, a sale at one and a half times the money invested pays about a sixth, and only the large sale pays more (Figure 20.2).</p>
+<p>Against the paper value of USD 218,400, a sale below the stack pays nothing, a sale at one and a half times the money invested pays about a sixth, and only the large sale pays more (Figure 20.5).</p>
 
 <figure class="fig"><svg viewBox="0 0 560 152" role="img" aria-label="Bar chart: 48,000 options pay nothing at a USD 15 million sale, USD 36,000 at 30 million and USD 372,000 at 125 million, against a paper value of USD 218,400.">
 <text x="10" y="16" text-anchor="start" font-weight="700">What 48,000 options pay at three sales (INVENTED, USD before tax)</text>
@@ -1549,7 +1898,7 @@ Paper value  48,000 x (4.80 - 0.25) at the B price     = USD 218,400
 <text x="10" y="115" text-anchor="start">Sale USD 125m</text>
 <rect class="fa" x="130" y="100" width="320" height="22"/><text x="456" y="115" text-anchor="start">372,000</text>
 <line class="ac" x1="317.9" y1="26" x2="317.9" y2="128"/><text x="317.9" y="144" text-anchor="middle">paper value 218,400</text>
-</svg><figcaption>Figure 20.2. One grant, three sales, against its paper value. Invented company; see the table.</figcaption></figure>
+</svg><figcaption>Figure 20.5. One grant, three sales, against its paper value. Invented company; see the table.</figcaption></figure>
 
 <p>Value the grant as chapter 18 does: at zero in the cash years, and as a prize after that. If the company has run tender offers or buybacks, chapter 2, "Stock: grant, cliff, schedule, vest", has the questions to ask.</p>
 
@@ -1777,4 +2126,11 @@ to take to a CA. Mark what you are unsure of.
 <li>Income Tax Department, Black Money (Undisclosed Foreign Income and Assets) and Imposition of Tax Act 2015, section 43, https://wm.incometaxindia.gov.in/w/section-43-114; Press Information Bureau, Ministry of Finance release on Schedule FA and FSI, 16 Nov 2024, https://pib.gov.in/PressReleasePage.aspx?PRID=2073820; read 16 Dec 2026.</li>
 <li>Indian Contract Act 1872, section 27 (Income Tax Department's copy), https://wm.incometaxindia.gov.in/w/section-27-155; Copyright Act 1957, section 17 (Copyright Office), https://copyright.gov.in/Copyright_Act_1957/chapter_iv.html; read 16 Dec 2026.</li>
 <li>King Stubb &amp; Kasiva, "Moonlighting in India: Intellectual Property Ownership, Confidentiality and Employment Restrictions", 12 Nov 2026, https://ksandk.com/labour-employment/moonlighting-india-ip-ownership-confidentiality/, read 16 Dec 2026 (a law firm's article; secondary).</li>
+<li>React documentation (react.dev), read 16 Dec 2026: "State: A Component's Memory", "Render and Commit", "Rendering Lists", "You Might Not Need an Effect", "Managing State", "Reusing Logic with Custom Hooks", and the references for useEffect, useMemo, useCallback, input and Server Components, all under https://react.dev/learn and https://react.dev/reference.</li>
+<li>Testing Library, "Guiding Principles", https://testing-library.com/docs/guiding-principles/, read 16 Dec 2026.</li>
+<li>React Native documentation (reactnative.dev), read 16 Dec 2026: "Core Components and Native Components", "About the New Architecture", the Fabric renderer, render pipeline and Turbo Native Modules pages, FlatList, and "Platform Specific Code", under https://reactnative.dev/docs and https://reactnative.dev/architecture.</li>
+<li>Expo documentation, "Introduction" (https://docs.expo.dev/get-started/introduction/) and "EAS Update introduction" (https://docs.expo.dev/eas-update/introduction/), read 16 Dec 2026.</li>
+<li>The Rust Programming Language (Rust Book), https://doc.rust-lang.org/book/, read 16 Dec 2026: chapters 1.3, 4.1, 4.2, 6.1, 6.2, 9, 10.2, 10.3, 15.1, 16.3, 16.4, 17 and 18.2; Rust Foundation site, https://www.rust-lang.org/, and Tokio, https://tokio.rs/, read 16 Dec 2026.</li>
+<li>Oracle, "Java SE 21 Language Updates": Sealed Classes and Interfaces, and Pattern Matching for switch, https://docs.oracle.com/en/java/javase/21/language/, and "The Java Tutorials: Type Erasure", https://docs.oracle.com/javase/tutorial/java/generics/erasure.html, read 16 Dec 2026.</li>
+<li>Programs run 16 Dec 2026: the TSX file with <code>tsc --noEmit --strict --jsx react-jsx</code> (TypeScript 7.0.2, React 19.3.1) and Node 26.12; the Rust file with <code>rustc --edition 2021</code> 1.100.1 in the <code>rust:1-slim</code> Docker image.</li>
 </ol></div>

@@ -785,6 +785,100 @@ class RaceTest {
 <tr><td>Delivery</td><td>Decisions summarised aloud; recovered cleanly when redirected.</td><td class="box"></td></tr>
 </tbody></table>
 
+<h2>Writing the decision down: architecture decision records</h2>
+<p class="for">For: SDE-3 to Staff.</p>
+
+<p><b>Context.</b> A design that wins the round is forgotten in a quarter. A year later someone asks why orders go through a queue, nobody remembers, and the team either keeps it out of fear or rips it out and meets the original problem again. The usual cure is a short written record of each decision that mattered. At Senior and Staff, interviewers ask about it directly: "Tell me about a decision you made, and how you recorded it."</p>
+
+<h3>What an ADR is</h3>
+<p>The adr.github.io site defines an architecture decision record (ADR) as one that "captures a single AD and its rationale", where an architectural decision (AD) is "a justified design choice that addresses a functional or non-functional requirement that is architecturally significant". A collection of them is a "decision log". The site credits Michael Nygard's 2011 post, "Documenting Architecture Decisions", with having popularised the idea. Nygard names five parts:</p>
+<table>
+<thead><tr><th>Part</th><th>What goes in it</th><th>The usual slip</th></tr></thead>
+<tbody>
+<tr><td>Title</td><td>A short noun phrase, numbered, such as "ADR 7: Use a transactional outbox for order events"</td><td>A vague title ("Messaging") that nobody can find later</td></tr>
+<tr><td>Context</td><td>The forces at play: technical, business, team. Nygard says they are "probably in tension" and should be stated neutrally</td><td>Writing the answer into the context so the decision looks forced</td></tr>
+<tr><td>Decision</td><td>The response to those forces, "in full sentences, with active voice": "We will..."</td><td>A list of tools with no sentence saying what changes</td></tr>
+<tr><td>Status</td><td>Proposed, accepted, deprecated or superseded</td><td>A record with no status; the reader cannot tell if it still holds</td></tr>
+<tr><td>Consequences</td><td>All of them, not only the good ones: what becomes easier, what becomes harder</td><td>A consequences section that is a sales pitch</td></tr>
+</tbody></table>
+<p>Nygard's advice on size: one or two pages. The record is read by the person who joins next year, so write it for them, in full sentences. AWS Prescriptive Guidance, which describes a team process for ADRs, says the minimum is context, decision and consequences, and that the record should focus on the reason for the decision.</p>
+
+<h3>Statuses and what "superseded" means</h3>
+<p>Nygard lists proposed, accepted, and deprecated or superseded. AWS's process adds Rejected, with the owner recording the reason. AWS also says that when the team accepts an ADR, "it becomes immutable": if later insight calls for a different decision, the team proposes a new ADR that supersedes the old one. Nygard says the same in his own way. He numbers records "sequentially and monotonically", does not reuse a number, and keeps a reversed decision in the log, marked superseded and pointing at its replacement. The old record stays, because the reasoning at the time is exactly what a future reader needs to judge whether the world has changed. Figure 11.6 shows the life cycle.</p>
+<figure class="fig"><svg viewBox="0 0 560 190" role="img" aria-label="The life cycle of an architecture decision record: a proposed record is reviewed and either accepted or rejected; an accepted record later becomes deprecated, or superseded by a newer numbered record; an accepted record is never edited">
+<rect class="fl" x="10" y="20" width="100" height="34" rx="4"/><text x="60" y="42" text-anchor="middle">Proposed</text>
+<rect class="fa" x="170" y="20" width="100" height="34" rx="4"/><text x="220" y="42" text-anchor="middle">Accepted</text>
+<rect class="fl" x="350" y="8" width="130" height="30" rx="4"/><text x="415" y="28" text-anchor="middle">Deprecated</text>
+<rect class="fl" x="350" y="48" width="130" height="30" rx="4"/><text x="415" y="68" text-anchor="middle">Superseded by NNN</text>
+<rect class="fl" x="10" y="90" width="100" height="34" rx="4"/><text x="60" y="112" text-anchor="middle">Rejected</text>
+<line class="ln" x1="110" y1="37" x2="170" y2="37"/><text x="140" y="31" text-anchor="middle">review</text>
+<line class="ln" x1="60" y1="54" x2="60" y2="90"/><text x="68" y="76" text-anchor="start">reason</text>
+<line class="ln" x1="270" y1="30" x2="350" y2="23"/><line class="ln" x1="270" y1="44" x2="350" y2="63"/>
+<text x="20" y="152" text-anchor="start">An accepted record is never edited. If the decision changes, write a new</text>
+<text x="20" y="170" text-anchor="start">record, and mark the old one superseded by it. Numbers are not reused.</text>
+</svg><figcaption>Figure 11.6. The life of an ADR. Accepted records are immutable; change comes as a new, numbered record.</figcaption></figure>
+
+<h3>Where they live, and ADR against design doc</h3>
+<p>Nygard keeps them in the project repository as plain text, in a folder such as <code>doc/arch/</code>, with files named <code>adr-NNN.md</code>, in a lightweight markup like Markdown. The point of the repository is that the record travels with the code: it is reviewed in the same pull request, and AWS's process has the code reviewer link the ADR. AWS also suggests a short review meeting where people read the record for ten to fifteen minutes, then decide.</p>
+<table>
+<thead><tr><th></th><th>Design doc or RFC</th><th>ADR</th></tr></thead>
+<tbody>
+<tr><td>Question it answers</td><td>How will we build this whole thing?</td><td>Which way did we go on this one choice, and why?</td></tr>
+<tr><td>Length</td><td>Several pages, with diagrams and a plan</td><td>One or two pages, one decision</td></tr>
+<tr><td>Life</td><td>Edited while the project moves; often stale after launch</td><td>Frozen once accepted; a new record replaces it</td></tr>
+<tr><td>Reader</td><td>Reviewers now</td><td>The engineer who joins in a year</td></tr>
+</tbody></table>
+<p>The two work together: a design doc may spawn five ADRs for its sharpest choices. The rows above are the author's summary, not a rule from any one source; teams differ in how they name these documents.</p>
+
+<h3>An example, invented</h3>
+<div class="example"><span class="tag">INVENTED example · an ADR for a small order service</span>
+<p>The company, the numbers and the dates are made up. The record is deliberately short.</p>
+<pre>
+ADR 7: Use a transactional outbox for order events
+
+Status: Accepted (12 Mar 2026). Supersedes ADR 3.
+
+Context
+Orders are written to Postgres. Billing and email need an event
+for each new order. Today the service commits, then publishes to
+the queue. A crash between the two loses the event: about 1 order
+in 2,000 never reaches billing. We have 3 engineers and no appetite
+for a second datastore. Duplicates are cheap to handle; losses are
+not.
+
+Decision
+We will write the event to an outbox table in the same transaction
+as the order. A relay process reads unsent rows and publishes them,
+then marks them sent. Consumers will treat the event id as an
+idempotency key.
+
+Consequences
+Easier: no lost events; one transaction covers order and event.
+Harder: delivery is at least once, so every consumer must dedupe.
+Harder: the relay is a new process to run, alert on and scale.
+Harder: the outbox table grows; a purge job is needed.
+We rejected change data capture because it adds a connector we
+cannot run yet. We will revisit it at 10x the order volume.
+</pre>
+<p>Notice what a reader gets. The context states the pain with a number. The decision is one sentence of action. The consequences are mostly costs, and the rejected alternative has a reason and a date to look again. The same pattern appears in the payments ledger earlier in this chapter, where the outbox row commits with the transfer.</p>
+</div>
+
+<h3>How it is asked</h3>
+<p>Interviewers use this to test judgement and honesty about trade-offs, not recall of a template. They listen for the alternatives you did not pick and the costs you accepted (author's judgement). By level:</p>
+<table>
+<thead><tr><th>Level</th><th>What a good answer shows</th></tr></thead>
+<tbody>
+<tr><td>SDE-2</td><td>You know what an ADR is and have read or written one; you can name context, decision and consequences</td></tr>
+<tr><td>SDE-3</td><td>You wrote one for a real choice, with the alternatives and the costs, and can say what happened after</td></tr>
+<tr><td>Staff</td><td>You set the practice: what needs a record, who reviews, how old ones are found and retired; you can tell a reversible choice from a one-way door</td></tr>
+</tbody></table>
+<p><b>Q (SDE-2): "What is an ADR and why would we keep them?"</b> A model answer: "A short record of one significant decision: the context, what we decided, its status and the consequences. We keep them in the repository so the next engineer can see why, not just what. Without it we either keep a design out of fear or undo it and meet the old problem again."</p>
+<p><b>Q (SDE-3): "Tell me about a decision you made and how you recorded it."</b> A model answer: "We lost about one order in two thousand between commit and publish. I wrote an ADR for a transactional outbox: the context had the loss rate, the decision was one sentence, and the consequences listed the costs, at-least-once delivery, a relay to run, a table to purge. I named change data capture as the alternative and said why we did not pick it yet. Two reviewers argued with the consequences, which is what I wanted."</p>
+<p><b>Q (SDE-3): "The ADR says one thing and the code does another. What do you do?"</b> A model answer: "First find out which is right. If the code changed on purpose, the ADR is stale, so I write a new one that supersedes it, not edit the old one, and link the pull request. If the code drifted by accident, I fix the code. Either way I ask why the review missed it."</p>
+<p><b>Q (Staff): "How do you stop ADRs becoming paperwork?"</b> A model answer: "Only for decisions that are costly to reverse or that other teams depend on. One page, written in the pull request that does the work, reviewed in a short read-through, never as a gate on small choices. I would look at the log once a quarter and mark what no longer holds as deprecated. If people stop reading them, the fix is fewer and better records."</p>
+<p><b>Q (Staff): "When is an ADR the wrong tool?"</b> A model answer: "For a reversible choice you can undo in a day, a code comment or the pull request description is enough. For a whole system plan, write a design doc, and spin out ADRs for its few hard choices."</p>
+<div class="verdict"><span class="tag">Takeaway</span><p>An ADR is a one-page record of one decision: title, context, decision, status, consequences. It lives in the repository, is numbered, is never edited once accepted, and is replaced by a new record that supersedes it. In an interview, show the alternatives you did not pick and the costs you accepted.</p></div>
+
 <h2>Unseen prompts: a one-page method</h2>
 
 <p><b>Context.</b> The method, the author's, starts from the eight designs you know.</p>
@@ -899,4 +993,7 @@ class RaceTest {
 <li>Apache Kafka 4.4 documentation, "Design": The Consumer and Message Delivery Semantics, kafka.apache.org/44/design/design/, read 8 Nov 2026. One consumer a partition; at-least-once by default; sequence numbers; offset stored with the output.</li>
 <li>IETF httpapi working group, "The Idempotency-Key HTTP Header Field", draft-ietf-httpapi-idempotency-key-header-09, 21 Nov 2026, datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/, read 15 Dec 2026. A draft, not yet a standard: 422 for the same key with a different body, 409 for a retry while the first is still running.</li>
 <li>Programs run with <code>java --source 21</code> on OpenJDK 25, 4 Nov 2026, each with <code>AssertionError</code> checks: RaceTest, printed with the rate limiter (ten runs, three checks). All passed. No program has been added since; the newer sections are arithmetic, checked twice in python3, 8 Nov 2026. Every volume, price and count in the designs is invented.</li>
+<li>Michael Nygard, "Documenting Architecture Decisions", Cognitect blog, 15 Nov 2011, https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions, read 16 Dec 2026. The five parts, the statuses, sequential numbers never reused, plain text in the repository, one or two pages.</li>
+<li>Architectural Decision Records (adr.github.io), "Architectural Decision Records", https://adr.github.io/, read 16 Dec 2026. The definitions of an ADR, an architectural decision and a decision log.</li>
+<li>AWS Prescriptive Guidance, "Architectural decision record process", https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html, read 16 Dec 2026. States, immutability once accepted, the review meeting.</li>
 </ol></div>
