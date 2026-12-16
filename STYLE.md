@@ -108,3 +108,8 @@ prints output that the text shows beside it. Type-check TypeScript with `tsc --n
 then run `node File.ts` (Node 26 strips the types); run Python with `python3 file.py`. TypeScript keeps the two-space
 indent; Python uses four spaces, as PEP 8 asks. SQL says where it ran: SQLite when it ran there, and "not run" for
 SQL written for PostgreSQL and checked only against its documentation.
+
+Chapter 6's testing section is the other exception: a JUnit 5 or Mockito block is a complete test class, run
+with `junit-platform-console-standalone` and `mockito-core` (plus `byte-buddy`, `byte-buddy-agent` and `objenesis`)
+from Maven Central at the versions the text names, on JDK 21 with `-javaagent:` for Mockito; the text shows the run's
+result.
