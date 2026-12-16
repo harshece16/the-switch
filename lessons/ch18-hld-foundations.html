@@ -1,6 +1,6 @@
-<!-- title: HLD foundations | blurb: The parts every system design is built from, one level below chapter 11: the numbers to carry, networking (DNS, load balancers, CDNs, WebSocket at scale), storage engines and store families, replication and quorums, partitioning with consistent hashing, caching and its races, queues against logs, and the distributed-systems questions (idempotency and the outbox, leases and fencing tokens, leader election, clocks, Raft, sagas) with runnable Java 21, then a 30-question rapid-fire drill. -->
+<!-- title: HLD foundations | blurb: The parts every system design is built from, one level below chapter 11: the numbers to carry, networking (DNS, load balancers, CDNs, WebSocket at scale), storage engines and store families, replication and quorums, partitioning with consistent hashing, caching and its races, queues against logs, and the distributed-systems questions (idempotency and the outbox, leases and fencing tokens, leader election, clocks, Raft, sagas) with runnable Java 21, AWS building blocks (Lambda, SQS, SNS, EventBridge, ECS), DynamoDB data modelling, multi-region disaster recovery, event sourcing and CQRS, then a 41-question rapid-fire drill. -->
 
-<p class="lede">Chapter 11 taught the round: the clock, the requirements, the estimate, the drawing, the deep dive. Every one of its designs leans on the same few dozen parts: a load balancer that picks a server, a store whose engine suits the write pattern, a replica that may be a second behind, a hash ring that moves only a fifth of the keys when a node joins, a cache that can serve stale data forever if two writes race, a log that keeps order only inside a partition, a lock that is not safe without a number attached to it. This chapter is those parts, one at a time, at the depth an interviewer reaches when they stop nodding and ask "how does that actually work?". Each section says what the part is, how the question comes, the answer outline, the trap, and what separates an SDE-1 answer from an SDE-3 one. It ends with thirty rapid-fire questions and short model answers.</p>
+<p class="lede">Chapter 11 taught the round: the clock, the requirements, the estimate, the drawing, the deep dive. Every one of its designs leans on the same few dozen parts: a load balancer that picks a server, a store whose engine suits the write pattern, a replica that may be a second behind, a hash ring that moves only a fifth of the keys when a node joins, a cache that can serve stale data forever if two writes race, a log that keeps order only inside a partition, a lock that is not safe without a number attached to it. This chapter is those parts, one at a time, at the depth an interviewer reaches when they stop nodding and ask "how does that actually work?". Each section says what the part is, how the question comes, the answer outline, the trap, and what separates an SDE-1 answer from an SDE-3 one. It ends with forty-one rapid-fire questions and short model answers.</p>
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skip · <b>SDE-1:</b> skim · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skim</p>
@@ -19,7 +19,11 @@
 <li><b>6 Caching:</b> the four patterns, eviction, TTL, stampedes, the stale-set race.</li>
 <li><b>7 Messaging:</b> queue against log, Kafka against RabbitMQ, partitions and consumer groups, delivery semantics, dead letters, backpressure.</li>
 <li><b>8 Distributed-systems questions:</b> idempotency keys and the outbox, leases and fencing tokens, leader election and split brain, clocks, Raft in plain words, a saga run end to end.</li>
-<li><b>9 Rapid-fire drill:</b> thirty questions with short model answers.</li>
+<li><b>9 Cloud building blocks:</b> Lambda, SQS, SNS, EventBridge, ECS and Fargate, an order fan-out design, and an at-least-once queue in Java.</li>
+<li><b>10 DynamoDB data modelling:</b> access patterns first, keys, GSI and LSI, hot partitions, conditional writes, and an orders table in Java.</li>
+<li><b>11 Multi-region and disaster recovery:</b> RPO and RTO, the four strategies, failover, and last-writer-wins in Java.</li>
+<li><b>12 Event sourcing and CQRS:</b> events as the record, replay and snapshots, projections, when not to use them, and an event-sourced account in Java.</li>
+<li><b>13 Rapid-fire drill:</b> forty-one questions with short model answers.</li>
 </ul>
 <p>Every Java block is cut unchanged from a single-file program that was run with <code>java --source 21</code> on OpenJDK 25; each program's <code>main</code> holds checks that throw <code>AssertionError</code> on failure, and where a block omits <code>main</code> the text says so. The SQL block ran in SQLite 3.51.</p></div>
 
@@ -608,9 +612,528 @@ SELECT count(*) FROM outbox WHERE sent_at IS NULL;</code></pre>
 
 <p><b>How it is examined.</b> Four prompts cover most of this section: "A client retries a payment after a timeout. How do you make sure it is charged once, and how do downstream services hear about it exactly once?"; "Two workers hold the same lock after a GC pause. What goes wrong, and how do you stop it?"; "A network partition splits your five-node cluster. What does each side do?"; "Booking a trip reserves a flight, a hotel and a car. Design the failure handling." <b>SDE-1 vs SDE-3:</b> an SDE-1 answer names idempotency keys, a lock with a TTL and a saga; an SDE-3 answer puts the key and the effect in one transaction, adds the outbox and an inbox, attaches a fencing token checked by the resource, explains majority and terms, says why wall clocks cannot order writes, and lists a saga's isolation gap and how to live with it.</p>
 
-<h2>9. Rapid-fire drill</h2>
+<h2>9. Cloud building blocks: Lambda, SQS, SNS, EventBridge, ECS and Fargate</h2>
 
-<p>Thirty questions in chapter order. Cover the answers, say yours aloud, then check.</p>
+<p class="for">For: SDE-2, SDE-3, Staff</p>
+
+<p>Section 7 taught queues and logs as ideas. In an AWS-shaped interview the same ideas arrive with product names, and the question changes from "what is a queue" to "which managed piece do you pick, and what does it do when it fails". This section covers six pieces: Lambda runs a function per event, SQS holds work until a consumer takes it, SNS pushes one message to many subscribers, EventBridge routes events by their content, and ECS with Fargate runs containers that stay up. Every limit below is from the AWS documentation named in the sources, read on 16 December 2026; limits change and some can be raised, so say "the documented default is" and not "it is".</p>
+
+<h3>What each piece answers</h3>
+
+<p>Start each piece from the design question it answers, because the round asks "why this one". The table puts the six side by side, with the AWS name first and the closest names at other providers last (names only; the matches are close, not equal).</p>
+
+<table>
+<thead><tr><th>Piece</th><th>Design question it answers</th><th>Other clouds (names only)</th></tr></thead>
+<tbody>
+<tr><td>Lambda</td><td>Run code per event with no server to keep</td><td>Cloud Run functions, Azure Functions</td></tr>
+<tr><td>SQS</td><td>Hold work until a consumer is ready</td><td>Pub/Sub pull subscription, Azure Service Bus queue, Azure Queue Storage</td></tr>
+<tr><td>SNS</td><td>Send one message to many subscribers</td><td>Pub/Sub topic, Azure Service Bus topic</td></tr>
+<tr><td>EventBridge</td><td>Route events to targets by their content or on a schedule</td><td>Eventarc, Azure Event Grid</td></tr>
+<tr><td>ECS on EC2</td><td>Run long-lived containers on machines you size</td><td>GKE, AKS</td></tr>
+<tr><td>ECS on Fargate</td><td>Run long-lived containers with no machines to size</td><td>Cloud Run, Azure Container Apps</td></tr>
+</tbody>
+</table>
+
+<h3>Lambda: three ways to be invoked</h3>
+
+<p>Lambda has three invocation shapes and the interview answer depends on which one is in play. Synchronous: the caller waits for the result (API Gateway, a direct call); an error goes back to the caller, who decides whether to retry. Asynchronous: the caller hands over an event and Lambda queues it and returns 202; Lambda then retries. Event source mapping: Lambda itself polls a queue or a stream and invokes your function with a batch of records.</p>
+
+<p>The asynchronous path has documented retry rules. On a function error Lambda retries twice more by default, waiting one minute before the second attempt and two before the third. On throttling (429) and 5xx errors it keeps retrying for up to 6 hours by default, with the wait growing from 1 second to a ceiling of 5 minutes. The same page warns that an event can reach the function more than once, so handlers must tolerate duplicates, and a failed event can be sent to a dead-letter queue or an on-failure destination. A good answer says all three out loud: retries exist, duplicates exist, failures need a landing place.</p>
+
+<p>Limits to carry, from the quotas page: a function runs for at most 1,800 seconds (30 minutes); memory is 128 MB to 10,240 MB and CPU grows with memory (one vCPU at 1,769 MB); the request and response payload is 6 MB for a synchronous call and 1 MB for an asynchronous one; the default is 1,000 concurrent executions per Region and can be raised. Concurrency is the number of invocations running at one moment, and the guide gives the estimate as average requests per second times average duration in seconds. A function that takes 200 ms at 500 requests per second needs about 100 concurrent executions (500 times 0.2; the arithmetic is the guide's formula applied to an invented load).</p>
+
+<p>Two settings control concurrency. Reserved concurrency is both a floor and a ceiling for one function and costs nothing; setting it to 0 throttles the function on purpose. It is the tool for protecting a downstream database from too many connections. Provisioned concurrency keeps execution environments initialised ahead of time and is billed extra. The quotas page adds a trap worth naming: API Gateway's default throttle of 10,000 requests a second is far above Lambda's default of 1,000 concurrent executions, so the front door can accept more than the function tier can run, and the surplus gets throttled.</p>
+
+<h3>Cold starts, in numbers</h3>
+
+<p>A cold start is the work of downloading the code, starting the environment and running your initialisation code outside the handler. The Lambda documentation says cold starts "typically occur in under 1% of invocations" and range "from under 100 ms to over 1 second". The Init phase is limited to 10 seconds, and the Init time is billed. What makes it longer: a bigger package, more initialisation code, and libraries and connections set up at start. What shortens or hides it: keep the package small; create clients and connections in static initialisation so warm invocations reuse them; use provisioned concurrency, which the documentation calls the recommended solution for predictable start times; use SnapStart, which restores from a snapshot taken when a version is published. The honest interview line: a cold start matters for a user-facing synchronous path and rarely for a queue consumer that nobody is waiting on.</p>
+
+<h3>SQS: the queue that waits for you</h3>
+
+<p>SQS comes in two types. A standard queue gives at-least-once delivery and best-effort ordering, with throughput the documentation calls nearly unlimited. A FIFO queue keeps order within a message group (the group id is required) and offers exactly-once processing through a deduplication id, at a documented 300 API calls a second per action without batching, 3,000 messages a second with batching, and more in high-throughput mode (Region-dependent). Choose FIFO only when order inside a key really matters; section 7's rule about partitions applies, since ordering is paid for with parallelism.</p>
+
+<p>The mechanism interviewers probe is the visibility timeout. A received message is not removed; it is hidden from other consumers for the timeout (default 30 seconds, up to 12 hours). If the consumer deletes it in time, it is gone. If not, it reappears and another consumer may take it. That is why delivery is at-least-once: the queue cannot tell a dead worker from a slow one. The documentation says the same: even within the timeout no setting rules out a second delivery. For slow jobs a worker can extend the timeout with <code>ChangeMessageVisibility</code>, up to the 12-hour cap counted from first receive.</p>
+
+<p>Other limits and settings worth one line each. A message is at most 1,048,576 bytes (1 MiB); larger payloads go to S3 and the message carries a pointer (the Extended Client Library does this, up to 2 GB). Retention defaults to 4 days and goes up to 14. A batch call carries at most 10 messages. A delay of up to 15 minutes is allowed. Long polling (set a wait of up to 20 seconds) queries all servers and cuts empty responses and cost; short polling, the default, samples a subset of servers. A dead-letter queue takes a message after <code>maxReceiveCount</code> receives; it must be in the same account and Region, and its retention should be longer than the source queue's, because for a standard queue the clock runs from the original enqueue time. Redrive moves messages back out once the bug is fixed. For a FIFO queue the documentation warns that a DLQ breaks strict order.</p>
+
+<p>When Lambda reads from SQS, it polls the queue and invokes your function with a batch (up to 10 messages by default). If the function throws, every message in the batch becomes visible again after the visibility timeout, and the documentation says your code "must be able to process the same message multiple times". Partial batch response lets the function report only the failed items so the successes are not reprocessed. Set the queue's visibility timeout longer than the function's timeout, so a message is not handed out again while the first attempt still runs (author's judgement; check the current guidance for an exact multiple).</p>
+
+<h3>SNS fan-out and EventBridge routing</h3>
+
+<p>SNS is publish-subscribe. A producer publishes once to a topic and SNS delivers a copy to each subscriber. Subscribing an SQS queue to the topic gives each consumer its own durable queue: SNS puts a message in every subscribed queue and the message waits there until that consumer is ready. This is the standard fan-out. It fixes the problem that a plain topic has no memory: a consumer that is down misses the message, whereas a queue behind the topic keeps it.</p>
+
+<p>EventBridge is a router. Producers put events on a bus; rules match an event by its structure and send it to targets. A pattern has the same shape as the event and either matches or does not; the documentation's example matches <code>{"source":["aws.ec2"], "detail-type":["EC2 Instance State-change Notification"], "detail":{"state":["terminated"]}}</code>. EventBridge also has Scheduler (cron and rate expressions, one-time schedules) and Pipes, which connect one source to one target with optional enrichment. The documentation warns that a badly written rule can recurse forever, with charges and throttling as the result.</p>
+
+<p>The difference, in one line: SNS fans one topic out to everyone subscribed, EventBridge decides per event who gets it, by content, across many producers and targets. Use SNS with SQS when a handful of known consumers each need every event. Use EventBridge when consumers choose events by content, when events come from AWS services or other teams, or when the trigger is a schedule. In a design round it is fine to use both, with the bus at the edge and topics inside one team's service (author's judgement).</p>
+
+<h3>ECS on EC2, Fargate and Lambda: which one</h3>
+
+<p>ECS runs your containers. With the EC2 launch type you own the machines: you size the cluster, patch the hosts and pack tasks onto them. With Fargate you give each task a CPU and memory size and AWS supplies the capacity; each task has its own isolation boundary and does not share a kernel, CPU, memory or network interface with another task. Fargate Spot gives a discount for interruption-tolerant tasks, with a two-minute warning before they are taken back. Services can sit behind an application or network load balancer.</p>
+
+<p>The choice is mostly about load shape, and the guidance below is the author's judgement, not a rule from the documentation. Lambda fits bursty or rare work, event-driven glue, and anything idle most of the day, since you pay per invocation and there is nothing to keep. A container service fits steady load that keeps instances busy, work longer than a function may run, a process that needs a warm in-memory cache or a long-lived connection, and anything with a start-up cost you cannot hide. Between ECS on EC2 and Fargate, Fargate removes host management and EC2 can cost less when you keep the machines full and can use special hardware or instance types. Do the sums with the stated traffic: a service busy all day at a steady rate usually favours containers, one busy 5 minutes in an hour favours functions (author's estimate, not measured).</p>
+
+<figure class="fig"><svg viewBox="0 0 560 205" role="img" aria-label="An order placed flows from the Order API to an SNS topic, which fans out to three SQS queues, email, stock and billing. Each queue feeds its own Lambda function. The billing queue has a dead-letter queue that receives a message after three failed receives."><defs><marker id="h18n1" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18n2" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="70" width="95" height="30" rx="3"/><text x="57" y="89" text-anchor="middle">Order API</text><rect class="fl" x="130" y="70" width="115" height="30" rx="3"/><text x="187" y="89" text-anchor="middle">SNS order-placed</text><rect class="fl" x="290" y="15" width="105" height="30" rx="3"/><text x="342" y="34" text-anchor="middle">SQS email</text><rect class="fl" x="290" y="70" width="105" height="30" rx="3"/><text x="342" y="89" text-anchor="middle">SQS stock</text><rect class="fl" x="290" y="125" width="105" height="30" rx="3"/><text x="342" y="144" text-anchor="middle">SQS billing</text><rect class="fl" x="440" y="15" width="110" height="30" rx="3"/><text x="495" y="34" text-anchor="middle">Lambda email</text><rect class="fl" x="440" y="70" width="110" height="30" rx="3"/><text x="495" y="89" text-anchor="middle">Lambda stock</text><rect class="fl" x="440" y="125" width="110" height="30" rx="3"/><text x="495" y="144" text-anchor="middle">Lambda billing</text><rect class="fa" x="290" y="172" width="105" height="26" rx="3"/><text x="342" y="189" text-anchor="middle">DLQ billing</text><polyline class="ln" points="105,85 128,85" marker-end="url(#h18n1)"/><polyline class="ln" points="245,85 288,30" marker-end="url(#h18n1)"/><polyline class="ln" points="245,85 288,85" marker-end="url(#h18n1)"/><polyline class="ln" points="245,85 288,140" marker-end="url(#h18n1)"/><polyline class="ln" points="395,30 438,30" marker-end="url(#h18n1)"/><polyline class="ln" points="395,85 438,85" marker-end="url(#h18n1)"/><polyline class="ln" points="395,140 438,140" marker-end="url(#h18n1)"/><polyline class="ac" points="342,155 342,170" marker-end="url(#h18n2)"/><text x="352" y="166" style="fill:#1e3bd4;">after 3 failed receives</text></svg><figcaption>Figure 12.10. An invented order flow: one event fans out to three queues, each with its own consumer, and the billing queue parks poison messages in a dead-letter queue.</figcaption></figure>
+
+<div class="example"><span class="tag">INVENTED example · order fan-out</span>
+<p>A shop's order service writes the order and an outbox row in one transaction; the relay from section 8, "Idempotency keys and the outbox", publishes <code>OrderPlaced</code> to an SNS topic. Three queues subscribe: email, stock and billing, each read by its own Lambda function. Email and stock use a standard queue. Billing uses a standard queue too, with the order id as an idempotency key in its own table, because charging twice is the one mistake that cannot be shrugged off. Billing's queue has a dead-letter queue with <code>maxReceiveCount</code> of 3 and a retention longer than the source queue's, plus an alarm on the DLQ depth. If the email service is down for an hour, its queue grows and the other two consumers do not notice; when it comes back it drains at its own pace, and reserved concurrency on that function stops the backlog from flooding the mail provider. The cost of the design is one more moving part per consumer, and every consumer must be idempotent because every hop delivers at least once.</p></div>
+
+<p>Figure 12.10 is the whole answer on one page. Say the failure story along the arrows: what happens if the relay publishes twice, if a consumer crashes after the side effect and before the delete, if a message can never succeed.</p>
+
+<h3>At-least-once, run on a clock</h3>
+
+<p>The program below models only what matters: a queue where a received message is hidden until a deadline, a delete that removes it, a redelivery when the deadline passes, a receive count with a dead-letter rule, and a consumer that remembers message ids. It uses a simulated clock so the timing is exact. It is a model, not the SQS service; real SQS spreads a queue over many servers and the behaviour at the edges is more subtle.</p>
+
+<pre><code>import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public class Sqs {
+  record Msg(String id, String body) {}
+
+  static class Queue {
+    final ArrayDeque&lt;Msg&gt; ready = new ArrayDeque&lt;&gt;();
+    final Map&lt;String, Long&gt; hiddenUntil = new HashMap&lt;&gt;();
+    final Map&lt;String, Msg&gt; inFlight = new HashMap&lt;&gt;();
+    final Map&lt;String, Integer&gt; receives = new HashMap&lt;&gt;();
+    final List&lt;Msg&gt; dlq = new ArrayList&lt;&gt;();
+    final int visibility, maxReceive;
+    long now = 0;
+
+    Queue(int visibility, int maxReceive) {
+      this.visibility = visibility;
+      this.maxReceive = maxReceive;
+    }
+
+    void send(Msg m) { ready.add(m); }
+
+    // The message is hidden, not removed. It returns if nobody deletes it.
+    Msg receive() {
+      expire();
+      Msg m = ready.poll();
+      if (m == null) return null;
+      receives.merge(m.id(), 1, Integer::sum);
+      inFlight.put(m.id(), m);
+      hiddenUntil.put(m.id(), now + visibility);
+      return m;
+    }
+
+    void delete(String id) {
+      inFlight.remove(id);
+      hiddenUntil.remove(id);
+    }
+
+    void expire() {
+      for (String id : new ArrayList&lt;&gt;(inFlight.keySet())) {
+        if (hiddenUntil.get(id) &gt; now) continue;
+        Msg m = inFlight.get(id);
+        delete(id);
+        if (receives.get(id) &gt;= maxReceive) dlq.add(m);
+        else ready.add(m);
+      }
+    }
+  }
+
+  static class Consumer {
+    final Set&lt;String&gt; seen = new HashSet&lt;&gt;();
+    int charged = 0;
+
+    void handle(Msg m) {
+      if (seen.add(m.id())) charged++;   // dedupe by message id
+    }
+  }</code></pre>
+
+<p>The listing omits <code>main</code>, which holds the checks. The run printed <code>receives 2, charged 1</code>: the first consumer crashed after charging and before deleting, the message came back after the timeout, and the second delivery did not charge again because the id was already in the consumer's set. It also printed <code>dlq holds bad</code>: a message that is received three times and never deleted goes to the dead-letter list instead of looping forever. In production the "seen" set is a table with a unique key on the message id (the same idea as section 8's idempotency table), because a set in memory dies with the process.</p>
+
+<p><b>How it is examined.</b> The usual prompts: "Orders must trigger payment, stock and an email. Design it on AWS and say what happens when the email provider is down for an hour." "A Lambda reading SQS processes the same message twice. Why, and what do you change?" "Lambda or containers for this API?" The model answer names the delivery promise at each hop (at-least-once everywhere), makes each consumer idempotent, sets a DLQ and an alarm, and states the limit that bites (visibility timeout against function timeout, payload size, concurrency). <b>SDE-2 vs SDE-3:</b> an SDE-2 answer connects the pieces and mentions retries and a DLQ. An SDE-3 answer adds the numbers: the visibility timeout against the function's timeout, reserved concurrency to protect the database, partial batch response, the cold-start cost on the synchronous path only, and a cost comparison of functions and containers for the stated load. A Staff answer also says what would make it change the design: a strict-order requirement, a throughput the queue type cannot give, or a team that cannot operate a dozen small functions.</p>
+
+
+<h2>10. DynamoDB data modelling</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff</p>
+
+<p>Section 3 chose a store family and section 5 partitioned data; DynamoDB is the case where the two meet, because the key you pick decides both where an item lives and which questions you can ask cheaply. Interviewers like it since a bad key is a bad design, and the cost shows up as throttling, not as a compile error. All limits here are from the DynamoDB Developer Guide pages in the sources, read on 16 December 2026.</p>
+
+<h3>Start from the questions, not the entities</h3>
+
+<p>The guide's own rule is that you should not start designing a schema "until you know the questions it will need to answer". In a relational design you model the entities, normalise, and write queries later. In DynamoDB you list the access patterns first (each with its keys, its frequency and whether it must be strongly consistent) and then derive the keys. The guide asks for three facts about the workload: size, shape and velocity of the data.</p>
+
+<h3>Keys, item collections, Query and Scan</h3>
+
+<p>A table's primary key is either a partition key alone or a partition key plus a sort key. The partition key value is hashed to pick a partition; the sort key orders items inside it. All items with the same partition key form an item collection, stored together in sort-key order. That is the useful part: <code>Query</code> reads one item collection, can ask for a sort-key condition (equals, a range with <code>between</code>, or <code>begins_with</code>), and can return results in either order. <code>GetItem</code> needs the whole primary key. <code>Scan</code> reads the whole table and filters afterwards; filtering does not reduce the capacity it reads. Use it for one-off jobs, not for a user-facing path.</p>
+
+<p>Numbers to carry: an item is at most 400 KB, attribute names included; a partition key value is 1 to 2,048 bytes and a sort key value 1 to 1,024 bytes; a Query or Scan returns at most 1 MB per call and you continue with <code>LastEvaluatedKey</code>; <code>BatchGetItem</code> takes 100 items or 16 MB and <code>BatchWriteItem</code> 25 put or delete requests or 16 MB. A 400 KB cap means an unbounded list belongs in many items under one partition key, not in one growing item.</p>
+
+<h3>Secondary indexes: GSI and LSI</h3>
+
+<p>A secondary index gives the same data a second key. Pick between the two by what the table below says; the entries are from the guide's own comparison.</p>
+
+<table>
+<thead><tr><th></th><th>Global secondary index</th><th>Local secondary index</th></tr></thead>
+<tbody>
+<tr><td>Keys</td><td>Any partition key and optional sort key</td><td>Same partition key as the table, a different sort key</td></tr>
+<tr><td>Reads</td><td>Eventually consistent only</td><td>Eventually or strongly consistent</td></tr>
+<tr><td>Size limit</td><td>None</td><td>10 GB per partition key value</td></tr>
+<tr><td>Created</td><td>Any time; can be deleted</td><td>At table creation only; cannot be deleted</td></tr>
+<tr><td>Throughput</td><td>Its own settings; index writes cost capacity</td><td>Shares the table's</td></tr>
+<tr><td>Per table</td><td>20 by default (adjustable)</td><td>5 (not adjustable)</td></tr>
+</tbody>
+</table>
+
+<p>The practical rule is that a GSI is the normal answer to "I need to look this up by something else", and an LSI is rare because of the 10 GB cap and because you cannot add one later (author's judgement). Project only the attributes the index query needs, since every index write costs throughput.</p>
+
+<h3>Single-table design, and when not to</h3>
+
+<p>Single-table design puts several entity types in one table, with keys built so one Query returns what one screen needs: a customer and their orders share a partition key. The guide supports the idea ("maintain as few tables as possible") and names exceptions: high-volume time series data, and datasets with very different access patterns. The gain is fewer round trips, because related items sit together. The cost is that the table is unreadable to anyone who did not design it, ad-hoc analytics is hard, and a changed access pattern can mean a data migration. Choose it when the access patterns are known and stable and latency matters; choose several tables when the patterns are unclear, when teams own different entities, or when you export to analytics all day (author's judgement).</p>
+
+<h3>A worked example: orders for customers</h3>
+
+<p>Here is the method on an invented shop. The interview move is to write the patterns down and derive the table, not the reverse.</p>
+
+<div class="example"><span class="tag">INVENTED example · orders table</span>
+<p>Access patterns: (1) get a customer's profile; (2) list a customer's orders, newest first; (3) list a customer's orders in a date range; (4) get one order with its lines; (5) list every order in status PLACED, oldest first, for the packing team. Keys: a customer is <code>PK = CUST#id</code>; the profile has <code>SK = PROFILE</code>; an order summary has <code>SK = ORDER#date#orderId</code>, so a sort-key range gives patterns 2 and 3 and a reverse read gives newest first; an order's lines live in their own collection, <code>PK = ORDER#orderId</code> with <code>SK = LINE#n</code>, for pattern 4. Pattern 5 needs a different key, so one GSI: <code>GSI1PK = STATUS#status</code>, <code>GSI1SK = date</code>.</p></div>
+
+<p>The same design as items. Every row is one item; a dash means the attribute is absent, so the item does not appear in that index.</p>
+
+<table>
+<thead><tr><th>PK</th><th>SK</th><th>GSI1PK</th><th>GSI1SK</th><th>Other attributes</th></tr></thead>
+<tbody>
+<tr><td>CUST#c1</td><td>PROFILE</td><td>-</td><td>-</td><td>name Asha</td></tr>
+<tr><td>CUST#c1</td><td>ORDER#2026-11-03#o-1001</td><td>STATUS#SHIPPED</td><td>2026-11-03</td><td>total, status</td></tr>
+<tr><td>CUST#c1</td><td>ORDER#2026-11-20#o-1002</td><td>STATUS#PLACED</td><td>2026-11-20</td><td>total, status</td></tr>
+<tr><td>CUST#c1</td><td>ORDER#2026-12-05#o-1003</td><td>STATUS#PLACED</td><td>2026-12-05</td><td>total, status</td></tr>
+<tr><td>ORDER#o-1003</td><td>LINE#1</td><td>-</td><td>-</td><td>pen x2</td></tr>
+<tr><td>ORDER#o-1003</td><td>LINE#2</td><td>-</td><td>-</td><td>ink x1</td></tr>
+</tbody>
+</table>
+
+<figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="Three item collections. Partition CUST#c1 holds PROFILE and three ORDER items sorted by date; a Query with begins_with ORDER# returns the three orders, newest first if read in reverse. Partition ORDER#o-1003 holds LINE#1 and LINE#2. The index collection STATUS#PLACED holds the placed orders sorted by date."><rect class="fa" x="10" y="10" width="170" height="26" rx="3"/><text x="95" y="27" text-anchor="middle">PK CUST#c1</text><rect class="fl" x="10" y="40" width="170" height="24"/><text x="18" y="56">PROFILE</text><rect class="fl" x="10" y="64" width="170" height="24"/><text x="18" y="80">ORDER#2026-11-03#o-1001</text><rect class="fl" x="10" y="88" width="170" height="24"/><text x="18" y="104">ORDER#2026-11-20#o-1002</text><rect class="fl" x="10" y="112" width="170" height="24"/><text x="18" y="128">ORDER#2026-12-05#o-1003</text><text x="10" y="156">begins_with ORDER#</text><text x="10" y="172">newest first = read backwards</text><rect class="fa" x="195" y="10" width="170" height="26" rx="3"/><text x="280" y="27" text-anchor="middle">PK ORDER#o-1003</text><rect class="fl" x="195" y="40" width="170" height="24"/><text x="203" y="56">LINE#1  pen x2</text><rect class="fl" x="195" y="64" width="170" height="24"/><text x="203" y="80">LINE#2  ink x1</text><text x="195" y="156">begins_with LINE#</text><text x="195" y="172">one order, one partition</text><rect class="fa" x="380" y="10" width="170" height="26" rx="3"/><text x="465" y="27" text-anchor="middle">GSI1 STATUS#PLACED</text><rect class="fl" x="380" y="40" width="170" height="24"/><text x="388" y="56">2026-11-20 o-1002</text><rect class="fl" x="380" y="64" width="170" height="24"/><text x="388" y="80">2026-12-05 o-1003</text><text x="380" y="156">oldest first for packing</text><text x="380" y="172">eventually consistent</text></svg><figcaption>Figure 12.11. The orders example as item collections: each box is one sort-key-ordered collection, and each pattern reads exactly one.</figcaption></figure>
+
+<p>Say the weak spot before the interviewer does. <code>STATUS#PLACED</code> is one index partition key for every placed order of every customer, so a busy shop sends all its status writes to one place. The next section fixes that.</p>
+
+<h3>Hot partitions and write sharding</h3>
+
+<p>A single partition can take only so much traffic, so one popular key throttles however much capacity the table has. The guide's remedy is write sharding: add a suffix to the key. A random suffix (for example a date plus a number from 1 to 200) spreads writes, but a read must now Query every suffix and merge. A calculated suffix (a hash of the order id modulo 200, plus 1) lets you still <code>GetItem</code> by order id, though listing a day's orders still needs all 200 queries. For the status index, shard it: <code>STATUS#PLACED#17</code>, and the packing team reads the shards in parallel. State the trade: write spread bought with read fan-out.</p>
+
+<h3>Writes that must not collide</h3>
+
+<p>A conditional write succeeds only if a condition on the item holds; otherwise it fails with <code>ConditionalCheckFailedException</code>. The guide's example has two users update a price; without a condition the second write silently wins and the first update is lost, and with the condition <code>Price = :currval</code> the second fails. That is optimistic locking: read the item, remember a version or a value, write with a condition that it is unchanged, and retry on failure. A version number attribute is the usual form of the same idea (author's judgement). The guide notes a conditional write is idempotent when the condition checks the attribute being changed, so a retry after a timeout is safe. A failed condition still consumes write capacity. The same guide separates this from an atomic counter: an <code>UpdateItem</code> that adds one is not idempotent, so a retry can overcount; where that cannot be tolerated, use a conditional update.</p>
+
+<p>For several items at once there are transactions. <code>TransactWriteItems</code> is all or nothing across at most 100 unique items and 4 MB, with one action per item, and it is idempotent when you pass a client token (valid for 10 minutes after the request finishes; the same token with different parameters is rejected). Transactions cost two reads or writes per item, cannot use indexes, and the all-or-nothing rule holds within the Region where the write was made, not across the Regions of a global table. Reach for them to move money between two items or to claim a unique value, not as the default write.</p>
+
+<h3>TTL, Streams, capacity</h3>
+
+<p>TTL expires items on a timestamp attribute stored as a Number in Unix epoch seconds. Deletion happens "typically within a few days after their expiration", costs no write throughput, and expired items can still be read until removed, so filter on the timestamp when reading. TTL deletes show up in a stream, flagged as service deletions. Streams are the item-level change log, kept for up to 24 hours, each record appearing exactly once, in order per item and not across the partition; view types are KEYS_ONLY, NEW_IMAGE, OLD_IMAGE and NEW_AND_OLD_IMAGES. Lambda processes each shard in order. Streams are the clean way to feed a search index or an outbox-style relay from the table itself (compare section 8).</p>
+
+<p>On capacity, the guide calls on-demand mode "the default and recommended throughput option for most DynamoDB workloads": pay per request, no capacity planning. Provisioned mode is for "steady workloads with predictable growth": you set reads and writes per second and are charged for what you provision, not what you use. One read capacity unit is one strongly consistent read a second (or two eventually consistent) for an item up to 4 KB; one write capacity unit is one write a second up to 1 KB; transactional operations cost double. Switching from provisioned to on-demand is allowed four times in 24 hours. Global tables, which copy a table across Regions, are covered in the next section.</p>
+
+<h3>The key model in code</h3>
+
+<p>The program models a table as a sorted map per partition key, a second sorted map for the index, and runs the five patterns of the worked example. It is a model of the access shapes, not of DynamoDB's storage or consistency, and it has no capacity or 1 MB paging.</p>
+
+<pre><code>import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class Ddb {
+  record Item(String pk, String sk, String gsiPk, String gsiSk,
+              String data) {}
+
+  // A partition key picks the partition; the sort key orders inside it.
+  static class Table {
+    final Map&lt;String, TreeMap&lt;String, Item&gt;&gt; base = new TreeMap&lt;&gt;();
+    final Map&lt;String, TreeMap&lt;String, Item&gt;&gt; gsi = new TreeMap&lt;&gt;();
+
+    void put(Item it) {
+      base.computeIfAbsent(it.pk(), k -&gt; new TreeMap&lt;&gt;()).put(it.sk(), it);
+      if (it.gsiPk() != null)
+        gsi.computeIfAbsent(it.gsiPk(), k -&gt; new TreeMap&lt;&gt;())
+            .put(it.gsiSk() + "|" + it.pk(), it);
+    }
+
+    Item get(String pk, String sk) {
+      TreeMap&lt;String, Item&gt; part = base.get(pk);
+      return part == null ? null : part.get(sk);
+    }
+
+    // Query: one partition, sort key begins_with a prefix.
+    List&lt;Item&gt; beginsWith(String pk, String prefix, boolean newestFirst) {
+      TreeMap&lt;String, Item&gt; part = base.getOrDefault(pk, new TreeMap&lt;&gt;());
+      List&lt;Item&gt; out = new ArrayList&lt;&gt;();
+      String end = prefix + Character.MAX_VALUE;
+      out.addAll(part.subMap(prefix, end).values());
+      if (newestFirst) Collections.reverse(out);
+      return out;
+    }
+
+    // Query: one partition, sort key between two values (inclusive).
+    List&lt;Item&gt; between(String pk, String lo, String hi) {
+      TreeMap&lt;String, Item&gt; part = base.getOrDefault(pk, new TreeMap&lt;&gt;());
+      return new ArrayList&lt;&gt;(part.subMap(lo, true, hi, true).values());
+    }
+
+    // Query on the index: same idea, different keys.
+    List&lt;Item&gt; index(String gsiPk) {
+      return new ArrayList&lt;&gt;(
+          gsi.getOrDefault(gsiPk, new TreeMap&lt;&gt;()).values());
+    }
+  }
+
+  static Item order(String cust, String date, String id, String status) {
+    return new Item("CUST#" + cust, "ORDER#" + date + "#" + id,
+        "STATUS#" + status, date, id);
+  }</code></pre>
+
+<p>The listing omits <code>main</code>, which loads the items of the table above and checks each pattern. The run printed <code>orders 3, range 2, placed 3</code>: three orders for customer c1 with the newest first, two of them in November, and three PLACED orders in the index, oldest first, across both customers. The check on the profile row matters too: the <code>ORDER#</code> prefix keeps the profile out of the order list, which is the reason sort keys carry a type prefix.</p>
+
+<p><b>How it is examined.</b> "Design the DynamoDB table for an order system." "Why is this query slow, and why is the table throttling at a tenth of its capacity?" "How do you stop two users overwriting each other?" The answer order is stable: access patterns, then keys, then indexes, then the failure modes (hot key, collision), then capacity mode. The trap is to design the entities first and bolt patterns on later; the second trap is a GSI per pattern with no thought for write cost. <b>SDE-2 vs SDE-3:</b> an SDE-2 answer gets a working key design and a GSI. An SDE-3 answer lists the patterns with rates, spots the hot index key and shards it, uses conditional writes for collisions, says what a transaction costs, and states which patterns the design cannot serve without a Scan or a new index. A Staff answer also says when DynamoDB is the wrong tool: ad-hoc queries, joins, and reporting belong in another store fed from a stream.</p>
+
+
+<h2>11. Multi-region and disaster recovery</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff</p>
+
+<p>Replication in section 4 kept copies inside a region of the world; this section is what you do when the whole Region can be lost, and what it costs to be ready. The senior skill here is not naming a technology. It is stating how much downtime and data loss the business accepts, pricing each step down, and stopping at the cheapest design that meets the target. The strategy names and the traffic options below are from the AWS whitepaper "Disaster recovery of workloads on AWS" (the page "Disaster recovery options in the cloud"), read on 16 December 2026.</p>
+
+<h3>RPO and RTO</h3>
+
+<p>Two numbers define the target, and every design question hangs on them. The recovery point objective (RPO) is how much data you can afford to lose, measured as time: an RPO of 5 minutes means the last 5 minutes of writes may be gone. The recovery time objective (RTO) is how long the service may be down before it is back. They are set per system by the business, not by engineers, and they can differ per component: checkout may need an RTO of minutes while the recommendations page can wait a day. Name them first in an answer; a design with no RPO and RTO has no way to be judged.</p>
+
+<h3>The four strategies</h3>
+
+<p>The whitepaper lists four, from cheap and simple to costly and complex. The table gives each with the whitepaper's own description of what runs in the recovery Region; the cost and recovery columns are ranks, because the whitepaper's chart gives ranges and your numbers depend on your system.</p>
+
+<table>
+<thead><tr><th>Strategy</th><th>What is in the recovery Region</th><th>Recovery time</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Backup and restore</td><td>Backups of data, copied across Regions; infrastructure is redeployed from code</td><td>Longest</td><td>Lowest</td></tr>
+<tr><td>Pilot light</td><td>Data replicated and live; core infrastructure provisioned; app servers off</td><td>Long</td><td>Low</td></tr>
+<tr><td>Warm standby</td><td>A scaled-down but fully working copy that can take traffic at reduced capacity</td><td>Short</td><td>Medium</td></tr>
+<tr><td>Multi-site active/active</td><td>A full copy that serves traffic all the time</td><td>Near zero</td><td>Highest</td></tr>
+</tbody>
+</table>
+
+<figure class="fig"><svg viewBox="0 0 560 222" role="img" aria-label="Four boxes rise like stairs from left to right: backup and restore, pilot light, warm standby, multi-site active/active. An arrow below runs left to right, labelled more cost and complexity, shorter recovery."><defs><marker id="h18n3" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="130" width="125" height="46" rx="3"/><text x="72" y="150" text-anchor="middle">Backup and restore</text><text x="72" y="166" text-anchor="middle">data copies only</text><rect class="fl" x="150" y="100" width="125" height="46" rx="3"/><text x="212" y="120" text-anchor="middle">Pilot light</text><text x="212" y="136" text-anchor="middle">data on, servers off</text><rect class="fl" x="290" y="70" width="125" height="46" rx="3"/><text x="352" y="90" text-anchor="middle">Warm standby</text><text x="352" y="106" text-anchor="middle">scaled-down copy runs</text><rect class="fa" x="430" y="40" width="125" height="46" rx="3"/><text x="492" y="60" text-anchor="middle">Active/active</text><text x="492" y="76" text-anchor="middle">full copy serves</text><text x="10" y="22">The recovery Region, in four steps</text><polyline class="ac" points="10,196 552,196" marker-end="url(#h18n3)"/><text x="280" y="214" text-anchor="middle" style="fill:#1e3bd4;">more cost and complexity, shorter recovery</text></svg><figcaption>Figure 12.12. The four AWS disaster recovery strategies placed on one scale: each step up buys a shorter recovery with more money and more moving parts.</figcaption></figure>
+
+<p>Three distinctions the whitepaper makes are worth repeating. Pilot light versus warm standby: pilot light cannot process requests until you take an action first (switch servers on, scale up), whereas warm standby can handle traffic at reduced capacity at once. Hot standby is a full-size passive copy; active/active serves traffic from every Region, which makes it the most complex and costly option and brings the recovery time to near zero for most disasters. And a data disaster, such as corruption or a bad delete, still needs backups: replication copies the damage, and the recovery point is then before the disaster was found, never zero.</p>
+
+<h3>Data across Regions</h3>
+
+<p>The data store decides how good the numbers can be. The whitepaper lists asynchronous cross-Region replication for S3, RDS read replicas, Aurora global databases and DynamoDB global tables. Asynchronous means the recovery Region is behind by the replication lag, so RPO is not zero. For Aurora it quotes a typical replication latency under a second and a promotion of a secondary Region to read and write in less than a minute; for an ordinary RDS read replica it says promotion takes a few minutes and includes a reboot.</p>
+
+<p>For active/active the whitepaper names three write strategies. Write global: all writes go to one Region and another is promoted if it fails. Write local: writes go to the nearest Region, as DynamoDB global tables allow, with "last writer wins" reconciling concurrent updates. Write partitioned: each key (a user id, say) has one home Region, which avoids conflicts. Reads are usually "read local", from the nearest Region. After a failover, a reader may see data a little older than the last write it saw, because the Region it lands in was behind; a design should decide whether that matters (the answer for a bank balance is yes).</p>
+
+<p>DynamoDB global tables offer two modes, and the guide describes the trade. In the default eventual-consistency mode (MREC) writes replicate asynchronously and concurrent updates to an item resolve by last writer wins; choose it for lower write latency when you can accept an RPO above zero. In the strong-consistency mode (MRSC) a write is copied to at least one other Region before it succeeds and reads are strongly consistent across Regions, so RPO is zero for acknowledged writes, at the price of cross-Region latency on every write. The guide gives the table a 99.999% availability SLA. A global table cannot change mode in place, and DynamoDB's transactions are atomic only inside the Region of the write.</p>
+
+<p>Last writer wins is the part to demonstrate. It is simple and convergent, and it drops updates: two Regions change different parts of the same item at nearly the same time, the later timestamp wins as a whole, and the other change vanishes with no error. The remedies are to give each item one home Region, to model changes as separate items or as appends that merge (a set of cart lines, not one cart blob), or to use a data type that merges by design. Compare section 8, "Clocks": last-write-wins on wall-clock time also depends on clocks that disagree.</p>
+
+<h3>Failover: detecting, switching, and the DNS caveat</h3>
+
+<p>Failover has two parts: noticing and switching. The whitepaper is cautious about doing both automatically. Recovery time and recovery point will be above zero even with the best setup, so if you fail over on a false alarm you pay for loss you did not need; manually started failover is therefore common, with every step scripted so that starting it is "like the push of a button". It also separates the data plane (serving traffic) from the control plane (configuring things) and advises that failover use only data plane operations, because those are designed for higher availability. Its examples: Route 53 health checks with DNS failover are a data plane operation, while changing record weights is a control plane operation and less dependable in a crisis; Route 53 Application Recovery Controller gives health checks that act as on/off switches you flip with a scripted call. It also notes that restoring from backup and scaling out through Auto Scaling are control plane dependencies, which is why it suggests scheduled test restores.</p>
+
+<p>The DNS caveat: a DNS answer can be cached by resolvers and clients, so after you change where a name points, some users keep going to the old address for a while, up to the record's TTL and sometimes longer. A short TTL narrows this window and does not close it (see chapter 12, "2. Networking for design" for how DNS caching works). The whitepaper's alternative is AWS Global Accelerator, whose static anycast addresses avoid "caching issues that can occur with DNS systems", although its manual traffic dials are a control plane operation. For a Staff answer, say both and what each costs.</p>
+
+<h3>Residency, cost, and testing</h3>
+
+<p>Data residency is a design input: which Regions may hold which data decides which Regions can be a recovery site at all. Check the rule that applies to your data and your sector with the legal team and write it as a constraint on the design. This book does not summarise any specific rule, because a design round needs you to know that the constraint exists, not to quote it.</p>
+
+<p>Cost is the Staff conversation. The ladder is not a single choice per company; it is a choice per service. A reasonable pattern (author's judgement): the payments path on warm standby or active/active, the catalogue on pilot light, the internal reporting on backup and restore, each justified by what an hour of that outage costs. Price it from the invented numbers you are given, and do not forget the recurring cost of keeping the copy running and the people cost of testing it.</p>
+
+<p>Testing is part of the design, not a follow-up. The whitepaper says to "regularly assess and test" the strategy so you have confidence in invoking it, and says that for active/active the test is about how the workload reacts to losing a Region: is traffic routed away, can the other Regions carry all of it. A game day is a planned drill in which you really cut a Region off or fail over and time it against the RTO. AWS Fault Injection Service can simulate Region isolation for DynamoDB global tables by pausing replication to and from a replica.</p>
+
+<h3>Last writer wins, run on two Regions</h3>
+
+<p>The program models two replicas that each accept a write before replication catches up. Each write is a whole cart with a timestamp. The merge rule is "higher timestamp replaces". It is a model of the rule, not of DynamoDB's internals.</p>
+
+<pre><code>import java.util.ArrayList;
+import java.util.List;
+
+public class Lww {
+  record Cart(String items, String coupon, long ts) {}
+  record Write(String to, Cart value) {}
+
+  // One Region's copy. Whole-item last-writer-wins: higher ts replaces.
+  static class Replica {
+    final String name;
+    Cart cart = new Cart("", "", 0);
+    final List&lt;Write&gt; outbox = new ArrayList&lt;&gt;();
+
+    Replica(String name) { this.name = name; }
+
+    void write(Cart c) {
+      apply(c);
+      outbox.add(new Write(name, c));     // shipped to the peer later
+    }
+
+    void apply(Cart incoming) {
+      if (incoming.ts() &gt; cart.ts()) cart = incoming;
+    }
+  }
+
+  static void replicate(Replica from, Replica to) {
+    for (Write w : from.outbox) to.apply(w.value());
+    from.outbox.clear();
+  }
+
+  public static void main(String[] args) {
+    Replica mumbai = new Replica("ap-south-1");
+    Replica sing = new Replica("ap-southeast-1");
+
+    // Both Regions take a write before replication catches up.
+    mumbai.write(new Cart("pen", "", 100));       // adds an item
+    sing.write(new Cart("", "DIWALI", 101));      // adds a coupon
+    replicate(mumbai, sing);
+    replicate(sing, mumbai);
+
+    // The Regions agree...
+    if (!mumbai.cart.equals(sing.cart)) throw new AssertionError("diverged");
+    // ...but one update is gone.
+    if (!mumbai.cart.items().isEmpty()) throw new AssertionError("kept pen");
+    if (!mumbai.cart.coupon().equals("DIWALI"))
+      throw new AssertionError("coupon");
+
+    // Order of arrival does not matter: the same winner either way.
+    Replica x = new Replica("x");
+    x.apply(new Cart("", "DIWALI", 101));
+    x.apply(new Cart("pen", "", 100));
+    if (!x.cart.equals(mumbai.cart)) throw new AssertionError("order");
+
+    // Fix 1 (sketch): all writes for one cart go to one home Region.
+    Replica home = new Replica("home");
+    home.write(new Cart("pen", "", 100));
+    home.write(new Cart("pen", "DIWALI", 101));   // sees the pen first
+    if (!home.cart.items().equals("pen")) throw new AssertionError("home");
+    System.out.println("after merge: items='" + mumbai.cart.items()
+        + "' coupon=" + mumbai.cart.coupon());
+  }
+}</code></pre>
+
+<p>The run printed <code>after merge: items='' coupon=DIWALI</code>. Both Regions agree, which is the good news; and the item the Mumbai Region added is gone, which is the cost. The checks also show the merge gives the same winner whatever order the two writes arrive in. The last block is a sketch of the fix of a single home Region for a cart: with one place taking the writes, the second write starts from the first and keeps the pen.</p>
+
+<p><b>How it is examined.</b> "Your service must survive a Region outage. What do you build?" "What are your RPO and RTO, and what would it cost to halve them?" "Two Regions both accept writes for a user. What breaks?" The outline: ask for RPO and RTO per component; pick a strategy for each; say how data replicates and what the lag means for RPO; state the write rule and its conflict behaviour; say how traffic switches and who decides; say how you test it. <b>By level:</b> an SDE-2 answer knows RPO, RTO and read replicas in another Region, and can say why a backup in the same Region is not enough. An SDE-3 answer designs warm standby end to end: replication, scripted failover, health checks, and the stale-read problem after failover. A Staff answer argues the cost, picks tiers per service, names the data-corruption case that replication cannot fix, and brings up residency and the test plan unprompted. <b>The trap:</b> saying "active/active" without saying how writes conflict.</p>
+
+
+<h2>12. Event sourcing and CQRS</h2>
+
+<p class="for">For: SDE-3, Staff</p>
+
+<p>Two patterns that are named together and get confused in interviews. Event sourcing is a way to store data. CQRS is a way to split a model. Each works without the other, and the most useful thing a candidate can say about both is when not to use them. The definitions and cautions below are from Martin Fowler's articles "Event Sourcing" (12 December 2005) and "CQRS" (14 July 2011), and from Microsoft's Azure Architecture Center pages on the two patterns (page dates 25 September and 11 October 2026), all read on 16 December 2026.</p>
+
+<h3>Event sourcing</h3>
+
+<p>Fowler's one-line definition is to "capture all changes to an application state as a sequence of events". Instead of storing the current balance and overwriting it, you store what happened: account opened, 500 deposited, 120 withdrawn. The log of events is the record of truth; the current state is derived by replaying it. The Azure page calls this an append-only store that "acts as the system of record", with each entity having its own ordered stream of events, and calls rebuilding state from the stream rehydration.</p>
+
+<p>What you get. A full history and audit trail without a separate audit table. The ability to rebuild state at any past moment, or to rebuild after a bug: Fowler says "we can discard the application state completely and rebuild it by re-running the events". Events with business meaning: "two seats were reserved" tells you more than "remaining seats changed to 42", which is why the Azure page advises designing events around intent. And cheap writes, since appends avoid update-in-place locking.</p>
+
+<p>What it costs, and this is the interview content. Mistakes in events are permanent: you never edit an event, you append a compensating one (a cancellation after a reservation), and a bug that wrote bad events leaves them in the store. Event shapes change over time, so you plan versioning: tolerate unknown fields, put a version on each event, and upcast, meaning transform an old version into the current shape when it is read, leaving the stored event unchanged; rewriting history in place is the last resort. Replay gets slow as a stream grows, so you take snapshots: a serialised state at event N, after which you load the snapshot and replay only the later events. The Azure page is explicit that a snapshot is an optimisation and the stream stays the source of truth, and that you can regenerate snapshots from it. Side effects need care: Fowler warns that external systems "don't know the difference between real processing and replays", so replaying an event that sent an email sends it again, and the fix is to put such systems behind a gateway that knows whether it is a replay. Personal data is a problem because the log is immutable and deletion laws may apply; the Azure page suggests keeping personal data outside the events and referencing it, or encrypting it with a per-subject key and deleting the key.</p>
+
+<p>Two more facts to carry. Concurrency is handled with optimistic checks: append the new event only if the stream is still at the version you read, and if it is not, reload and retry (the Azure page describes this). And an event store is not a message broker: the same page says Kafka-style brokers typically lack per-entity stream queries and optimistic concurrency, and work well as a way to distribute events but not as the store. Fowler's own list of drawbacks is short and honest: many find the style awkward, and it is "very hard to retrofit these patterns onto a system that wasn't built with Event Sourcing".</p>
+
+<h3>CQRS</h3>
+
+<p>CQRS stands for Command Query Responsibility Segregation. The idea is "a different model to update information than the model you use to read information". A command expresses an intent ("book a room") and changes state; a query returns data and changes nothing. The write side holds the rules and invariants. The read side holds views shaped for the screens that read them, with no business logic. The Azure page lists the reasons: reads and writes often have different scaling needs and different shapes, and one model serving both gets complicated. It describes two levels. In the simple one, two models share one database. In the larger one, the read side is a separate store, fed by events from the write side, which is where the cost sits: the two stores must be kept in step, and the read side is eventually consistent, so a user can read stale data right after a write.</p>
+
+<p>Fowler is blunt: "for most systems CQRS adds risky complexity", many systems "fit a CRUD mental model, and so should be done in that style", and you "should be very cautious about using CQRS". The Azure page agrees that it may not suit a domain with simple rules or plain CRUD screens.</p>
+
+<h3>How they relate, and when each works alone</h3>
+
+<p>CQRS without event sourcing: the write side is an ordinary relational database, and read models are built from change events or a replica. Event sourcing without CQRS: you store events and build state by replaying them per request, which works while streams are short and queries are by entity. They combine well, because the event store is a natural write model, and every projection is just a function over the event stream. That also gives CQRS its best trick: the stream lets you rebuild a projection, or add a new one that did not exist when the events were written, by replaying history. The Azure page lists the cost of the pair: eventual consistency, a different design approach, and view generation that can take significant time, which snapshots reduce.</p>
+
+<p>Eventual consistency is the answer to "what does the user see right after clicking". Options, none free: read your own write from the write side for a moment, return the new version number and let the client wait for the view to reach it, or accept the delay and say so in the interface. Projections must also be idempotent because delivery to them is at least once: the Azure page suggests tracking the last processed sequence number per consumer and skipping duplicates.</p>
+
+<h3>The outbox, again</h3>
+
+<p>Getting events from the write side to the projections and to other services reliably is the dual-write problem: you must not save the state and publish the event as two separate steps that can half-succeed. That is the transactional outbox, taught with a runnable SQL example in chapter 12, "8. Distributed-systems questions", and the Azure CQRS page recommends it for the same reason, with an idempotent consumer on the other side. In a pure event-sourced system the event store plays the outbox role: appending the event is the save, and a relay reads the new events from the store.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 208" role="img" aria-label="A command goes to an aggregate, which appends events to an append-only event store. The event store feeds two projections, an orders view and a balance view, which a query reads. A second arrow shows the event store replaying events back to the aggregate to rebuild its state. A note says projections lag the store, so the read side is eventually consistent."><defs><marker id="h18n4" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="h18n5" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fl" x="10" y="45" width="75" height="40" rx="3"/><text x="47" y="62" text-anchor="middle">Command</text><text x="47" y="77" text-anchor="middle">intent</text><rect class="fl" x="110" y="45" width="85" height="40" rx="3"/><text x="152" y="62" text-anchor="middle">Aggregate</text><text x="152" y="77" text-anchor="middle">checks rules</text><rect class="fa" x="220" y="45" width="95" height="40" rx="3"/><text x="267" y="62" text-anchor="middle">Event store</text><text x="267" y="77" text-anchor="middle">append-only</text><rect class="fl" x="345" y="15" width="105" height="30" rx="3"/><text x="397" y="34" text-anchor="middle">Orders view</text><rect class="fl" x="345" y="85" width="105" height="30" rx="3"/><text x="397" y="104" text-anchor="middle">Balance view</text><rect class="fl" x="480" y="45" width="70" height="40" rx="3"/><text x="515" y="62" text-anchor="middle">Query</text><text x="515" y="77" text-anchor="middle">read only</text><polyline class="ln" points="85,65 108,65" marker-end="url(#h18n4)"/><polyline class="ln" points="195,65 218,65" marker-end="url(#h18n4)"/><polyline class="ln" points="315,60 343,32" marker-end="url(#h18n4)"/><polyline class="ln" points="315,70 343,98" marker-end="url(#h18n4)"/><polyline class="ln" points="450,30 478,58" marker-end="url(#h18n4)"/><polyline class="ln" points="450,100 478,72" marker-end="url(#h18n4)"/><polyline class="ac" points="267,85 267,140 152,140 152,87" marker-end="url(#h18n5)"/><text x="210" y="157" text-anchor="middle" style="fill:#1e3bd4;">replay to rebuild state</text><text x="280" y="190" text-anchor="middle">The views lag the store: the read side is eventually consistent.</text></svg><figcaption>Figure 12.13. Event sourcing with CQRS: commands decide against rebuilt state and append events; projections are built from the events and serve queries.</figcaption></figure>
+
+<h3>When not to use them</h3>
+
+<p>The Azure event sourcing page says plainly that "for most systems and most parts of a system, traditional data management is sufficient". It lists where the pattern may not suit: plain CRUD with no need for audit, replay or history; prototypes and short-lived systems; systems that need real-time consistency between writes and views; mostly static reference data; and teams without experience of event-driven systems. It also says migrating to or from event sourcing is costly. A good design uses it on the part that earns it, such as a payment ledger or an order pipeline, and keeps ordinary CRUD for profiles and settings. The interview move is to propose a CRUD design first and add the event log only for the one bounded context that needs history.</p>
+
+<h3>An event-sourced account in code</h3>
+
+<p>The program models one account with a sealed interface of events as records, a state that folds events, an append-only log with a version check, a snapshot, and a projection built only from events. It is in memory and single-threaded; it has no upcasting, serialisation or persistence.</p>
+
+<pre><code>import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Es {
+  sealed interface Event permits Opened, Deposited, Withdrawn {}
+  record Opened(String account) implements Event {}
+  record Deposited(long paise) implements Event {}
+  record Withdrawn(long paise) implements Event {}
+
+  record State(boolean open, long balance, int version) {
+    static final State EMPTY = new State(false, 0, 0);
+
+    State apply(Event e) {
+      return switch (e) {
+        case Opened o -&gt; new State(true, 0, version + 1);
+        case Deposited d -&gt; new State(open, balance + d.paise(), version + 1);
+        case Withdrawn w -&gt; new State(open, balance - w.paise(), version + 1);
+      };
+    }
+  }
+
+  record Snapshot(State state, int upTo) {}
+
+  static class Store {
+    final List&lt;Event&gt; log = new ArrayList&lt;&gt;();   // append-only
+    Snapshot snap = new Snapshot(State.EMPTY, 0);
+    int replayed;                       // events folded, for the test
+
+    // Optimistic concurrency: append only if nobody wrote since we read.
+    void append(Event e, int expectedVersion) {
+      if (log.size() != expectedVersion)
+        throw new IllegalStateException("version " + log.size());
+      log.add(e);
+    }
+
+    State load() {
+      State s = snap.state();
+      for (int i = snap.upTo(); i &lt; log.size(); i++) {
+        s = s.apply(log.get(i));
+        replayed++;
+      }
+      return s;
+    }
+
+    void takeSnapshot() { snap = new Snapshot(load(), log.size()); }
+  }
+
+  // Command side: decide from current state, then append an event.
+  static void withdraw(Store st, long paise) {
+    State s = st.load();
+    if (s.balance() &lt; paise) throw new IllegalArgumentException("funds");
+    st.append(new Withdrawn(paise), s.version());
+  }
+
+  // Query side: a projection built only from events.
+  static Map&lt;String, Long&gt; totalsByKind(List&lt;Event&gt; log) {
+    Map&lt;String, Long&gt; m = new HashMap&lt;&gt;();
+    for (Event e : log) {
+      if (e instanceof Deposited d) m.merge("in", d.paise(), Long::sum);
+      if (e instanceof Withdrawn w) m.merge("out", w.paise(), Long::sum);
+    }
+    return m;
+  }</code></pre>
+
+<p>The listing omits <code>main</code>, which holds the checks. The run printed <code>balance 48005, full replay 103 events, snapshot replay 1, in/out 60005/12000</code>. The checks cover these facts: a refused withdrawal writes no event; a stale writer's append is rejected; a full replay folds 103 events while a replay from the snapshot folds 1 and reaches the same balance; and the read model of totals is rebuilt from the log alone.</p>
+
+<p><b>How it is examined.</b> "Design the ledger for a wallet and explain how you would audit it." "A support agent needs the order history as of last Tuesday." "Why not just add an audit table?" "Would you use event sourcing here?" The strong answer sets the requirement (history, audit, rebuild) before the pattern, explains replay and snapshots, says how a schema change is handled, and names the cost: eventual consistency in the read side, permanent mistakes, personal data. <b>SDE-3 vs Staff:</b> an SDE-3 answer explains event sourcing and CQRS correctly and separately, with the outbox or the event store as the reliable hand-off. A Staff answer says which part of the system should use them and which should not, how projections are versioned and rebuilt without downtime, and what the team needs to be able to operate it. <b>The trap:</b> proposing both patterns for a CRUD problem because they sound senior.</p>
+
+
+<h2>13. Rapid-fire drill</h2>
+
+<p>Forty-one questions in chapter order. Cover the answers, say yours aloud, then check.</p>
 
 <ol>
 <li><b>Three services in series, each 99.9% available?</b> About 99.7%, because 0.999 cubed is 0.997.</li>
@@ -643,6 +1166,17 @@ SELECT count(*) FROM outbox WHERE sent_at IS NULL;</code></pre>
 <li><b>What can a vector clock show that a Lamport clock cannot?</b> That two events were concurrent.</li>
 <li><b>When is a Raft entry committed?</b> When the leader that created it has it on a majority; an earlier term's entry commits only behind one from the current term.</li>
 <li><b>Step 3 of a saga fails?</b> Compensate steps 2 and 1, in that order, retrying until done.</li>
+<li><b>A worker handles an SQS message and dies before deleting it. What happens?</b> The message reappears after the visibility timeout and is delivered again, so the consumer must be idempotent.</li>
+<li><b>SNS or EventBridge to send one event to three known consumers?</b> SNS with one SQS queue per consumer: simple fan-out, and each queue keeps its message while a consumer is down. EventBridge when consumers pick events by content or the trigger is a schedule.</li>
+<li><b>Lambda or containers for a steady, busy service?</b> Containers on ECS usually, since the instances stay busy; Lambda for bursty or idle-most-of-the-day work. Do the sums with the real traffic.</li>
+<li><b>Why design a DynamoDB table from access patterns?</b> Keys decide where an item lives and which questions are cheap. Write the queries first, then derive PK, SK and indexes.</li>
+<li><b>GSI or LSI?</b> A GSI has any key, can be added later, and reads are eventually consistent. An LSI shares the partition key, must exist at table creation, caps a collection at 10 GB, and can read strongly consistent.</li>
+<li><b>How do you stop two writers overwriting one DynamoDB item?</b> A conditional write: update only if the version (or the value read) is unchanged, and retry on failure.</li>
+<li><b>RPO or RTO?</b> RPO is how much data you can lose, as time. RTO is how long you can be down.</li>
+<li><b>Pilot light or warm standby?</b> Pilot light has data replicated but app servers off, so you must act before it serves. Warm standby is a scaled-down working copy that takes traffic at once.</li>
+<li><b>What goes wrong with last-writer-wins across Regions?</b> Replicas converge, but the later timestamp replaces the whole item and the other update is silently lost. Fix with one home Region per key or by merging appends.</li>
+<li><b>What does event sourcing give you and cost you?</b> Gives a full history and a rebuildable state. Costs permanent mistakes (append a compensating event), versioning, replay time (snapshots), and eventual consistency on reads.</li>
+<li><b>Do CQRS and event sourcing need each other?</b> No. CQRS works over a plain database and event sourcing works with one model. They pair well because projections can be rebuilt from the event log; use neither for plain CRUD.</li>
 </ol>
 
 <h2 class="src">Sources</h2>
@@ -682,4 +1216,34 @@ SELECT count(*) FROM outbox WHERE sent_at IS NULL;</code></pre>
 <li>Google, The Site Reliability Workbook, "Alerting on SLOs", sre.google/workbook/alerting-on-slos/, read 26 Nov 2026.</li>
 <li>W3C, "Trace Context" Recommendation, w3.org/TR/trace-context/, read 26 Nov 2026.</li>
 <li>IETF httpapi working group, "The Idempotency-Key HTTP Header Field", draft-ietf-httpapi-idempotency-key-header-09, 21 Nov 2026, datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/, read 15 Dec 2026 (a draft: 422 for the same key with a different body).</li>
+<li>AWS, Lambda Developer Guide, "Lambda quotas", docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html, read 16 Dec 2026.</li>
+<li>AWS, Lambda Developer Guide, "Invoking Lambda functions" and "Invoking a Lambda function asynchronously", docs.aws.amazon.com/lambda/latest/dg/lambda-invocation.html, read 16 Dec 2026.</li>
+<li>AWS, Lambda Developer Guide, "Handling errors and retries for asynchronous invocation", docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html, read 16 Dec 2026.</li>
+<li>AWS, Lambda Developer Guide, "Configuring reserved and provisioned concurrency", docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html, read 16 Dec 2026.</li>
+<li>AWS, Lambda Developer Guide, "Understanding the Lambda execution environment lifecycle", docs.aws.amazon.com/lambda/latest/dg/lambda-runtime-environment.html, read 16 Dec 2026.</li>
+<li>AWS, Lambda Developer Guide, "Using Lambda with Amazon SQS", docs.aws.amazon.com/lambda/latest/dg/with-sqs.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon SQS Developer Guide, "Quotas related to messages", docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon SQS Developer Guide, "Amazon SQS visibility timeout", docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon SQS Developer Guide, "Amazon SQS queue types", docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-queue-types.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon SQS Developer Guide, "Amazon SQS short and long polling", docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-short-and-long-polling.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon SQS Developer Guide, "Using dead-letter queues in Amazon SQS", docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon SNS Developer Guide, "Amazon SQS queues as subscribers", docs.aws.amazon.com/sns/latest/dg/sns-sqs-as-subscriber.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon EventBridge User Guide, "What is Amazon EventBridge?" and "Amazon EventBridge event patterns", docs.aws.amazon.com/eventbridge/latest/userguide/eb-what-is.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon ECS Developer Guide, "AWS Fargate for Amazon ECS", docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Constraints in Amazon DynamoDB" and "Service quotas", docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "NoSQL design for DynamoDB", docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-general-nosql-design.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Improving data access with secondary indexes", docs.aws.amazon.com/amazondynamodb/latest/developerguide/SecondaryIndexes.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Using write sharding to distribute workloads evenly", docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Working with items" (conditional writes), docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Transactions" (TransactWriteItems), docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Time to Live (TTL)", docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Change data capture with DynamoDB Streams", docs.aws.amazon.com/amazondynamodb/latest/developerguide/Streams.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "DynamoDB throughput capacity" (capacity modes), docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon DynamoDB Developer Guide, "Global tables: how it works", docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html, read 16 Dec 2026.</li>
+<li>AWS Whitepaper, "Disaster recovery of workloads on AWS", section "Disaster recovery options in the cloud", docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html, read 16 Dec 2026.</li>
+<li>AWS, Amazon Route 53 Developer Guide, "Configuring DNS failover" (overview only), docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover.html, read 16 Dec 2026.</li>
+<li>Martin Fowler, "Event Sourcing", 12 Dec 2005, martinfowler.com/eaaDev/EventSourcing.html, read 16 Dec 2026.</li>
+<li>Martin Fowler, "CQRS", 14 Jul 2011, martinfowler.com/bliki/CQRS.html, read 16 Dec 2026.</li>
+<li>Microsoft, Azure Architecture Center, "Event Sourcing pattern", page updated 25 Sep 2026, learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing, read 16 Dec 2026.</li>
+<li>Microsoft, Azure Architecture Center, "CQRS pattern", page updated 11 Oct 2026, learn.microsoft.com/en-us/azure/architecture/patterns/cqrs, read 16 Dec 2026.</li>
 </ol></div>
