@@ -1,0 +1,374 @@
+<!-- title: The HLD casebook: more (web) | blurb: Material moved out of the PDF in edition 8.3, kept for the website: Design 21's order state machine in Java, a FIX codec, and FIX message by message with sequence numbers and reconnects. -->
+
+<p class="lede">Chapter 13's Design 21, the stock brokerage, keeps the design in the same shape as the others. The depth behind its first two deep dives lives here: the order state machine as code, and FIX itself. The company ids, symbols and numbers are invented.</p>
+
+<h2>Design 21: the order state machine in Java</h2>
+<p>Each state maps to a FIX OrdStatus(39) value, and each report carries an ExecType(150) that says why it was sent.</p>
+<table><thead><tr><th>Our state</th><th>OrdStatus(39)</th><th>ExecType(150)</th><th>What moved it</th></tr></thead><tbody>
+<tr><td>PENDING_NEW</td><td>A</td><td>A</td><td>We accepted the order and sent it; the exchange has not answered. Set by us, before the ack</td></tr>
+<tr><td>NEW</td><td>0</td><td>0</td><td>The exchange acknowledged it</td></tr>
+<tr><td>PARTIALLY_FILLED</td><td>1</td><td>F (Trade)</td><td>A fill that leaves quantity open</td></tr>
+<tr><td>FILLED</td><td>2</td><td>F (Trade)</td><td>CumQty reached OrderQty</td></tr>
+<tr><td>PENDING_CANCEL</td><td>6</td><td>6</td><td>A cancel request is out; not yet confirmed</td></tr>
+<tr><td>PENDING_REPLACE</td><td>E</td><td>E</td><td>An amend is out; not yet confirmed</td></tr>
+<tr><td>CANCELED</td><td>4</td><td>4</td><td>Cancelled, by request or by the exchange</td></tr>
+<tr><td>REJECTED</td><td>8</td><td>8</td><td>The exchange refused it</td></tr>
+<tr><td>EXPIRED</td><td>C</td><td>C</td><td>A day order reached the end of the day</td></tr>
+</tbody></table>
+<p>The codes are from the FIX 4.4 dictionary (read 16 Dec 2026). Whether a given venue sends Pending New (A) before the ack is its own choice; the OMS holds PENDING_NEW from the moment it sends either way. Four rules make the machine safe.</p>
+<ul>
+<li><b>Pending states exist because the answer is not instant.</b> A cancel request does not cancel anything. The FIX specification says a Pending Cancel status "does not indicate that the order has been canceled", and a cancel is accepted only if the order can be pulled without executing. Between your request and the answer, the order can still fill. So fills must be legal in PENDING_CANCEL and PENDING_REPLACE, and a fill that completes the order wins: the cancel is then rejected as too late.</li>
+<li><b>Status precedence.</b> When more than one status applies, FIX reports the highest-precedence one, and Pending Cancel and Pending Replace outrank Filled, Partially Filled and New. An order that is partly filled with a cancel pending reports 39=6, not 39=1. Your OMS must keep CumQty and LeavesQty separately from the status, because the status no longer tells you whether there were fills.</li>
+<li><b>Quantity arithmetic.</b> In general OrderQty = CumQty + LeavesQty. The exceptions are the orders that ended without filling: for a cancelled, expired or rejected order LeavesQty may be 0. An amend carries the total intended quantity, including what is already executed, so it is never "the new open quantity", and an amend to a quantity at or below CumQty makes no sense.</li>
+<li><b>Illegal transitions throw.</b> A fill before the ack, an ack after a reject, a fill after a cancel is confirmed, a cancel of a filled order: each is a bug in us or in the venue, and it must be loud, logged and sent to a queue for a human, not silently ignored. The one exception is a duplicate ExecID, which is ignored on purpose (chapter 13, Design 21, deep dive 3).</li>
+</ul>
+<p>The first Java listing is the machine, with the arithmetic and the dedupe. Its checks cover a partial fill, a duplicate, a fill during a pending cancel, a cancel confirmed, an amend, an exchange-side cancel and every illegal move named above.</p>
+<pre>
+import java.util.HashSet;
+import java.util.Set;
+
+public class Oms {
+  enum Status {
+    PENDING_NEW, NEW, PARTIALLY_FILLED, FILLED,
+    PENDING_CANCEL, PENDING_REPLACE, CANCELED, REJECTED, EXPIRED;
+
+    boolean terminal() {
+      return this == FILLED || this == CANCELED
+          || this == REJECTED || this == EXPIRED;
+    }
+    boolean open() {
+      return this == NEW || this == PARTIALLY_FILLED;
+    }
+    boolean working() {
+      return open() || this == PENDING_CANCEL || this == PENDING_REPLACE;
+    }
+  }
+
+  static class Order {
+    final String clOrdId;
+    long qty;
+    long cumQty;
+    Status status = Status.PENDING_NEW;
+    private Status before;
+    private final Set&lt;String&gt; seenExecIds = new HashSet&lt;&gt;();
+
+    Order(String clOrdId, long qty) {
+      if (qty &lt;= 0) throw new IllegalArgumentException("qty");
+      this.clOrdId = clOrdId;
+      this.qty = qty;
+    }
+
+    long leavesQty() {
+      return status.terminal() &amp;&amp; status != Status.FILLED
+          ? 0 : qty - cumQty;
+    }
+
+    private void need(boolean ok, String what) {
+      if (!ok) {
+        throw new IllegalStateException(what + " in " + status);
+      }
+    }
+
+    void ack() {
+      need(status == Status.PENDING_NEW, "ack");
+      status = Status.NEW;
+    }
+    void reject() {
+      need(status == Status.PENDING_NEW, "reject");
+      status = Status.REJECTED;
+    }
+    void expire() {
+      need(status.open(), "expire");
+      status = Status.EXPIRED;
+    }
+    void cancelRequested() {
+      need(status.open(), "cancel request");
+      before = status;
+      status = Status.PENDING_CANCEL;
+    }
+    /** A requested cancel is done, or the exchange cancelled it itself. */
+    void canceled() {
+      need(status.working(), "canceled");
+      status = Status.CANCELED;
+    }
+    void replaceRequested() {
+      need(status.open(), "replace request");
+      before = status;
+      status = Status.PENDING_REPLACE;
+    }
+    void replaced(long newTotalQty) {
+      need(status == Status.PENDING_REPLACE, "replaced");
+      need(newTotalQty &gt; cumQty, "replace to &lt;= cum");
+      qty = newTotalQty;
+      status = cumQty &gt; 0 ? Status.PARTIALLY_FILLED : Status.NEW;
+    }
+    void cancelOrReplaceRejected() {
+      need(status == Status.PENDING_CANCEL
+          || status == Status.PENDING_REPLACE, "cancel reject");
+      status = before;
+    }
+
+    /** Returns false for a duplicate ExecID: nothing changes. */
+    boolean fill(String execId, long lastQty) {
+      need(status.working(), "fill");
+      if (!seenExecIds.add(execId)) return false;
+      if (lastQty &lt;= 0 || lastQty &gt; qty - cumQty) {
+        seenExecIds.remove(execId);
+        throw new IllegalArgumentException("overfill " + lastQty);
+      }
+      cumQty += lastQty;
+      if (cumQty == qty) {
+        status = Status.FILLED;
+      } else if (status == Status.NEW) {
+        status = Status.PARTIALLY_FILLED;
+      } // a pending cancel or replace stays pending while fills arrive
+      return true;
+    }
+  }
+
+  static void mustThrow(Runnable r, String why) {
+    try {
+      r.run();
+    } catch (IllegalStateException | IllegalArgumentException e) {
+      return;
+    }
+    throw new AssertionError("no exception: " + why);
+  }
+
+  public static void main(String[] args) {
+    Order o = new Order("C-1", 100);
+    o.ack();
+    o.fill("E1", 30);
+    if (o.status != Status.PARTIALLY_FILLED || o.cumQty != 30
+        || o.leavesQty() != 70) throw new AssertionError("partial");
+    if (o.fill("E1", 30)) throw new AssertionError("dup applied");
+    if (o.cumQty != 30) throw new AssertionError("dup changed cum");
+    o.cancelRequested();
+    o.fill("E2", 20); // fills still arrive while the cancel is pending
+    if (o.status != Status.PENDING_CANCEL || o.cumQty != 50) {
+      throw new AssertionError("fill during pending cancel");
+    }
+    o.canceled();
+    if (o.leavesQty() != 0 || o.cumQty != 50) {
+      throw new AssertionError("canceled");
+    }
+    mustThrow(() -&gt; o.fill("E3", 1), "fill after cancel");
+    mustThrow(o::ack, "ack after cancel");
+
+    Order p = new Order("C-2", 10);
+    mustThrow(() -&gt; p.fill("X", 1), "fill before ack");
+    p.ack();
+    p.replaceRequested();
+    p.replaced(25);
+    if (p.qty != 25 || p.status != Status.NEW) {
+      throw new AssertionError("replace");
+    }
+    p.fill("E1", 25);
+    if (p.status != Status.FILLED || p.leavesQty() != 0) {
+      throw new AssertionError("filled");
+    }
+    mustThrow(p::cancelRequested, "cancel a filled order");
+    mustThrow(() -&gt; new Order("C-3", 5).canceled(), "cancel before ack");
+
+    Order h = new Order("C-7", 5); // exchange cancels at a market halt
+    h.ack();
+    h.fill("E1", 2);
+    h.canceled();
+    if (h.status != Status.CANCELED || h.leavesQty() != 0) {
+      throw new AssertionError("unsolicited cancel");
+    }
+    Order r = new Order("C-4", 5);
+    r.reject();
+    mustThrow(r::ack, "ack after reject");
+    Order s = new Order("C-5", 5);
+    s.ack();
+    s.cancelRequested();
+    s.cancelOrReplaceRejected();
+    if (s.status != Status.NEW) throw new AssertionError("back to NEW");
+    s.expire();
+    mustThrow(() -&gt; s.fill("E1", 1), "fill after expiry");
+    Order t = new Order("C-6", 5);
+    t.ack();
+    mustThrow(() -&gt; t.fill("E1", 6), "overfill");
+    if (t.cumQty != 0) throw new AssertionError("overfill applied");
+  }
+}
+</pre>
+<p>Run it with <code>java --source 21 Oms.java</code>. It prints nothing when every check holds, and throws an <code>AssertionError</code> when one fails.</p>
+
+<h2>Design 21: FIX, message by message</h2>
+<p><b>What it is.</b> FIX is the Financial Information eXchange protocol, looked after by the FIX Trading Community, which describes itself as an independent, non-profit, industry-driven standards body. It is text, not binary: a message is a list of <code>tag=value</code> fields. The FIX session layer specification (June 2020) splits it in two. The <b>session layer</b> delivers an ordered, gap-free stream of messages between two parties: logon, heartbeats, sequence numbers, resend. The <b>application layer</b> is the business: orders, execution reports, cancels. Recovery of business meaning is the application's job, not the session's: the session only makes sure you know which messages you missed.</p>
+<p><b>A plain statement about reality.</b> FIX is the common language of the industry, but exchanges also publish their own native, often binary, APIs, and which protocol a broker uses on a given route is specific to the exchange and the member. For example, NSE's capital-market trading protocol document describes its own binary message format over TCP/IP, not FIX. So read this section as how a FIX-style session works and how an OMS must treat it. The same ideas (sequence numbers, a stateful session, execution reports, idempotent handling) appear in the native protocols; the tags and the names change.</p>
+
+<h3>The wire format</h3>
+<p>Each field is <code>tag=value</code> followed by one SOH byte, the control character 0x01. A real message is unreadable in a terminal because SOH does not print, so every FIX document, and the listing below, shows it as <code>|</code>. In the code it is the Java character <code>'\u0001'</code>. A message looks like this (the display form, from the listing's own output):</p>
+<pre>
+8=FIX.4.4|9=126|35=D|49=BROKER1|56=NSEGW|34=2|52=20261216-04:15:00.123|
+11=C-1001|55=INFY|54=1|38=10|40=2|44=1500.50|59=0|60=20261216-04:15:00|
+10=204|
+</pre>
+<p>It is one line on the wire; it is broken here to fit the page. The company ids and the symbol are invented.</p>
+<table><thead><tr><th>Tag</th><th>Name</th><th>Rule</th></tr></thead><tbody>
+<tr><td>8</td><td>BeginString</td><td>First field. Names the version, such as FIX.4.4 (the session spec also lists FIXT.1.1)</td></tr>
+<tr><td>9</td><td>BodyLength</td><td>Second field. Counts octets from after the SOH that ends tag 9 up to and including the SOH that ends the field just before tag 10</td></tr>
+<tr><td>35</td><td>MsgType</td><td>Third field. D is a new order, 8 an execution report, 0 a heartbeat</td></tr>
+<tr><td>49 / 56</td><td>SenderCompID / TargetCompID</td><td>Who sent it, who it is for</td></tr>
+<tr><td>34</td><td>MsgSeqNum</td><td>The message's number in this session, from 1, one more each time</td></tr>
+<tr><td>52</td><td>SendingTime</td><td>When it was sent, in UTC</td></tr>
+<tr><td>10</td><td>CheckSum</td><td>Last field. Three characters: the sum of every octet before tag 10, modulo 256, zero-padded. Its SOH ends the message</td></tr>
+</tbody></table>
+<p>BodyLength and CheckSum are how a receiver notices a damaged message at all. Change one byte in transit and the checksum no longer matches; drop or add one and the length is wrong. The receiver must not act on such a message. The listing below builds both and rejects every corruption it tries.</p>
+<pre>
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class Fix {
+  static final char SOH = '\u0001';
+
+  // Body = every field after 9= and before 10=, each ending in SOH.
+  static String encode(String msgType, String sender, String target,
+                       int seq, String sendingTime, List&lt;String[]&gt; app) {
+    StringBuilder b = new StringBuilder();
+    b.append("35=").append(msgType).append(SOH);
+    b.append("49=").append(sender).append(SOH);
+    b.append("56=").append(target).append(SOH);
+    b.append("34=").append(seq).append(SOH);
+    b.append("52=").append(sendingTime).append(SOH);
+    for (String[] f : app) {
+      b.append(f[0]).append('=').append(f[1]).append(SOH);
+    }
+    String body = b.toString();
+    int len = body.getBytes(StandardCharsets.US_ASCII).length;
+    String head = "8=FIX.4.4" + SOH + "9=" + len + SOH;
+    String pre = head + body;
+    return pre + "10=" + checksum(pre) + SOH;
+  }
+
+  static String checksum(String s) {
+    int sum = 0;
+    byte[] raw = s.getBytes(StandardCharsets.US_ASCII);
+    for (byte x : raw) {
+      sum += x &amp; 0xFF;
+    }
+    return String.format("%03d", sum % 256);
+  }
+
+  static Map&lt;String, String&gt; decode(String msg) {
+    int tail = msg.lastIndexOf(SOH + "10=");
+    if (tail &lt; 0 || !msg.endsWith("" + SOH) || msg.length() - tail != 8) {
+      throw new IllegalArgumentException("no trailer");
+    }
+    String pre = msg.substring(0, tail + 1);
+    String want = msg.substring(tail + 4, tail + 7);
+    if (!checksum(pre).equals(want)) {
+      throw new IllegalArgumentException("bad CheckSum(10)");
+    }
+    Map&lt;String, String&gt; m = new LinkedHashMap&lt;&gt;();
+    for (String f : msg.split("" + SOH)) {
+      int eq = f.indexOf('=');
+      if (eq &lt;= 0) throw new IllegalArgumentException("bad field " + f);
+      m.put(f.substring(0, eq), f.substring(eq + 1));
+    }
+    var keys = new ArrayList&lt;&gt;(m.keySet());
+    if (!keys.get(0).equals("8") || !keys.get(1).equals("9")) {
+      throw new IllegalArgumentException("8 and 9 must come first");
+    }
+    int start = msg.indexOf(SOH, msg.indexOf(SOH) + 1) + 1;
+    if (Integer.parseInt(m.get("9")) != tail + 1 - start) {
+      throw new IllegalArgumentException("bad BodyLength(9)");
+    }
+    return m;
+  }
+
+  static boolean rejects(String msg) {
+    try {
+      decode(msg);
+      return false;
+    } catch (IllegalArgumentException e) {
+      return true;
+    }
+  }
+
+  public static void main(String[] args) {
+    List&lt;String[]&gt; app = List.of(
+        new String[] {"11", "C-1001"}, new String[] {"55", "INFY"},
+        new String[] {"54", "1"}, new String[] {"38", "10"},
+        new String[] {"40", "2"}, new String[] {"44", "1500.50"},
+        new String[] {"59", "0"}, new String[] {"60", "20261216-04:15:00"});
+    String msg = encode("D", "BROKER1", "NSEGW", 2,
+        "20261216-04:15:00.123", app);
+    Map&lt;String, String&gt; m = decode(msg);
+    if (!m.get("35").equals("D") || !m.get("11").equals("C-1001")
+        || !m.get("44").equals("1500.50") || !m.get("34").equals("2")) {
+      throw new AssertionError("round trip");
+    }
+    // BodyLength counts from after 9=..SOH to the SOH before 10=.
+    int bodyLen = Integer.parseInt(m.get("9"));
+    int start = msg.indexOf(SOH, msg.indexOf(SOH) + 1) + 1;
+    if (bodyLen != msg.lastIndexOf(SOH + "10=") + 1 - start) {
+      throw new AssertionError("BodyLength");
+    }
+    if (m.get("10").length() != 3) throw new AssertionError("CheckSum");
+    // Corrupt one byte of the price: the checksum no longer matches.
+    String bad = msg.replace("44=1500.50", "44=1500.51");
+    if (!rejects(bad)) throw new AssertionError("corruption accepted");
+    // Wrong BodyLength with a recomputed (correct) checksum is rejected.
+    String pre = msg.replace("9=" + bodyLen, "9=" + (bodyLen + 1));
+    int t = pre.lastIndexOf(SOH + "10=");
+    String fixed = pre.substring(0, t + 1) + "10="
+        + checksum(pre.substring(0, t + 1)) + SOH;
+    if (!rejects(fixed)) throw new AssertionError("bad length accepted");
+    if (!rejects("8=FIX.4.4" + SOH)) throw new AssertionError("short");
+    System.out.println(msg.replace(SOH, '|'));
+  }
+}
+</pre>
+<p>Run it with <code>java --source 21 Fix.java</code>. It prints the message above, then throws if a corrupted checksum, a wrong BodyLength or a short message is accepted. The listing treats the message as ASCII, as the session spec's definition of the counted octets assumes.</p>
+
+<h3>Session messages</h3>
+<table><thead><tr><th>MsgType</th><th>Name</th><th>Used for</th></tr></thead><tbody>
+<tr><td>A</td><td>Logon</td><td>Start the session. Carries HeartBtInt(108), may carry ResetSeqNumFlag(141) and NextExpectedMsgSeqNum(789)</td></tr>
+<tr><td>0</td><td>Heartbeat</td><td>"I am alive". Sent when nothing else has been sent for the heartbeat interval; also the answer to a TestRequest, echoing its TestReqID(112)</td></tr>
+<tr><td>1</td><td>TestRequest</td><td>"Are you there?". Sent when nothing at all has been received for the interval</td></tr>
+<tr><td>2</td><td>ResendRequest</td><td>"I missed messages BeginSeqNo(7) to EndSeqNo(16)". EndSeqNo 0 means everything after BeginSeqNo</td></tr>
+<tr><td>3</td><td>Reject</td><td>A message that is well-formed on the wire but wrong at the session level</td></tr>
+<tr><td>4</td><td>SequenceReset</td><td>With GapFillFlag(123)=Y and NewSeqNo(36): "skip ahead; do not resend those"</td></tr>
+<tr><td>5</td><td>Logout</td><td>End the session, in an orderly way</td></tr>
+</tbody></table>
+
+<h3>Application messages and the fields that matter</h3>
+<table><thead><tr><th>MsgType</th><th>Name</th><th>Direction</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>D</td><td>NewOrderSingle</td><td>to exchange</td><td>Place an order</td></tr>
+<tr><td>8</td><td>ExecutionReport</td><td>from exchange</td><td>Every answer about an order: ack, fill, cancel confirmed, reject, expired</td></tr>
+<tr><td>F</td><td>OrderCancelRequest</td><td>to exchange</td><td>Cancel the whole remaining quantity</td></tr>
+<tr><td>G</td><td>OrderCancelReplaceRequest</td><td>to exchange</td><td>Amend an order</td></tr>
+<tr><td>9</td><td>OrderCancelReject</td><td>from exchange</td><td>"I did not cancel or amend it", with a reason</td></tr>
+<tr><td>H</td><td>OrderStatusRequest</td><td>to exchange</td><td>"What is the state of this order?"; answered with an ExecutionReport</td></tr>
+</tbody></table>
+<table><thead><tr><th>Tag</th><th>Name</th><th>What to remember</th></tr></thead><tbody>
+<tr><td>11</td><td>ClOrdID</td><td>The id we choose for each request. A cancel or amend gets a new one</td></tr>
+<tr><td>41</td><td>OrigClOrdID</td><td>On F and G: the ClOrdID of the order's most recent non-rejected request. The ClOrdID chain is a list; keep it</td></tr>
+<tr><td>37</td><td>OrderID</td><td>The id the other side gives the order. Do not use it as ours</td></tr>
+<tr><td>17</td><td>ExecID</td><td>The id of this one report. The dedupe key</td></tr>
+<tr><td>39</td><td>OrdStatus</td><td>Where the order is now (table above)</td></tr>
+<tr><td>150</td><td>ExecType</td><td>Why this report was sent: a new ack, a trade, a cancel, a reject</td></tr>
+<tr><td>54, 38, 44, 40</td><td>Side, OrderQty, Price, OrdType</td><td>1 buy, 2 sell; the quantity; the limit price; 1 market, 2 limit</td></tr>
+<tr><td>14, 151, 6</td><td>CumQty, LeavesQty, AvgPx</td><td>Filled so far, still open, average fill price</td></tr>
+</tbody></table>
+<p>Two points catch people. First, an amend's OrderQty is the new <i>total</i> quantity, including what has already filled. Second, an execution report is the only message that tells you anything about an order: a new order does not return "OK", it returns, later, a report with 150=0. Until it arrives you are in PENDING_NEW.</p>
+
+<h3>Sequence numbers, gaps and reconnects</h3>
+<p>The session spec calls its model optimistic: there is no acknowledgement of each message. Instead, each side numbers what it sends, 1, 2, 3, and keeps two counters: the next number it will send, and the next number it expects to receive. A gap is how a loss is found. The rules, from the specification:</p>
+<ul>
+<li><b>Number higher than expected.</b> A message was missed. Send a ResendRequest for the gap. Process what comes, then the resent messages.</li>
+<li><b>Number lower than expected, and not marked as a possible duplicate.</b> Something is badly wrong: send a Logout and end the session. Do not process it.</li>
+<li><b>Resent messages</b> keep their original MsgSeqNum and carry PossDupFlag(43)=Y, with OrigSendingTime(122) set to the original time. The receiver must work out whether it already processed that message. For us that is the ExecID check.</li>
+<li><b>Session messages are not resent.</b> A heartbeat or logon from an hour ago has no value. Instead the sender answers with a SequenceReset in gap fill mode (GapFillFlag=Y, NewSeqNo=n), which means "numbers up to n are filled; carry on from n". A sender may also gap-fill over application messages it no longer wants to resend, such as old orders.</li>
+<li><b>Heartbeats.</b> If nothing has been sent for the heartbeat interval, send a Heartbeat. If nothing has been received for the interval, send a TestRequest and wait a bit longer than one interval (the spec suggests a threshold of 1.2 to 2.0 intervals). No answer: send a Logout and drop the connection.</li>
+<li><b>Reconnect.</b> Open the transport, send Logon. Both sides compare numbers, ask for what they missed, and the exchange replays. A session may be agreed to run for a trading day, with a scheduled reset (a Logon with ResetSeqNumFlag=Y and number 1) at a time both sides agree. When and how the numbers reset is a rule between you and the counterparty.</li>
+</ul>
+<figure class="fig"><svg viewBox="0 0 560 330" role="img" aria-label="FIX session sequence between the broker and the exchange gateway: logon exchange, a new order, an acknowledgement, a partial fill, a fill, and heartbeats, each with its sequence number"><defs><marker id="b19m42w" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#14171f"/></marker><marker id="b19m42aw" viewBox="0 0 8 6" refX="7" refY="3" markerWidth="8" markerHeight="6" orient="auto"><path d="M0,0 L8,3 L0,6 z" fill="#1e3bd4"/></marker></defs><rect class="fa" x="40" y="8" width="140" height="30" rx="3"/><text x="110" y="27" text-anchor="middle" style="fill:#fff">Broker (initiator)</text><rect class="fl" x="380" y="8" width="160" height="30" rx="3"/><text x="460" y="27" text-anchor="middle">Exchange gateway</text><line class="ln" x1="110" y1="38" x2="110" y2="322"/><line class="ln" x1="460" y1="38" x2="460" y2="322"/><polyline class="ln" points="110,62 460,62" marker-end="url(#b19m42w)"/><text x="285" y="56" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Logon 35=A 34=1 108=30</text><polyline class="ac" points="460,92 110,92" marker-end="url(#b19m42aw)"/><text x="285" y="86" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Logon 35=A 34=1</text><polyline class="ln" points="110,126 460,126" marker-end="url(#b19m42w)"/><text x="285" y="120" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">NewOrderSingle 35=D 34=2 11=C-1001</text><polyline class="ac" points="460,156 110,156" marker-end="url(#b19m42aw)"/><text x="285" y="150" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ExecReport 35=8 34=2 150=0 39=0</text><polyline class="ac" points="460,186 110,186" marker-end="url(#b19m42aw)"/><text x="285" y="180" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ExecReport 34=3 150=F 39=1 14=4 17=X1</text><polyline class="ac" points="460,216 110,216" marker-end="url(#b19m42aw)"/><text x="285" y="210" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">ExecReport 34=4 150=F 39=2 14=10 17=X2</text><polyline class="ac" points="460,252 110,252" marker-end="url(#b19m42aw)"/><text x="285" y="246" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Heartbeat 35=0 34=5</text><polyline class="ln" points="110,282 460,282" marker-end="url(#b19m42w)"/><text x="285" y="276" text-anchor="middle" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">Heartbeat 35=0 34=3</text><text x="285" y="312" text-anchor="middle">each side numbers its own messages from 1</text></svg><figcaption>Figure A19.1. An invented session, not a capture. Each direction has its own sequence counter, so the broker's heartbeat is its third message and the exchange's is its fifth. The execution reports carry the ExecIDs that the OMS stores to drop a duplicate.</figcaption></figure>
+<p>The session can be perfect and the OMS still be wrong: the session tells you a message was lost, not what an order's state is. Chapter 13's deep dive 3 picks up from there.</p>

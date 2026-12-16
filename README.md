@@ -57,7 +57,7 @@ file names (edition 7 moved five files).
 | 10 | [The LLD casebook](https://loop-ready.pages.dev/learn/lld-casebook) | `lessons/ch17-lld-casebook.html` | |
 | 11 | [System design](https://loop-ready.pages.dev/learn/system-design) | `lessons/ch08-system-design.html` | `more/ch08-system-design-more.html` |
 | 12 | [HLD foundations](https://loop-ready.pages.dev/learn/hld-foundations) | `lessons/ch18-hld-foundations.html` | |
-| 13 | [The HLD casebook](https://loop-ready.pages.dev/learn/hld-casebook) | `lessons/ch19-hld-casebook.html` | |
+| 13 | [The HLD casebook](https://loop-ready.pages.dev/learn/hld-casebook) | `lessons/ch19-hld-casebook.html` | `more/ch19-hld-casebook-more.html` |
 | 14 | [The AI-allowed round](https://loop-ready.pages.dev/learn/ai-round) | `lessons/ch09-ai-round.html` | |
 | 15 | [The behavioural round](https://loop-ready.pages.dev/learn/behavioural) | `lessons/ch10-behavioural.html` | `more/ch10-behavioural-more.html` |
 | 16 | [The hiring manager round](https://loop-ready.pages.dev/learn/hiring-manager) | `lessons/ch11-hiring-manager.html` | |
