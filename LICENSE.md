@@ -1,6 +1,6 @@
 # Licence
 
-Copyright (c) 2026 Loop Ready and the contributors to this repository.
+Copyright (c) 2026 Harsh Gupta (Loop Ready) and the contributors to this repository.
 
 ## Text and figures: CC BY-NC-SA 4.0
 
