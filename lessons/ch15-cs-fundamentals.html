@@ -12,13 +12,13 @@
 <div class="callout"><span class="tag">In this chapter</span>
 <ul>
 <li><b>Operating systems:</b> processes and threads, scheduling, system calls, paging and the TLB, page faults and thrashing, deadlock, files and I/O.</li>
-<li><b>Concurrency theory:</b> races, mutex, semaphore and monitor, the bounded buffer, the Java memory model, CAS and atomics, thread pools.</li>
+<li><b>Concurrency theory:</b> races, mutex, semaphore and monitor, the bounded buffer, the Java memory model, CAS and atomics, thread pools., <code>CompletableFuture</code> and virtual threads.</li>
 <li><b>Databases:</b> keys, ER to tables, one table taken from 1NF to BCNF, ACID, every isolation anomaly, locking and MVCC, B+ tree indexes, query plans, SQL or NoSQL.</li>
 <li><b>SQL you write:</b> every join, GROUP BY and HAVING, subqueries, window functions, and the standard puzzles, each run in sqlite3 with its result.</li>
-<li><b>Networks:</b> layers, TCP and UDP, the handshake, flow and congestion control, DNS, HTTP/1.1 to 3, TLS 1.3, the URL question, cookies to OIDC, CORS, real-time and API styles.</li>
-<li><b>OOP and Java:</b> the four pillars, composition, interfaces, dispatch, equals and hashCode, immutability, strings, collections internals, exceptions, JVM memory and GC, and Spring Boot as it is probed.</li>
+<li><b>Networks:</b> layers, TCP and UDP, the handshake, flow and congestion control, DNS, HTTP/1.1 to 3, TLS 1.3, the URL question, cookies to OIDC, CORS, real-time and API styles, and API contracts (OpenAPI, backend-for-frontend, contract tests).</li>
+<li><b>OOP and Java:</b> the four pillars, composition, interfaces, dispatch, equals and hashCode, immutability, strings, collections internals, exceptions, JVM memory, GC, Spring Boot as it is probed, and Spring internals (the bean lifecycle, proxies, transactions, auto-configuration).</li>
 <li><b>Web security:</b> SQL injection run in sqlite3, XSS and CSP, CSRF, SSRF, password hashing, cookie flags and session fixation, secrets management, dependency scanning, rate limiting, input validation, penetration tests.</li>
-<li><b>Shipping code:</b> Git (merge, rebase, conflicts, revert, reset) run in a real repository, test levels and doubles, API versioning, Docker and Compose, Kubernetes and Helm, CI/CD with GitHub Actions, AWS, Terraform, Ansible, Prometheus, Grafana, ELK, auto scaling, and the Spring ORM, migrations and job queues.</li>
+<li><b>Shipping code:</b> Git (merge, rebase, conflicts, revert, reset) run in a real repository, test levels and doubles, API versioning, Docker and Compose, Kubernetes and Helm, CI/CD with GitHub Actions, AWS, Terraform, Ansible, Prometheus, Grafana, ELK, auto scaling, the Spring ORM, migrations and job queues, and testing in practice (TDD, JUnit 5, Mockito, feature flags).</li>
 </ul></div>
 
 <h2>How these questions are asked</h2>
@@ -450,6 +450,142 @@ task 7: rejected</pre>
 </tbody>
 </table>
 
+<h2>CompletableFuture and asynchronous Java</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff.</p>
+
+<p>A page that needs a profile, a list of orders and some offers makes three remote calls. Made one after another they cost the sum of the three; made together they cost the slowest. That is the whole reason this section exists. The questions are: how do you start the calls together, how do you wait for them, what happens when one fails or hangs, and whose threads do the work. The pools come from chapter 6, "The Java memory model, atomics and thread pools"; this section uses them.</p>
+
+<h3>From Future to CompletableFuture</h3>
+
+<p>A plain <code>Future</code> has one useful move: <code>get()</code>, which blocks until the answer arrives. You cannot say "when it is done, do this" without a thread sitting in <code>get()</code>. A <code>CompletableFuture</code> lets you attach the next step, so the thread is free until the result exists. It is a <code>Future</code> that you can also complete by hand, chain, combine and time out.</p>
+
+<p>Two factory methods start work: <code>supplyAsync</code> (returns a value) and <code>runAsync</code> (returns nothing). Each has two forms, with and without an executor, and the difference matters. The Java SE 21 API says that when you give no executor, the async methods use <code>ForkJoinPool.commonPool()</code>, or start a new thread per task if the common pool's parallelism is below two (Oracle, Java SE 21 API, "CompletableFuture", read 16 Dec 2026). The common pool is one pool shared by the whole JVM: the API for <code>ForkJoinPool</code> says it is used by any task not submitted to another pool explicitly, and that its threads are daemon threads, so they do not keep the JVM alive (Oracle, Java SE 21 API, "ForkJoinPool", read 16 Dec 2026).</p>
+
+<p>Here is the consequence, which is the author's judgement and not a measured result. The common pool is sized for CPU work. If your tasks sleep on a network call, a few of them can occupy every common-pool thread, and then everything else in the JVM that uses it (parallel streams, other futures) waits behind them. So: for CPU-bound steps the default is fine; for anything that blocks, pass your own executor as the second argument.</p>
+
+<h3>Chaining: thenApply, thenCompose, thenCombine</h3>
+
+<p>Three methods look alike and are asked about together. The test is what your function returns.</p>
+
+<table>
+<thead><tr><th>Method</th><th>Your function</th><th>Think of it as</th></tr></thead>
+<tbody>
+<tr><td><code>thenApply(f)</code></td><td>Takes the result, returns a plain value</td><td><code>map</code></td></tr>
+<tr><td><code>thenCompose(f)</code></td><td>Takes the result, returns another <code>CompletableFuture</code></td><td><code>flatMap</code></td></tr>
+<tr><td><code>thenCombine(other, f)</code></td><td>Takes both results once both are done</td><td>Join two independent calls</td></tr>
+</tbody>
+</table>
+
+<p>Use <code>thenCompose</code> when the second call needs the first answer (fetch the user, then fetch that user's orders). Using <code>thenApply</code> there gives you a <code>CompletableFuture&lt;CompletableFuture&lt;Orders&gt;&gt;</code>, which is the sign you wanted <code>thenCompose</code>. Use <code>thenCombine</code> when the two calls are independent and you only need both answers together. The <code>Async</code> variants of each (<code>thenApplyAsync</code>) run the step on an executor instead of on whichever thread completed the previous one.</p>
+
+<h3>Fan-out and fan-in</h3>
+
+<p>To start many calls and wait for all, start them first, then call <code>CompletableFuture.allOf(...)</code>. It returns a <code>CompletableFuture&lt;Void&gt;</code>: it carries no results, so you read each future yourself once it is done. If any of them completes exceptionally, the <code>allOf</code> future completes exceptionally with a <code>CompletionException</code> holding that cause. <code>anyOf</code> finishes when the first one does and returns an <code>Object</code>, so you cast. Figure 6.3 shows the shape of the listing below.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 205" role="img" aria-label="Fan-out and fan-in. A page method starts three calls at once on a pool named io: profile at 200 milliseconds, orders at 200 milliseconds which may fail, and offers at 2 seconds which is cut at 300 milliseconds. An allOf step waits for all three and then builds the page.">
+<defs><marker id="c15cf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<rect class="fl" x="15" y="72" width="110" height="44"/>
+<text x="70" y="90" text-anchor="middle">page() starts</text>
+<text x="70" y="106" text-anchor="middle">three calls</text>
+<line class="ln" x1="125" y1="94" x2="187" y2="38" marker-end="url(#c15cf)"/>
+<line class="ln" x1="125" y1="94" x2="187" y2="94" marker-end="url(#c15cf)"/>
+<line class="ln" x1="125" y1="94" x2="187" y2="150" marker-end="url(#c15cf)"/>
+<rect class="fl" x="190" y="22" width="180" height="32"/><text x="280" y="42" text-anchor="middle">profile: 200 ms</text>
+<rect class="fl" x="190" y="78" width="180" height="32"/><text x="280" y="98" text-anchor="middle">orders: 200 ms, may fail</text>
+<rect class="fl" x="190" y="134" width="180" height="32"/><text x="280" y="154" text-anchor="middle">offers: 2 s, cut at 300 ms</text>
+<line class="ln" x1="370" y1="38" x2="427" y2="86" marker-end="url(#c15cf)"/>
+<line class="ln" x1="370" y1="94" x2="427" y2="94" marker-end="url(#c15cf)"/>
+<line class="ln" x1="370" y1="150" x2="427" y2="102" marker-end="url(#c15cf)"/>
+<rect class="fa" x="430" y="72" width="115" height="44"/>
+<text x="487" y="90" text-anchor="middle" style="fill:#fff">allOf, then</text>
+<text x="487" y="106" text-anchor="middle" style="fill:#fff">build the page</text>
+<text x="280" y="192" text-anchor="middle">all three run on our own pool, io</text>
+</svg><figcaption>Figure 6.3. One page, three calls. They start together, so the page takes about as long as the slowest one that is allowed to finish, not the sum.</figcaption></figure>
+
+<h3>Failures, timeouts and fallbacks</h3>
+
+<p>An exception inside a stage does not throw at the caller. It completes that stage exceptionally, and every stage chained after it completes exceptionally too, with the original wrapped in a <code>CompletionException</code>. Three methods handle it:</p>
+
+<ul>
+<li><code>exceptionally(f)</code>: runs only on failure and returns a replacement value.</li>
+<li><code>handle((value, error) -&gt; ...)</code>: always runs; one of the two arguments is null. Use it when success and failure both map to a value.</li>
+<li><code>whenComplete((value, error) -&gt; ...)</code>: always runs, for a side effect such as logging, and does not change the result.</li>
+</ul>
+
+<p>Timeouts arrived in Java 9. <code>orTimeout(n, unit)</code> fails the future with a <code>TimeoutException</code> if it is not done in time. <code>completeOnTimeout(value, n, unit)</code> completes it with a fallback value instead (both from the same Java SE 21 API page). The second is the one for "show the page without offers if offers is slow".</p>
+
+<p>Two traps. First, <code>get()</code> throws the checked <code>ExecutionException</code> while <code>join()</code> throws the unchecked <code>CompletionException</code>; in both, the real exception is the <code>getCause()</code>. Second, <code>cancel(true)</code> is weaker than it looks. The API says <code>mayInterruptIfRunning</code> has no effect, because interrupts are not used to control processing. Cancelling completes the future with a <code>CancellationException</code>; it does not stop the thread doing the work. A timeout has the same limit: the caller moves on and the slow call still runs to its end.</p>
+
+<h3>The listing, run</h3>
+
+<div class="example"><span class="tag">INVENTED example · a page of three simulated calls</span>
+<p>The calls are <code>Thread.sleep</code> plus a result or an exception. The pool is ours: four daemon threads named <code>io-1</code> to <code>io-4</code>. The page needs the profile and orders (200 ms each) and offers (any duration); offers is cut at 300 ms and orders falls back if it fails.</p>
+
+<pre>public class Aggregate {
+  record Page(String profile, String orders, String offers) {}
+
+  static final AtomicInteger seq = new AtomicInteger();
+  // Our own pool for blocking calls: named, bounded, daemon threads.
+  static final ExecutorService io = Executors.newFixedThreadPool(4, r -&gt; {
+    Thread t = new Thread(r, "io-" + seq.incrementAndGet());
+    t.setDaemon(true);
+    return t;
+  });
+
+  /** A simulated remote call: sleeps, then answers or fails. */
+  static String call(String name, int ms, boolean fail) {
+    try {
+      Thread.sleep(ms);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(name + " interrupted");
+    }
+    if (fail) throw new IllegalStateException(name + " is down");
+    return name + "@" + Thread.currentThread().getName();
+  }
+
+  static CompletableFuture&lt;String&gt; remote(String n, int ms, boolean f) {
+    return CompletableFuture.supplyAsync(() -&gt; call(n, ms, f), io);
+  }
+
+  static Page page(boolean ordersDown, int offersMs) {
+    CompletableFuture&lt;String&gt; profile = remote("profile", 200, false);
+    CompletableFuture&lt;String&gt; orders = remote("orders", 200, ordersDown)
+        .handle((v, ex) -&gt; ex == null ? v : "orders-unavailable");
+    CompletableFuture&lt;String&gt; offers = remote("offers", offersMs, false)
+        .completeOnTimeout("offers-none", 300, TimeUnit.MILLISECONDS);
+    // Fan-in: wait for all three, then read each (join does not block now).
+    return CompletableFuture.allOf(profile, orders, offers)
+        .thenApply(v -&gt; new Page(profile.join(), orders.join(),
+            offers.join()))
+        .join();
+  }</pre>
+
+<p>The rest of the file, not printed, is eight checks that throw <code>AssertionError</code>. It was run with <code>java --source 21 Aggregate.java</code> on OpenJDK 25 and printed <code>all checks passed</code>. The checks say: two 200 ms calls finish in under 380 ms, not 400; the work ran on an <code>io-</code> thread; a 2 s offers call is replaced by <code>offers-none</code> in under a second; a down orders service gives <code>orders-unavailable</code>; an unhandled failure reaches <code>join()</code> as a <code>CompletionException</code> with an <code>IllegalStateException</code> as cause; <code>orTimeout</code> gives a <code>TimeoutException</code> cause; <code>thenCompose</code> chains a call that needs the first answer; and <code>cancel(true)</code> makes <code>isCancelled()</code> true. Timings are on one laptop and are the listing's own, not a benchmark.</p>
+</div>
+
+<p>Read <code>page()</code> for the pattern. All three calls start before any wait. Failure handling is attached to the one call that may fail (<code>handle</code>), and the timeout to the one that may be slow (<code>completeOnTimeout</code>). Only then does <code>allOf</code> wait. Inside <code>thenApply</code> every <code>join()</code> returns at once, because <code>allOf</code> has already seen them finish.</p>
+
+<h3>Virtual threads: the simpler alternative</h3>
+
+<p>Since Java 21, JEP 444 lets you write the plain blocking version and still serve many tasks. The JEP says virtual threads are not expensive, so there is never a need to pool them; you run one per task, for example with <code>Executors.newVirtualThreadPerTaskExecutor()</code>. To limit concurrency use a semaphore, not a pool. It helps when there are many concurrent tasks (the JEP says more than a few thousand) and the work is not CPU-bound. A virtual thread that blocks inside <code>synchronized</code> or a native method is pinned to its carrier (OpenJDK, "JEP 444: Virtual Threads", read 16 Dec 2026; chapter 6, "The Java memory model, atomics and thread pools" has the JDK 24 note).</p>
+
+<p>With virtual threads, the fan-out becomes three <code>submit</code> calls and three <code>get</code> calls in straight-line code, and an exception is thrown where you read it. That is easier to read and to debug. Where does <code>CompletableFuture</code> still fit? When the code is already built on it, when you want non-blocking composition (<code>thenCombine</code>, <code>anyOf</code>, timeouts as values) without owning a thread per wait, and on JDK 8 to 17, where virtual threads do not exist. A fair answer is "I would try virtual threads first on 21; I would keep <code>CompletableFuture</code> where a library returns it" (author's judgement).</p>
+
+<h3>How it is asked</h3>
+
+<p>"Run these three calls in parallel and combine the results." "What is the difference between <code>thenApply</code> and <code>thenCompose</code>?" "One of the three fails. What does the caller see?" "Which threads run your <code>supplyAsync</code> lambda? Is that a problem?" "Would you use virtual threads here?"</p>
+
+<table>
+<thead><tr><th>SDE-2 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Start all calls, then <code>allOf</code>; <code>thenCompose</code> against <code>thenApply</code>; <code>exceptionally</code> or <code>handle</code> for a fallback; <code>join</code> throws <code>CompletionException</code></td><td>Names the common pool and why blocking calls get their own executor with a bounded size; timeouts on every remote call (<code>orTimeout</code> or <code>completeOnTimeout</code>) and the point that a timeout or <code>cancel</code> does not stop the work; unwraps <code>CompletionException</code> before mapping errors; picks virtual threads and a semaphore on JDK 21 and says where <code>CompletableFuture</code> still earns its place</td></tr>
+</tbody>
+</table>
+
+<p><b>Model answer, "which threads run my lambda?":</b> "With no executor, the JVM's common <code>ForkJoinPool</code>, which is shared and sized for CPU work. These lambdas block on the network, so I pass a bounded executor of my own. Then a slow dependency can fill my pool but not the rest of the JVM."</p>
+
 <h2>Database design: keys, tables and normal forms</h2>
 
 <p>A <b>superkey</b> is any set of columns that identifies a row uniquely. A <b>candidate key</b> is a minimal superkey: drop any column and it stops being unique. The <b>primary key</b> is the one you choose; the others are alternate keys with unique constraints. A <b>foreign key</b>'s values must exist as a key in another table. A <b>surrogate key</b> is a generated id; a <b>natural key</b> is a real attribute such as a PAN or an email. Surrogates are the default because natural keys change; keep a unique constraint on the natural key anyway, or duplicates creep in.</p>
@@ -506,7 +642,7 @@ task 7: rejected</pre>
 </tbody>
 </table>
 
-<p>The last two are not in the SQL standard; Berenson and colleagues named them in 1995, showing the standard's levels were too loose. They are the two that reach production. Figure 6.3 shows both as timelines, time running down.</p>
+<p>The last two are not in the SQL standard; Berenson and colleagues named them in 1995, showing the standard's levels were too loose. They are the two that reach production. Figure 6.4 shows both as timelines, time running down.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 240" role="img" aria-label="Two timelines. Left, lost update: T1 reads balance 100, T2 reads balance 100, T1 writes 70 and commits, T2 writes 50 and commits; final balance 50 where 20 was right. Right, write skew: two doctors on call; T1 counts 2 on call, T2 counts 2 on call, T1 sets Asha off, T2 sets Bilal off, both commit; zero on call although the rule was at least one.">
 <text x="140" y="16" text-anchor="middle" font-weight="700">Lost update</text>
@@ -525,7 +661,7 @@ task 7: rejected</pre>
 <rect class="fl" x="425" y="132" width="120" height="22"/><text x="485" y="147" text-anchor="middle">set Bilal off</text>
 <rect class="fl" x="295" y="160" width="250" height="22"/><text x="420" y="175" text-anchor="middle">both commit: different rows, no conflict</text>
 <rect class="fa" x="295" y="196" width="250" height="26"/><text x="420" y="213" text-anchor="middle" style="fill:#fff">0 on call; each check saw 2</text>
-</svg><figcaption>Figure 6.3. Two anomalies that survive common isolation levels. Lost update needs a locking read, an atomic update or a version check; write skew needs Serializable or an explicit lock on the rows that were read.</figcaption></figure>
+</svg><figcaption>Figure 6.4. Two anomalies that survive common isolation levels. Lost update needs a locking read, an atomic update or a version check; write skew needs Serializable or an explicit lock on the rows that were read.</figcaption></figure>
 
 <p>Which anomalies each level allows, by the standard and in PostgreSQL (from its documentation on transaction isolation, read 26 Nov 2026). PostgreSQL's Repeatable Read is snapshot isolation, so it is stronger than the standard asks on phantoms and lost updates, and still allows write skew.</p>
 
@@ -539,7 +675,7 @@ task 7: rejected</pre>
 </tbody>
 </table>
 
-<p>Defaults matter more than the table. PostgreSQL defaults to Read Committed; MySQL's InnoDB defaults to Repeatable Read, where plain reads come from a snapshot but, per Kleppmann's survey (2017), lost updates are not detected. So the read-modify-write in Figure 6.3 loses money at the default level of both. At PostgreSQL's Repeatable Read and Serializable the loser fails with "could not serialize access", and the documentation says to retry the whole transaction: the application needs retry code.</p>
+<p>Defaults matter more than the table. PostgreSQL defaults to Read Committed; MySQL's InnoDB defaults to Repeatable Read, where plain reads come from a snapshot but, per Kleppmann's survey (2017), lost updates are not detected. So the read-modify-write in Figure 6.4 loses money at the default level of both. At PostgreSQL's Repeatable Read and Serializable the loser fails with "could not serialize access", and the documentation says to retry the whole transaction: the application needs retry code.</p>
 
 <p>Four ways to stop a lost update, cheapest first: let the database do the arithmetic (<code>UPDATE acct SET bal = bal - 30 WHERE id = 1 AND bal &gt;= 30</code>); lock the row when reading (<code>SELECT ... FOR UPDATE</code>, pessimistic); check a version column on write (optimistic); or raise the isolation level and retry. The optimistic version, run in sqlite3, where the second writer's stale update touches zero rows:</p>
 
@@ -588,7 +724,7 @@ SELECT * FROM acct;
 
 <h2>Indexes and query plans</h2>
 
-<p>An <b>index</b> is a separate sorted structure mapping column values to rows, so matching rows are found without reading the table. Most relational indexes are <b>B+ trees</b>: balanced, internal nodes hold routing keys only, leaves hold keys with row pointers (or the rows) and are linked in key order. Each node is a disk page of hundreds of keys, so the tree is shallow. With 400 keys per page, three levels reach 400 × 400 = 160,000 leaf pages, which at 400 keys each is 64 million keys; a lookup reads three pages, and the top levels are almost always cached. Figure 6.4 traces one lookup.</p>
+<p>An <b>index</b> is a separate sorted structure mapping column values to rows, so matching rows are found without reading the table. Most relational indexes are <b>B+ trees</b>: balanced, internal nodes hold routing keys only, leaves hold keys with row pointers (or the rows) and are linked in key order. Each node is a disk page of hundreds of keys, so the tree is shallow. With 400 keys per page, three levels reach 400 × 400 = 160,000 leaf pages, which at 400 keys each is 64 million keys; a lookup reads three pages, and the top levels are almost always cached. Figure 6.5 traces one lookup.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 220" role="img" aria-label="A B plus tree. The root holds keys 100 and 200. Its middle child holds 120 and 160. The lookup for 142 goes root, middle child, then the leaf holding 120, 130 and 142, highlighted. Five leaves are linked left to right.">
 <defs><marker id="c15ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
@@ -615,7 +751,7 @@ SELECT * FROM acct;
 <line class="ln" x1="312" y1="178" x2="326" y2="178" marker-end="url(#c15ab)"/>
 <line class="ln" x1="418" y1="178" x2="432" y2="178" marker-end="url(#c15ab)"/>
 <text x="280" y="210" text-anchor="middle">Leaves are linked: a range query descends once, then walks sideways</text>
-</svg><figcaption>Figure 6.4. B+ tree lookup. 142 is between 100 and 200 at the root, between 120 and 160 one level down, and found in the third leaf. "Between 130 and 190" descends to 130 and reads leaves to the right.</figcaption></figure>
+</svg><figcaption>Figure 6.5. B+ tree lookup. 142 is between 100 and 200 at the root, between 120 and 160 one level down, and found in the third leaf. "Between 130 and 190" descends to 130 and reads leaves to the right.</figcaption></figure>
 
 <p>A <b>hash index</b> maps a hash of the key to a bucket: one step for equality, useless for ranges, prefixes or sorting. A <b>clustered</b> index stores the table rows themselves in index order; InnoDB clusters every table by its primary key, so a secondary-index lookup finds the primary key and then descends the clustered index a second time. PostgreSQL keeps rows in an unordered heap and every index points into it.</p>
 
@@ -993,7 +1129,7 @@ FROM m ORDER BY month;
 
 <p><b>TCP</b> gives a reliable, ordered byte stream over an unreliable network: it numbers every byte, acknowledges what arrived, retransmits what did not and reorders on arrival. <b>UDP</b> sends independent datagrams with no connection, no ordering and no retransmission, and adds only ports and a checksum to IP. Choose TCP when every byte must arrive in order (web, database connections, file transfer). Choose UDP when late data is useless or the application handles loss itself: DNS queries, voice and video calls, game state, and QUIC, which builds its own reliability on top. TCP is a byte stream, not a message stream, so two writes can arrive as one read; protocols on top add length prefixes or delimiters.</p>
 
-<p>A connection opens with the three-way handshake and closes with four segments, as Figure 6.5 shows. Each side picks a random initial sequence number, and each SYN and FIN consumes one sequence number, which is why the acknowledgment is x + 1.</p>
+<p>A connection opens with the three-way handshake and closes with four segments, as Figure 6.6 shows. Each side picks a random initial sequence number, and each SYN and FIN consumes one sequence number, which is why the acknowledgment is x + 1.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 315" role="img" aria-label="TCP handshake and teardown between client and server. Client sends SYN with sequence x; server replies SYN-ACK with sequence y and ack x plus 1; client sends ACK y plus 1; both are established. Data flows. Client sends FIN, server ACKs, server later sends FIN, client ACKs and waits in TIME_WAIT for twice the maximum segment lifetime. Side labels show each state.">
 <defs><marker id="c15at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
@@ -1019,7 +1155,7 @@ FROM m ORDER BY month;
 <text x="460" y="154" text-anchor="start">ESTABLISHED</text>
 <text x="460" y="219" text-anchor="start">CLOSE_WAIT</text>
 <text x="460" y="257" text-anchor="start">LAST_ACK</text>
-</svg><figcaption>Figure 6.5. The TCP handshake and teardown. The side that closes first waits in TIME_WAIT for twice the maximum segment lifetime, so stray old segments die and its last ACK can be resent if lost.</figcaption></figure>
+</svg><figcaption>Figure 6.6. The TCP handshake and teardown. The side that closes first waits in TIME_WAIT for twice the maximum segment lifetime, so stray old segments die and its last ACK can be resent if lost.</figcaption></figure>
 
 <p>Why three steps and not two: each side must learn that the other received its initial sequence number. Why four to close: each direction closes on its own, since the server may still have data to send after the client's FIN. Two follow-ups. A server that closes many short connections itself piles up sockets in <b>TIME_WAIT</b>; connection reuse (keep-alive, pools) is the fix, not shortening the timer. A <b>SYN flood</b> sends many SYNs with no final ACK to fill the server's queue of half-open connections; <b>SYN cookies</b> encode the connection state in the server's sequence number so it stores nothing until the ACK arrives.</p>
 
@@ -1060,7 +1196,7 @@ FROM m ORDER BY month;
 
 <h3>TLS 1.3</h3>
 
-<p>TLS gives a connection confidentiality, integrity and server authentication. In TLS 1.3 (RFC 8446) the client guesses the key-exchange group and sends its ephemeral key share in its first message, so the handshake finishes in one round trip, as Figure 6.6 shows. Both sides combine their ephemeral Diffie-Hellman shares into a shared secret; the server proves it owns the certificate's private key by signing the handshake transcript; and everything after the ServerHello is already encrypted.</p>
+<p>TLS gives a connection confidentiality, integrity and server authentication. In TLS 1.3 (RFC 8446) the client guesses the key-exchange group and sends its ephemeral key share in its first message, so the handshake finishes in one round trip, as Figure 6.7 shows. Both sides combine their ephemeral Diffie-Hellman shares into a shared secret; the server proves it owns the certificate's private key by signing the handshake transcript; and everything after the ServerHello is already encrypted.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 200" role="img" aria-label="TLS 1.3 full handshake. Client sends ClientHello with its key share. Server replies ServerHello with its key share, then encrypted extensions, certificate, certificate verify and finished. Client sends finished and its first application data. One round trip before data.">
 <defs><marker id="c15al" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
@@ -1074,7 +1210,7 @@ FROM m ORDER BY month;
 <line class="ac" x1="80" y1="145" x2="478" y2="165" marker-end="url(#c15al)"/><text x="280" y="148" text-anchor="middle">Finished + first application data</text>
 <text x="70" y="104" text-anchor="end">keys ready</text>
 <rect class="fa" x="490" y="150" width="62" height="22"/><text x="521" y="165" text-anchor="middle" style="fill:#fff">1 RTT</text>
-</svg><figcaption>Figure 6.6. The TLS 1.3 full handshake: one round trip before the client sends data, against two in TLS 1.2. Resumption with 0-RTT sends data in the first flight, at the cost of possible replay.</figcaption></figure>
+</svg><figcaption>Figure 6.7. The TLS 1.3 full handshake: one round trip before the client sends data, against two in TLS 1.2. Resumption with 0-RTT sends data in the first flight, at the cost of possible replay.</figcaption></figure>
 
 <p>Three follow-ups. <b>Forward secrecy</b>: because key shares are ephemeral and TLS 1.3 removed static RSA key exchange, stealing the server's private key later does not decrypt recorded traffic. <b>0-RTT</b>: a returning client can send data with its first message using a pre-shared key, but an attacker can replay that data, so servers accept only idempotent requests in it. <b>Certificate checks</b>: the client verifies the chain up to a root it trusts, the validity dates and that the name matches the host; skipping the name check in code is a classic security bug.</p>
 
@@ -1136,6 +1272,185 @@ FROM m ORDER BY month;
 <tr><td>The URL path in order with no gaps; cookie flags; OAuth against OIDC told apart; CORS as a browser rule; push methods matched to cases</td><td>Goes deep on one step with numbers (handshake round trips, cache hit paths); short-lived access tokens with refresh tokens and rotation; PKCE and redirect-URL checks; WebSocket costs at scale (sticky connections, fan-out, reconnect storms)</td></tr>
 </tbody>
 </table>
+
+<h2>API contracts: OpenAPI, backend-for-frontend and contract testing</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff.</p>
+
+<p>Earlier in this chapter, chapter 6, "The URL question, web auth, real-time and API styles" compared REST, GraphQL and gRPC. This section is about what sits between the team that builds an API and the teams that call it: a written contract, a rule for changing it, and a test that catches a break before production does. Three tools come up: the OpenAPI document, the backend-for-frontend, and consumer-driven contract tests.</p>
+
+<h3>An OpenAPI document</h3>
+
+<p>OpenAPI describes an HTTP API in a file. The 3.1.0 specification says the <code>openapi</code> and <code>info</code> fields are required and that the document must contain at least one of <code>paths</code>, <code>components</code> or <code>webhooks</code>. Its Schema Object is a superset of JSON Schema 2020-12, and a <code>$ref</code> such as <code>#/components/schemas/Order</code> points at a reusable schema (OpenAPI Initiative, "OpenAPI Specification v3.1.0", read 16 Dec 2026). The parts, top down:</p>
+
+<ul>
+<li><b>info:</b> title and version of the API (the API's version, not the spec's).</li>
+<li><b>paths:</b> each URL template, and under it each operation (<code>get</code>, <code>post</code>, ...).</li>
+<li><b>An operation:</b> its <code>parameters</code> (path, query, header), an optional <code>requestBody</code>, and <code>responses</code> keyed by status code.</li>
+<li><b>components/schemas:</b> the shapes, defined once and reused with <code>$ref</code>.</li>
+</ul>
+
+<p>A small layout follows. It is a fragment for reading, not a program: it was not run, and it is trimmed to what the text names. The spec says a <code>requestBody</code> "SHOULD be avoided" on <code>GET</code>, <code>HEAD</code> and <code>DELETE</code>, so only the <code>POST</code> has one.</p>
+
+<pre>openapi: 3.1.0
+info:
+  title: Orders API
+  version: 1.2.0
+paths:
+  /orders/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "404":
+          description: No such order
+  /orders:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOrder" }
+      responses:
+        "201":
+          description: Created</pre>
+
+<p>Which comes first, the file or the code? <b>Design-first</b> writes the OpenAPI file, agrees it with the callers, then builds. <b>Code-first</b> builds the service and generates the file from annotations. Design-first lets a mobile team start against a mock on day one and makes the contract a thing people review; code-first never drifts from the code but the contract is whatever the code happened to do. Tools such as OpenAPI Generator read the file and produce clients, server stubs and documentation for many languages (OpenAPI Generator, "OpenAPI Generator", read 16 Dec 2026). Generated code removes hand-written mapping bugs; it does not remove the need to decide what a change means.</p>
+
+<h3>Breaking and non-breaking changes</h3>
+
+<p>A change is <b>breaking</b> if a client that worked yesterday can fail today without changing. Which side sends the data decides the rule: the server sends responses, the client sends requests. The table is the listing's rule set; "old client" means one built against the old contract.</p>
+
+<table>
+<thead><tr><th>Change</th><th>In a response</th><th>In a request</th></tr></thead>
+<tbody>
+<tr><td>Add an optional field</td><td>Safe</td><td>Safe</td></tr>
+<tr><td>Remove a field (a rename is a remove plus an add)</td><td>Breaks: old clients read it</td><td>Safe to ignore, but the client's data is now dropped</td></tr>
+<tr><td>Change a field's type</td><td>Breaks</td><td>Breaks</td></tr>
+<tr><td>Required becomes optional</td><td>Breaks: it may now be missing</td><td>Safe</td></tr>
+<tr><td>Optional becomes required</td><td>Safe</td><td>Breaks: old clients omit it</td></tr>
+<tr><td>Add a new required field</td><td>Safe</td><td>Breaks</td></tr>
+<tr><td>Add a new enum value</td><td>Breaks clients that switch on the old values</td><td>Safe</td></tr>
+</tbody>
+</table>
+
+<p>The enum row is the one people miss: the server starts returning <code>REFUNDED</code>, and an old client's <code>switch</code> has no case for it. This table is the author's reasoning from how clients behave, and it is a rule of thumb: a tolerant client that ignores unknown values makes some "breaks" harmless, and a strict one makes some "safe" cases fail (author's judgement). The safer habit is to say in the contract that clients must ignore unknown fields and values.</p>
+
+<p>The listing below encodes the table and checks it. It models a body as a map from field name to a type, a required flag and the set of enum values.</p>
+
+<div class="example"><span class="tag">INVENTED example · an Order body, version 1 and some edits</span>
+<pre>public class Compat {
+  record Field(String type, boolean required, Set&lt;String&gt; values) {
+    static Field of(String type, boolean required) {
+      return new Field(type, required, Set.of());
+    }
+    static Field enumOf(boolean required, String... v) {
+      return new Field("enum", required, Set.of(v));
+    }
+  }
+
+  enum Side { REQUEST, RESPONSE }  // who sends the body: client or server
+
+  /** Breaking changes from oldV to newV, for old clients and servers. */
+  static List&lt;String&gt; breaking(Map&lt;String, Field&gt; oldV,
+                               Map&lt;String, Field&gt; newV, Side side) {
+    List&lt;String&gt; out = new ArrayList&lt;&gt;();
+    boolean resp = side == Side.RESPONSE;
+    for (var e : oldV.entrySet()) {
+      Field o = e.getValue(), n = newV.get(e.getKey());
+      String f = e.getKey();
+      if (n == null) {                      // removed (a rename is this too)
+        if (resp) out.add("removed field " + f);
+        continue;
+      }
+      if (!o.type().equals(n.type())) out.add("type of " + f + " changed");
+      if (resp &amp;&amp; o.required() &amp;&amp; !n.required())
+        out.add(f + " may now be missing");  // old clients rely on it
+      if (!resp &amp;&amp; !o.required() &amp;&amp; n.required())
+        out.add(f + " is now required");     // old clients may omit it
+      if (resp &amp;&amp; !o.values().containsAll(n.values()))
+        out.add("new enum value in " + f);   // old clients never saw it
+      if (!resp &amp;&amp; !n.values().containsAll(o.values()))
+        out.add("enum value removed from " + f);
+    }
+    for (var e : newV.entrySet())
+      if (!oldV.containsKey(e.getKey()) &amp;&amp; !resp &amp;&amp; e.getValue().required())
+        out.add("new required field " + e.getKey());
+    return out;
+  }</pre>
+
+<p>The checks in <code>main</code>, not printed, build version 1 of an order (<code>id</code>, <code>total</code>, <code>note</code>, <code>status</code> as <code>NEW</code> or <code>PAID</code>) and apply the table's edits. Adding an optional <code>coupon</code> is clean on both sides. Renaming <code>total</code> to <code>amount</code> reports <code>removed field total</code>. Changing <code>total</code> to a string reports a type change. A new required <code>currency</code> and a <code>note</code> made required are breaking on the request side and silent on the response side. Adding <code>REFUNDED</code> breaks the response and not the request. The run printed <code>all checks passed</code> (<code>java --source 21 Compat.java</code>, OpenJDK 25). It is a model of the rules, not a replacement for a real diff tool.</p>
+</div>
+
+<h3>Versioning</h3>
+
+<p>Prefer changes that need no new version: add optional fields, add endpoints, keep old behaviour. When a break cannot be avoided, there are three common routes: a version in the path (<code>/v2/orders</code>), a version in a header or media type, or a new field or endpoint beside the old one with the old one deprecated. Whichever you pick, a break needs a migration window, a way to see who still calls the old version (logs by client id), and a date to switch it off. In chapter 6, "Shipping code: Git, tests, containers and CI", API versioning is covered in a table; the point to add here is that the contract file makes the decision reviewable. The advice in this paragraph is the author's judgement.</p>
+
+<h3>Backend-for-frontend</h3>
+
+<p>Sam Newman's pattern gives each user experience its own backend. The BFF is tightly coupled to one experience and is typically maintained by the same team as the UI. He notes that a single general-purpose API backend becomes a bottleneck and often gets a team of its own (Newman, "Pattern: Backends For Frontends", 18 Nov 2015, read 16 Dec 2026). The mobile app wants a small payload and one call per screen; the web app wants more fields; each BFF shapes what the services return for its own client. Figure 6.8 shows it.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 232" role="img" aria-label="Backend for frontend. Three clients, an iOS app, a web app and a partner client, each call their own backend: an iOS BFF, a web BFF and a partner API. Each backend calls the shared services it needs: orders, catalog and payments. The BFFs are owned by the client teams and the services by the service teams.">
+<defs><marker id="c15bf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<text x="70" y="16" text-anchor="middle" font-weight="700">Clients</text>
+<text x="255" y="16" text-anchor="middle" font-weight="700">One BFF each</text>
+<text x="475" y="16" text-anchor="middle" font-weight="700">Shared services</text>
+<rect class="fl" x="15" y="30" width="110" height="36"/><text x="70" y="52" text-anchor="middle">iOS app</text>
+<rect class="fl" x="15" y="98" width="110" height="36"/><text x="70" y="120" text-anchor="middle">Web app</text>
+<rect class="fl" x="15" y="166" width="110" height="36"/><text x="70" y="188" text-anchor="middle">Partner client</text>
+<rect class="fa" x="190" y="30" width="130" height="36"/><text x="255" y="52" text-anchor="middle" style="fill:#fff">iOS BFF</text>
+<rect class="fa" x="190" y="98" width="130" height="36"/><text x="255" y="120" text-anchor="middle" style="fill:#fff">Web BFF</text>
+<rect class="fa" x="190" y="166" width="130" height="36"/><text x="255" y="188" text-anchor="middle" style="fill:#fff">Partner API</text>
+<line class="ln" x1="125" y1="48" x2="187" y2="48" marker-end="url(#c15bf)"/>
+<line class="ln" x1="125" y1="116" x2="187" y2="116" marker-end="url(#c15bf)"/>
+<line class="ln" x1="125" y1="184" x2="187" y2="184" marker-end="url(#c15bf)"/>
+<rect class="fl" x="400" y="30" width="150" height="36"/><text x="475" y="52" text-anchor="middle">Orders service</text>
+<rect class="fl" x="400" y="98" width="150" height="36"/><text x="475" y="120" text-anchor="middle">Catalog service</text>
+<rect class="fl" x="400" y="166" width="150" height="36"/><text x="475" y="188" text-anchor="middle">Payments service</text>
+<line class="ln" x1="320" y1="44" x2="397" y2="44" marker-end="url(#c15bf)"/>
+<line class="ln" x1="320" y1="56" x2="397" y2="108" marker-end="url(#c15bf)"/>
+<line class="ln" x1="320" y1="112" x2="397" y2="52" marker-end="url(#c15bf)"/>
+<line class="ln" x1="320" y1="124" x2="397" y2="124" marker-end="url(#c15bf)"/>
+<line class="ln" x1="320" y1="180" x2="397" y2="116" marker-end="url(#c15bf)"/>
+<line class="ln" x1="320" y1="192" x2="397" y2="192" marker-end="url(#c15bf)"/>
+<text x="255" y="222" text-anchor="middle">BFFs: client teams. Services: service teams.</text>
+</svg><figcaption>Figure 6.8. A backend per client experience. Each BFF calls only the services its client needs and reshapes the answers; the services stay general.</figcaption></figure>
+
+<p>Against what? An <b>API gateway</b> is one front door for all clients: routing, authentication, rate limits. It is usually shared and generic, so it does not shape payloads per client; a BFF can sit behind a gateway. <b>GraphQL</b> attacks the same problem differently: one general endpoint where each client asks for exactly the fields it wants. The BFF pattern is about who owns the backend as much as the shape; GraphQL is a technology. Newman's page does not discuss GraphQL, so this comparison is the author's judgement. The cost of a BFF is more services and some duplicated logic, which is why it pays only when clients differ a lot.</p>
+
+<h3>Contract testing</h3>
+
+<p>An end-to-end test across ten services is slow and fails for reasons that are not about the contract. A <b>consumer-driven contract test</b> checks only the agreement between one consumer and one provider. In Pact, the contract is generated during the consumer's automated tests; only the parts of the provider's response that the consumer actually uses are tested. A pact is a collection of interactions, each an expected request and a minimal expected response (Pact Foundation, docs.pact.io, "How Pact works", read 16 Dec 2026). The flow:</p>
+
+<ol>
+<li>The consumer's test fires a real request at a mock provider that Pact starts; the interaction is written to a pact file.</li>
+<li>The pact is published to a broker.</li>
+<li>The provider's build replays each interaction against the real provider and publishes the result.</li>
+<li>Before a deploy, <code>pact-broker can-i-deploy --pacticipant Foo --version 23 --to-environment production</code> asks the broker whether that version's contracts all verified (Pact Foundation, "Can I Deploy", read 16 Dec 2026).</li>
+</ol>
+
+<p>Schema testing is a different tool. It checks a service against the OpenAPI file ("does this response match the published schema?"). It catches drift between code and spec, but it tests what the provider says, not what any consumer needs. Pact tests what consumers need, so it can tell the provider "nobody uses this field, delete it". Used together, the spec describes the whole API and the pacts say which parts are in use.</p>
+
+<h3>How it is asked</h3>
+
+<p>"Which of these API changes is breaking?" "Design-first or code-first, and why?" "What is a BFF? How is it different from an API gateway?" "How do you stop team A's release breaking team B?"</p>
+
+<table>
+<thead><tr><th>SDE-2 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Add optional fields freely; removing, renaming or retyping breaks; a new required request field breaks; one BFF per client type; contract tests instead of end-to-end for service boundaries</td><td>Splits the rule by request and response and names the enum trap; tells clients to ignore unknown fields; a migration window with a usage count before removing anything; says who owns a BFF and what it costs; consumer-driven pacts with a broker and <code>can-i-deploy</code> in the pipeline, plus a spec diff on every pull request</td></tr>
+</tbody>
+</table>
+
+<p><b>Model answer, "team A's release broke team B":</b> "I would not find out in production. B's tests publish a pact of what they use, and A's build verifies it before merge. If A needs to remove a field no pact uses, it is safe. If one does, A and B plan the change in two steps: add the new field, move B over, then remove the old one."</p>
 
 <h2>Object-oriented design in Java</h2>
 
@@ -1241,7 +1556,7 @@ FROM m ORDER BY month;
 
 <h3>HashMap, ConcurrentHashMap, ArrayList</h3>
 
-<p>A <code>HashMap</code> is an array of buckets. To place a key it takes <code>hashCode()</code>, mixes the high bits into the low bits, and masks with the table size minus one, which works because the size is always a power of two. Collisions chain in a list; a long chain turns into a red-black tree, as Figure 6.7 shows.</p>
+<p>A <code>HashMap</code> is an array of buckets. To place a key it takes <code>hashCode()</code>, mixes the high bits into the low bits, and masks with the table size minus one, which works because the size is always a power of two. Collisions chain in a list; a long chain turns into a red-black tree, as Figure 6.9 shows.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 220" role="img" aria-label="HashMap put. The key's hashCode is mixed with its own top 16 bits, then masked with table size minus one to pick one of 16 buckets. Bucket 2 holds a chain of three nodes as a linked list. Bucket 9 holds a red-black tree, highlighted, because a bin with more than eight entries in a table of at least 64 is treeified. The table resizes when size exceeds 0.75 times capacity.">
 <defs><marker id="c15ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
@@ -1264,7 +1579,7 @@ FROM m ORDER BY month;
 <text x="395" y="139" text-anchor="start">and table of 64 or more:</text>
 <text x="395" y="154" text-anchor="start">red-black tree</text>
 <text x="280" y="206" text-anchor="middle">Resize when size exceeds 0.75 × capacity: 16 buckets hold 12 entries, then 32</text>
-</svg><figcaption>Figure 6.7. Inside HashMap. A list bin becomes a tree past 8 entries only if the table has at least 64 buckets (otherwise the table doubles instead), and a tree shrinks back to a list at 6.</figcaption></figure>
+</svg><figcaption>Figure 6.9. Inside HashMap. A list bin becomes a tree past 8 entries only if the table has at least 64 buckets (otherwise the table doubles instead), and a tree shrinks back to a list at 6.</figcaption></figure>
 
 <p>The numbers, from the OpenJDK 25 source:</p>
 
@@ -1444,6 +1759,146 @@ Endpoint.audit()                                          1,581 20.2 ms</pre>
 </tbody>
 </table>
 
+<h2>Spring internals: the container, proxies and transactions</h2>
+
+<p class="for">For: SDE-2, SDE-3, Staff.</p>
+
+<p>Chapter 6, "Spring Boot fundamentals" gave the answers a screen needs: constructor injection, the <code>@Transactional</code> self-invocation trap, N+1. A deeper round asks how those answers work. This section opens the container, shows where a proxy is born, and runs a transaction by hand. It assumes that section and does not repeat it.</p>
+
+<h3>The container and its beans</h3>
+
+<p>The Spring reference defines a bean as an object that is instantiated, assembled and managed by a Spring IoC container (Spring Framework reference, "Introduction to the Spring IoC Container and Beans", read 16 Dec 2026). The container is an <code>ApplicationContext</code>. It reads <b>bean definitions</b> (a recipe: class, scope, dependencies), builds the objects and wires them. The definitions come from three places in practice:</p>
+
+<ul>
+<li><b>Component scanning:</b> classes marked <code>@Component</code> (or <code>@Service</code>, <code>@Repository</code>, <code>@Controller</code>) found under the packages named in <code>@ComponentScan(basePackages = ...)</code>. Spring Boot's <code>@SpringBootApplication</code> turns scanning on for its own package.</li>
+<li><b><code>@Configuration</code> classes with <code>@Bean</code> methods:</b> you call the constructor yourself. Use it for classes you do not own (a <code>DataSource</code>, a <code>Clock</code>).</li>
+<li><b>Auto-configuration:</b> definitions Spring Boot adds for you, below.</li>
+</ul>
+
+<p>One detail is a favourite: <code>@Configuration</code> classes are subclassed with CGLIB at startup, so that one <code>@Bean</code> method calling another still returns the container's single instance (Spring Framework reference, "Using the @Configuration annotation", read 16 Dec 2026). That is the same proxy idea the next parts use.</p>
+
+<h3>The bean lifecycle</h3>
+
+<p>"Walk me through what happens between <code>new</code> and the bean being usable" is the standard deep question. The <code>BeanFactory</code> Javadoc gives the order. The container instantiates the bean and injects its properties, then calls the <b>Aware</b> callbacks in a fixed order (<code>BeanNameAware</code>, <code>BeanClassLoaderAware</code>, <code>BeanFactoryAware</code>, and further down <code>ApplicationContextAware</code>). Then comes <code>postProcessBeforeInitialization</code> from every <code>BeanPostProcessor</code>, the initialization callbacks, and <code>postProcessAfterInitialization</code>. On shutdown: <code>postProcessBeforeDestruction</code>, then <code>DisposableBean.destroy</code>, then a custom destroy method (Spring Framework, <code>BeanFactory</code> Javadoc, read 16 Dec 2026). Figure 6.10 shows the sequence.</p>
+
+<figure class="fig"><svg viewBox="0 0 560 332" role="img" aria-label="The lifecycle of a Spring bean in eight steps: instantiate, populate dependencies, Aware callbacks, post-processor before initialization, initialization callbacks, post-processor after initialization where a proxy is made, the bean in use, and destruction callbacks on shutdown.">
+<defs><marker id="c15bl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<rect class="fl" x="100" y="8" width="360" height="28"/><text x="280" y="26" text-anchor="middle">1 instantiate: the constructor runs</text>
+<line class="ln" x1="280" y1="36" x2="280" y2="44" marker-end="url(#c15bl)"/>
+<rect class="fl" x="100" y="46" width="360" height="28"/><text x="280" y="64" text-anchor="middle">2 populate: dependencies are injected</text>
+<line class="ln" x1="280" y1="74" x2="280" y2="82" marker-end="url(#c15bl)"/>
+<rect class="fl" x="100" y="84" width="360" height="28"/><text x="280" y="102" text-anchor="middle">3 Aware callbacks: bean name, factory, context</text>
+<line class="ln" x1="280" y1="112" x2="280" y2="120" marker-end="url(#c15bl)"/>
+<rect class="fl" x="100" y="122" width="360" height="28"/><text x="280" y="140" text-anchor="middle">4 BeanPostProcessor: before initialization</text>
+<line class="ln" x1="280" y1="150" x2="280" y2="158" marker-end="url(#c15bl)"/>
+<rect class="fl" x="100" y="160" width="360" height="28"/><text x="280" y="178" text-anchor="middle">5 init: @PostConstruct, afterPropertiesSet, init-method</text>
+<line class="ln" x1="280" y1="188" x2="280" y2="196" marker-end="url(#c15bl)"/>
+<rect class="fa" x="100" y="198" width="360" height="28"/><text x="280" y="216" text-anchor="middle" style="fill:#fff">6 BeanPostProcessor: after init (a proxy is made here)</text>
+<line class="ln" x1="280" y1="226" x2="280" y2="234" marker-end="url(#c15bl)"/>
+<rect class="fl" x="100" y="236" width="360" height="28"/><text x="280" y="254" text-anchor="middle">7 the bean is in use</text>
+<line class="ln" x1="280" y1="264" x2="280" y2="272" marker-end="url(#c15bl)"/>
+<rect class="fl" x="100" y="274" width="360" height="28"/><text x="280" y="292" text-anchor="middle">8 shutdown: @PreDestroy, destroy(), destroy-method</text>
+<text x="280" y="322" text-anchor="middle">The reference lists the three init forms in the order of step 5.</text>
+</svg><figcaption>Figure 6.10. The life of one singleton bean. What other beans receive is the object that step 6 returns, which may be a proxy and not the object step 1 built.</figcaption></figure>
+
+<p>Step 6 is the one to remember. The reference says a target bean is fully created first, and then an AOP proxy with its interceptor chain is applied; the initialization callback is called on the raw bean, so interceptors are not yet applied to it. A post-processor may wrap a bean with a proxy, and some AOP infrastructure classes are bean post-processors (Spring Framework reference, "Customizing the Nature of a Bean" and "Container Extension Points", read 16 Dec 2026). Two consequences. A call to a <code>@Transactional</code> method from <code>@PostConstruct</code> gets no transaction, because the proxy does not exist yet. And what you inject into another bean is the proxy, never the raw object.</p>
+
+<h3>Scopes and circular dependencies</h3>
+
+<p><b>Singleton</b> is the default: one instance per container, so a bean must not hold per-request state. A <b>prototype</b> gives a new instance each time it is requested; the reference suggests it for stateful beans and singleton for stateless ones. A <b>request</b>-scoped bean lives for one HTTP request (<code>@RequestScope</code>). The catch: a prototype injected into a singleton is created once, at injection, and that one instance is the only one the singleton ever gets (Spring Framework reference, "Bean Scopes", read 16 Dec 2026). If you want a fresh one per use, inject a provider (an <code>ObjectProvider</code>) and ask it each time.</p>
+
+<p>With constructor injection, a cycle (A needs B, B needs A) cannot be built, and Spring throws <code>BeanCurrentlyInCreationException</code> at startup (Spring Framework reference, "Dependency Injection", read 16 Dec 2026). That is a feature: the cycle is a design smell. Break it by extracting the shared part into a third bean, or by an event.</p>
+
+<h3>Proxies: JDK or CGLIB</h3>
+
+<p>Spring uses a JDK dynamic proxy if the target implements at least one interface, otherwise a CGLIB runtime subclass. A <code>final</code> class cannot be proxied. <code>final</code> and <code>private</code> methods cannot be advised, so annotating one does nothing (Spring Framework reference, "Proxying Mechanisms", read 16 Dec 2026). The practical rule: transactional methods are <code>public</code>, on a non-final class, called from another bean.</p>
+
+<h3>A transaction by hand</h3>
+
+<p>Chapter 6, "Spring Boot fundamentals" showed that a call inside the target bypasses the proxy. The listing below adds what the transaction advice does: begin, commit, or roll back, with the rollback rule. The reference says that by default only <code>RuntimeException</code> and <code>Error</code> roll back; <code>rollbackFor</code> and <code>noRollbackFor</code> change that (Spring Framework reference, "Rolling Back a Declarative Transaction", read 16 Dec 2026). It is plain JDK, not Spring: <code>java.lang.reflect.Proxy</code> over an interface, which is how the JDK-proxy case works.</p>
+
+<div class="example"><span class="tag">INVENTED example · an Orders service with a hand-made transaction</span>
+<pre>public class TxProxy {
+  @Retention(RetentionPolicy.RUNTIME) @interface Tx {}
+
+  interface Orders {
+    @Tx void place(String id);
+    @Tx void placeChecked() throws IOException;
+    void importAll();          // no @Tx itself, calls place() on this
+    void importAllViaProxy();  // same, but calls place() through self
+  }
+
+  static final List&lt;String&gt; log = new ArrayList&lt;&gt;();
+
+  static class OrdersImpl implements Orders {
+    Orders self = this;        // replaced by the proxy after wiring
+    public void place(String id) {
+      if (id.isEmpty()) throw new IllegalArgumentException("empty id");
+    }
+    public void placeChecked() throws IOException {
+      throw new IOException("disk");
+    }
+    public void importAll() { place("a"); }          // this.place()
+    public void importAllViaProxy() { self.place("a"); }
+  }
+
+  /** What @Transactional does in outline: begin, run, commit or roll back. */
+  static Orders proxy(OrdersImpl target, boolean rollbackOnChecked) {
+    InvocationHandler h = (p, m, a) -&gt; {
+      if (!m.isAnnotationPresent(Tx.class)) return call(target, m, a);
+      log.add("begin " + m.getName());
+      try {
+        Object r = call(target, m, a);
+        log.add("commit");
+        return r;
+      } catch (Throwable t) {
+        boolean unchecked = t instanceof RuntimeException
+            || t instanceof Error;
+        log.add(unchecked || rollbackOnChecked ? "rollback" : "commit");
+        throw t;
+      }
+    };
+    Orders px = (Orders) Proxy.newProxyInstance(
+        Orders.class.getClassLoader(), new Class&lt;?&gt;[] {Orders.class}, h);
+    target.self = px;
+    return px;
+  }
+
+  static Object call(Object t, java.lang.reflect.Method m, Object[] a)
+      throws Throwable {
+    try {
+      return m.invoke(t, a);
+    } catch (InvocationTargetException e) {
+      throw e.getCause();
+    }
+  }</pre>
+
+<p>The checks in <code>main</code>, not printed, call the proxy and compare the log to the expected events. <code>place("a")</code> logs <code>begin place</code>, <code>commit</code>. <code>place("")</code> throws an <code>IllegalArgumentException</code> and logs <code>begin place</code>, <code>rollback</code>. <code>placeChecked()</code> throws <code>IOException</code> and still logs <code>commit</code>: the checked-exception rule. A second proxy built with <code>rollbackOnChecked = true</code> (the idea behind <code>rollbackFor</code>) logs <code>rollback</code> for the same call. Then the key pair: <code>importAll()</code>, which calls <code>place</code> on <code>this</code>, logs nothing at all, while <code>importAllViaProxy()</code>, which calls through the proxy field, logs <code>begin place</code>, <code>commit</code>. It printed <code>all checks passed</code> (<code>java --source 21 TxProxy.java</code>, OpenJDK 25). The field named <code>self</code> is a model of what Spring's self-injection gives you; it is not Spring's mechanism.</p>
+</div>
+
+<h3>Propagation and the fixes</h3>
+
+<p>Propagation says what a transactional method does when a transaction already exists. <code>REQUIRED</code> (the default) joins the outer transaction, or starts one: the reference calls it a physical transaction, local or participating in an outer one. <code>REQUIRES_NEW</code> always starts an independent physical transaction (Spring Framework reference, "Transaction Propagation", read 16 Dec 2026). The classic use is writing an audit row that must survive the outer rollback. Its cost is a second database connection held at once, so nest it carefully.</p>
+
+<p>For self-invocation, the usual fixes are: move the method to another bean, inject the bean into itself (author's judgement: rarely a good idea), or use AspectJ mode, which weaves the advice into the class and so has no proxy to bypass. The reference notes since Spring 6.0 that <code>protected</code> and package-visible methods can be transactional with class-based proxies, while interface-based proxy methods must be public and in the interface (Spring Framework reference, "Using @Transactional", read 16 Dec 2026).</p>
+
+<h3>Auto-configuration</h3>
+
+<p>Boot builds beans from what is on the classpath. It reads a file named <code>META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports</code>, one class name per line, in each jar. Auto-configurations typically carry <code>@ConditionalOnClass</code> (only if a class is present) and <code>@ConditionalOnMissingBean</code> (only if you have not defined your own), which is why your own bean wins (Spring Boot reference, "Creating Your Own Auto-configuration", read 16 Dec 2026). To see why a bean exists or does not, start with <code>--debug</code> to log a conditions report, or use the Actuator <code>conditions</code> endpoint; to remove one, use <code>exclude</code> on <code>@SpringBootApplication</code> (Spring Boot reference, "Auto-configuration", read 16 Dec 2026).</p>
+
+<h3>How it is asked</h3>
+
+<p>"What is the bean lifecycle?" "Singleton bean, prototype dependency: what happens?" "Why did my <code>@Transactional</code> not roll back?" "JDK proxy or CGLIB?" "How does Boot know to create a <code>DataSource</code>?"</p>
+
+<table>
+<thead><tr><th>SDE-2 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Constructor, inject, init callbacks, ready, destroy; singleton is shared so it holds no request state; the call must come through the proxy; unchecked exceptions roll back; auto-configuration reacts to the classpath</td><td>Places the proxy in the after-init post-processor and explains what that breaks (<code>@PostConstruct</code>, raw references); JDK against CGLIB and the final/private limits; <code>REQUIRES_NEW</code> and the second connection; <code>rollbackFor</code>; the conditions report and <code>ConditionalOnMissingBean</code> for overriding a default</td></tr>
+</tbody>
+</table>
+
+<p><b>Model answer, "my method did not roll back":</b> "Three usual causes. It threw a checked exception, and by default only unchecked ones roll back, so I set <code>rollbackFor</code>. It was called from another method of the same class, so it never went through the proxy. Or the method is private or final, which proxies cannot advise. I would turn on debug logging for the transaction manager to see which one (author's judgement)."</p>
+
 <h2>Web security an engineer is asked about</h2>
 
 <p class="for">For: SDE-1, SDE-2, SDE-3.</p>
@@ -1493,7 +1948,7 @@ SELECT count(*) FROM users WHERE name = :name;
 
 <h3>Cross-site request forgery (CSRF)</h3>
 
-<p>The browser attaches a site's cookies to every request to that site, whoever started it. Another site's page can auto-submit a hidden form that posts a transfer to your bank; the browser adds the bank's session cookie, and the bank sees a logged-in request. The attacker never reads the reply; the side effect is enough. Figure 6.8 shows the attack and two defences.</p>
+<p>The browser attaches a site's cookies to every request to that site, whoever started it. Another site's page can auto-submit a hidden form that posts a transfer to your bank; the browser adds the bank's session cookie, and the bank sees a logged-in request. The attacker never reads the reply; the side effect is enough. Figure 6.11 shows the attack and two defences.</p>
 
 <p>With <code>SameSite=Lax</code> the browser withholds the cookie on a cross-site POST, so the forged request arrives logged out. Lax still sends it on a top-level GET (a clicked link), so a GET must never change state; <code>Strict</code> withholds even that, and a user arriving from an email link looks logged out. Browsers differ on a cookie with no SameSite attribute, so set it. A <b>CSRF token</b> is a random value tied to the session, put in the form or a header; the server refuses a state change without it, and the other site cannot read your page to learn it. Spring Security checks one by default. OWASP calls SameSite "useful as a defense-in-depth control" that "does not replace a proper CSRF defense in most deployments", and adds refusing requests whose <code>Sec-Fetch-Site</code> header says <code>cross-site</code>. Two traps: CORS does not stop CSRF (a form POST needs no preflight; CORS only hides the reply), and XSS defeats every CSRF defence, since your own origin's script can read the token. A bearer token in the <code>Authorization</code> header is immune to CSRF, as browsers never add it themselves; the price is that script can read it.</p>
 
@@ -1515,7 +1970,7 @@ SELECT count(*) FROM users WHERE name = :name;
 <rect class="fl" x="285" y="172" width="255" height="54"/>
 <text x="295" y="194">CSRF token: the other page cannot</text>
 <text x="295" y="212">read it, so step 3 lacks it: 403</text>
-</svg><figcaption>Figure 6.8. CSRF and its two defences. The forged request carries the user's cookie because the browser adds it; SameSite stops the cookie going, and a token the other site cannot read stops the request passing.</figcaption></figure>
+</svg><figcaption>Figure 6.11. CSRF and its two defences. The forged request carries the user's cookie because the browser adds it; SameSite stops the cookie going, and a token the other site cannot read stops the request passing.</figcaption></figure>
 
 <h3>Server-side request forgery (SSRF)</h3>
 
@@ -1677,7 +2132,7 @@ $ git log --oneline -1
 
 <p><b>Revert</b> adds a commit that undoes an old one; history only grows, so it is safe on a shared branch. <b>Reset</b> moves the branch pointer back (<code>--soft</code> keeps the changes staged, <code>--mixed</code>, the default, keeps them unstaged, <code>--hard</code> discards them), which rewrites history: anyone who pulled must repair theirs. Revert what is pushed; reset only what is local. <code>git reflog</code> finds reset commits for a while.</p>
 
-<p>A <b>merge</b> joins two histories with a commit that has two parents; nothing existing changes. A <b>rebase</b> replays your commits one by one on the new base as new commits with new ids, for a straight history. Pro Git's rule: do not rebase commits that exist outside your repository and that others may have built on. A common practice is to rebase your own branch on main before review, then merge or squash-merge the pull request. A rebase conflict stops at that commit: fix, <code>git add</code>, <code>git rebase --continue</code>. Figure 6.9 sets the two side by side.</p>
+<p>A <b>merge</b> joins two histories with a commit that has two parents; nothing existing changes. A <b>rebase</b> replays your commits one by one on the new base as new commits with new ids, for a straight history. Pro Git's rule: do not rebase commits that exist outside your repository and that others may have built on. A common practice is to rebase your own branch on main before review, then merge or squash-merge the pull request. A rebase conflict stops at that commit: fix, <code>git add</code>, <code>git rebase --continue</code>. Figure 6.12 sets the two side by side.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 196" role="img" aria-label="Merge against rebase. Left, merge: main has commits A, B, C; a feature branch from B has D and E; a merge commit M has two parents, C and E. Right, rebase: one straight line A, B, C, D prime, E prime, where D prime and E prime are copies of D and E with new ids.">
 <text x="140" y="22" text-anchor="middle" font-weight="700">Merge</text>
@@ -1702,7 +2157,7 @@ $ git log --oneline -1
 <circle class="fa" cx="455" cy="100" r="14"/><text x="455" y="104" text-anchor="middle" style="fill:#fff">D'</text>
 <circle class="fa" cx="520" cy="100" r="14"/><text x="520" y="104" text-anchor="middle" style="fill:#fff">E'</text>
 <text x="420" y="182" text-anchor="middle">D and E copied as D' and E', new ids</text>
-</svg><figcaption>Figure 6.9. Merge keeps both lines and adds a commit with two parents; rebase rewrites the branch as new commits on the latest main. Rebase only commits nobody else has pulled.</figcaption></figure>
+</svg><figcaption>Figure 6.12. Merge keeps both lines and adds a commit with two parents; rebase rewrites the branch as new commits on the latest main. Rebase only commits nobody else has pulled.</figcaption></figure>
 
 <h3>Tests: levels, doubles and the machine-coding round</h3>
 
@@ -1787,7 +2242,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]</pre>
 
 <p>Kubernetes runs containers across a cluster and keeps the state you declared: say "three copies of version 7" and it starts, replaces and moves containers until that is true. A <b>pod</b> is one or more containers sharing an IP and volumes, the unit it schedules; pods are disposable and their IPs change. A <b>Deployment</b> declares the image and replica count, keeps that many pods running and rolls out new versions. A <b>Service</b> is a stable name and virtual IP that spreads traffic over the ready pods matching a label; clients call it, never a pod.</p>
 
-<p>Probes are the favourite follow-up. Failing a <b>readiness</b> probe ("can this pod take traffic?") takes the pod out of the Service, and nothing restarts. Failing a <b>liveness</b> probe ("is this process stuck?") makes Kubernetes restart the container. A <b>startup</b> probe holds both off while a slow app boots. The trap is a liveness probe that checks the database: when the database blips, every pod restarts at once and a short outage becomes a long one. A <b>rolling update</b> replaces pods a few at a time, bounded by <code>maxSurge</code> and <code>maxUnavailable</code>, each 25% by default; a new pod gets traffic only once ready, so a version that never becomes ready stalls the rollout instead of taking the service down, and <code>kubectl rollout undo</code> goes back. Both versions serve meanwhile, so APIs and schema changes must work with both. Figure 6.10 freezes a rollout halfway.</p>
+<p>Probes are the favourite follow-up. Failing a <b>readiness</b> probe ("can this pod take traffic?") takes the pod out of the Service, and nothing restarts. Failing a <b>liveness</b> probe ("is this process stuck?") makes Kubernetes restart the container. A <b>startup</b> probe holds both off while a slow app boots. The trap is a liveness probe that checks the database: when the database blips, every pod restarts at once and a short outage becomes a long one. A <b>rolling update</b> replaces pods a few at a time, bounded by <code>maxSurge</code> and <code>maxUnavailable</code>, each 25% by default; a new pod gets traffic only once ready, so a version that never becomes ready stalls the rollout instead of taking the service down, and <code>kubectl rollout undo</code> goes back. Both versions serve meanwhile, so APIs and schema changes must work with both. Figure 6.13 freezes a rollout halfway.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 214" role="img" aria-label="A rolling update. A Service named orders sends traffic to three ready pods: two running version 1 and one running version 2. A fourth pod, version 2, is still starting and not ready, so it gets no traffic until its readiness probe passes.">
 <defs><marker id="c15k8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
@@ -1803,7 +2258,7 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]</pre>
 <rect class="fa" x="330" y="120" width="210" height="32"/><text x="345" y="140" style="fill:#fff">pod v2, ready</text>
 <rect class="fl" x="330" y="164" width="210" height="32" style="stroke-dasharray:4 3"/><text x="345" y="184">pod v2, starting, not ready</text>
 <text x="315" y="184" text-anchor="end">no traffic yet</text>
-</svg><figcaption>Figure 6.10. A rolling update of three replicas with the defaults: 25% surge rounds up to one extra pod, 25% unavailable rounds down to none. The Service sends traffic only to ready pods; when the second new pod passes its readiness probe, one old pod is removed.</figcaption></figure>
+</svg><figcaption>Figure 6.13. A rolling update of three replicas with the defaults: 25% surge rounds up to one extra pod, 25% unavailable rounds down to none. The Service sends traffic only to ready pods; when the second new pod passes its readiness probe, one old pod is removed.</figcaption></figure>
 
 <h3>CI/CD: build, test, deploy</h3>
 
@@ -1849,6 +2304,285 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]</pre>
 <tr><td>Commit as snapshot plus parent; merge against rebase and the shared-branch rule; revert for pushed work; the three test levels; image against container; layer order; pod, Deployment, Service; the pipeline's stages</td><td>Doubles only at boundaries; additive API changes; a multi-stage, non-root image with the heap sized to the container; probes that cannot cascade; one image promoted; a canary judged on user-harm metrics; schema changes both versions tolerate</td></tr>
 </tbody>
 </table>
+
+<h2>Testing in practice: TDD, JUnit 5, Mockito and feature flags</h2>
+
+<p class="for">For: SDE-1, SDE-2, SDE-3.</p>
+
+<p>Chapter 6, "Shipping code: Git, tests, containers and CI" named the test levels and the kinds of test double. This section shows the working parts: how a test is written first, what JUnit 5 and Mockito give you, what not to mock, and how a feature flag lets unfinished code ship safely. The tests here were run with JUnit 5.11.4 and Mockito 5.14.2 on OpenJDK 21. Everything else in the chapter is plain Java; these two are the only libraries.</p>
+
+<h3>Test-driven development</h3>
+
+<p>Fowler describes TDD as red, green, refactor: write a failing test, make it pass with the least code, then clean up with the tests as a safety net; you keep a list of the tests you still want (Fowler, "TestDrivenDevelopment", read 16 Dec 2026). A worked example, a discount of 10% on orders of Rs 1,000 or more:</p>
+
+<ol>
+<li><b>Red.</b> Write the test for <code>payable(1000)</code> expecting 900 against a first version that returns the amount unchanged. It must fail, and for the right reason. A test you never saw fail may be testing nothing.</li>
+<li><b>Green.</b> Write the smallest change: <code>return amount &gt;= 1_000 ? amount - amount / 10 : amount;</code>. Add the neighbours 999, 1001 and 0 to the same test as rows.</li>
+<li><b>Refactor.</b> Name the numbers (<code>THRESHOLD</code>, a rate), remove duplication, run again. Then pick the next item from the list: a negative amount must be refused. Red again, then green.</li>
+</ol>
+
+<p>Here is the real red run of step 1, with the production line replaced by <code>return amount;</code>. The JUnit console launcher printed one line per failed row; the tree drawing is cut and the cross mark is shown as X:</p>
+
+<pre>1000 pays 900 X expected: &lt;900&gt; but was: &lt;1000&gt;
+2000 pays 1800 X expected: &lt;1800&gt; but was: &lt;2000&gt;
+1001 pays 901 X expected: &lt;901&gt; but was: &lt;1001&gt;</pre>
+
+<p>Rows 0 and 999 passed even then, which is the useful part: the boundary rows are what pin the rule. TDD gives you testable designs (hard to test usually means too many hidden dependencies) and a regression suite as a by-product. Its limits are the author's judgement: it fits logic with clear inputs and outputs better than UI layout or exploratory code, and a team can do it badly by testing the implementation instead of the behaviour.</p>
+
+<h3>JUnit 5 in one page</h3>
+
+<p>A test is a method marked <code>@Test</code>. JUnit creates a new instance of the class for each test method by default, so fields do not leak between tests, and <code>@BeforeEach</code> runs before each one (JUnit 5.11.4 User Guide, read 16 Dec 2026). The same guide documents the rest of what the listing uses:</p>
+
+<ul>
+<li><code>@ParameterizedTest</code> with <code>@CsvSource</code>: each string is one record and one invocation, so a table of cases is one method.</li>
+<li><code>assertThrows(type, executable)</code>: passes if the code throws that type, and returns the exception for further checks.</li>
+<li><code>assertAll(...)</code>: runs every grouped assertion and reports all failures together, not just the first.</li>
+<li><code>@Nested</code>: an inner class that groups tests under one setup. <code>@DisplayName</code> gives a readable name.</li>
+</ul>
+
+<p>The listing is a complete test file for the discount, with the class under test above it. It was compiled and run with the JUnit console launcher, and all its tests passed (the full run below).</p>
+
+<div class="example"><span class="tag">INVENTED example · a discount rule and a basket</span>
+<pre>class Pricing {
+  static int payable(int amount) {
+    if (amount &lt; 0) throw new IllegalArgumentException("negative");
+    return amount &gt;= 1_000 ? amount - amount / 10 : amount;
+  }
+}
+
+class Basket {
+  private int total;
+  void add(int price) { total += price; }
+  int total() { return total; }
+}
+
+@DisplayName("Pricing")
+class PricingTest {
+  @ParameterizedTest(name = "{0} pays {1}")
+  @CsvSource({"0,0", "999,999", "1000,900", "2000,1800", "1001,901"})
+  void discountStartsAtOneThousand(int amount, int expected) {
+    assertEquals(expected, Pricing.payable(amount));
+  }
+
+  @Test
+  @DisplayName("a negative amount is refused")
+  void negativeIsRefused() {
+    IllegalArgumentException e = assertThrows(
+        IllegalArgumentException.class, () -&gt; Pricing.payable(-1));
+    assertEquals("negative", e.getMessage());
+  }
+
+  @Nested
+  @DisplayName("a basket")
+  class BasketTests {
+    Basket basket;
+
+    @BeforeEach
+    void fresh() { basket = new Basket(); }   // runs before every test
+
+    @Test
+    void startsEmpty() { assertEquals(0, basket.total()); }
+
+    @Test
+    void addsUpAndPaysLess() {
+      basket.add(600);
+      basket.add(400);
+      assertAll("a Rs 1,000 basket",           // reports every failure
+          () -&gt; assertEquals(1_000, basket.total()),
+          () -&gt; assertEquals(900, Pricing.payable(basket.total())));
+    }
+  }
+}</pre>
+</div>
+
+<h3>Mockito</h3>
+
+<p>Mockito replaces a collaborator you cannot or should not run for real. <code>mock(Gateway.class)</code> makes one; <code>when(...).thenReturn(...)</code> stubs an answer, and <code>thenThrow</code> makes it fail; <code>verify(mock, times(1))</code> and <code>never()</code> check what the code under test did to it; an <code>ArgumentCaptor</code> keeps the argument so you can assert on it. A <b>spy</b> wraps a real object and calls the real methods unless you stub one; the Mockito Javadoc says real spies should be used carefully and occasionally (Mockito 5.14.2 Javadoc, read 16 Dec 2026). The captor goes with <code>verify</code>, not with stubbing.</p>
+
+<p>Mockito is lenient by default. It becomes strict through <code>Strictness.STRICT_STUBS</code>, with <code>MockitoExtension</code> (a separate artifact) or with a <code>MockitoSession</code> from the core jar, which this listing uses. Under strict stubs an unused stub raises <code>UnnecessaryStubbingException</code> at the end of the session. That catches dead set-up, and tests that pass for the wrong reason. On Java 21 the JDK restricts self-attach of agents, so the Javadoc says to run with <code>-javaagent:</code> pointing at the <code>mockito-core</code> jar, or you get a warning.</p>
+
+<div class="example"><span class="tag">INVENTED example · checkout with a payment gateway and a mailer</span>
+<pre>interface Gateway {                 // the edge we do not control
+  boolean charge(String user, int amount);
+}
+
+interface Mailer {
+  void send(String to, String body);
+}
+
+class Checkout {
+  private final Gateway gateway;
+  private final Mailer mailer;
+
+  Checkout(Gateway gateway, Mailer mailer) {
+    this.gateway = gateway;
+    this.mailer = mailer;
+  }
+
+  boolean pay(String user, int amount) {
+    if (!gateway.charge(user, amount)) return false;
+    mailer.send(user, "Paid Rs " + amount);
+    return true;
+  }
+}
+</pre>
+
+<p>The tests:</p>
+
+<pre>class CheckoutTest {
+  Gateway gateway = mock(Gateway.class);
+  Mailer mailer = mock(Mailer.class);
+  Checkout checkout = new Checkout(gateway, mailer);
+
+  @Test
+  void successSendsOneReceipt() {
+    when(gateway.charge("asha", 900)).thenReturn(true);   // stub
+    assertEquals(true, checkout.pay("asha", 900));
+    verify(mailer, times(1)).send("asha", "Paid Rs 900");  // interaction
+  }
+
+  @Test
+  void declineSendsNothing() {
+    when(gateway.charge(Mockito.anyString(), anyInt())).thenReturn(false);
+    assertFalse(checkout.pay("asha", 900));
+    verify(mailer, never()).send(Mockito.any(), Mockito.any());
+  }
+
+  @Test
+  void gatewayFailureReachesTheCaller() {
+    when(gateway.charge("asha", 900)).thenThrow(
+        new IllegalStateException("timeout"));
+    assertThrows(IllegalStateException.class,
+        () -&gt; checkout.pay("asha", 900));
+    verify(mailer, never()).send(Mockito.any(), Mockito.any());
+  }
+
+  @Test
+  void receiptTextIsCaptured() {
+    when(gateway.charge("asha", 900)).thenReturn(true);
+    checkout.pay("asha", 900);
+    ArgumentCaptor&lt;String&gt; body = ArgumentCaptor.forClass(String.class);
+    verify(mailer).send(Mockito.eq("asha"), body.capture());
+    assertEquals("Paid Rs 900", body.getValue());
+  }
+
+  @Test
+  void aSpyCallsTheRealMethodUntilStubbed() {
+    List&lt;String&gt; real = new ArrayList&lt;&gt;();
+    List&lt;String&gt; s = spy(real);
+    s.add("one");                                 // real call
+    when(s.size()).thenReturn(100);               // partly faked
+    assertEquals(100, s.size());
+    assertEquals("one", s.get(0));
+  }
+
+  @Test
+  void strictStubsReportAnUnusedStub() {
+    var session = Mockito.mockitoSession()
+        .strictness(Strictness.STRICT_STUBS).startMocking();
+    Gateway g = mock(Gateway.class);
+    when(g.charge("asha", 900)).thenReturn(true);   // never called
+    assertThrows(UnnecessaryStubbingException.class,
+        session::finishMocking);
+  }
+}</pre>
+
+<p>The run, <code>java -javaagent:mockito-core-5.14.2.jar -cp ... org.junit.platform.console.ConsoleLauncher execute --scan-class-path .</code>, with byte-buddy, byte-buddy-agent and objenesis on the class path, ended with <code>14 tests found</code> and <code>14 tests successful</code>, <code>0 tests failed</code>. That is the six Mockito tests plus the eight from the discount file (five table rows, the negative case, and two nested). The strict-stub test passes because the session reports the unused stub.</p>
+</div>
+
+<h3>Mock, stub, fake, and what not to mock</h3>
+
+<p>The names (dummy, stub, fake, spy, mock) are in chapter 6, "Shipping code: Git, tests, containers and CI"; they are not repeated here. In the listing, <code>when(gateway.charge(...)).thenReturn(true)</code> is a stub (it feeds the code an answer) and <code>verify(mailer, ...)</code> is mock-style (it checks an interaction). The rest is the author's judgement, with no measurement behind it:</p>
+
+<ul>
+<li><b>Do not mock value objects</b> (a money amount, a date range). Build the real one; it is cheaper and cannot lie.</li>
+<li><b>Do not mock the class under test.</b> A partial mock or spy of the thing you are testing means the test is partly testing the mock.</li>
+<li><b>Do not mock types you do not own</b> (a vendor's client, a JDK class with odd behaviour). Wrap them in a small interface of your own, mock that, and test the wrapper once against the real thing. <code>Gateway</code> above is such a wrapper.</li>
+<li>Prefer a <b>fake</b> (an in-memory repository) when many tests share one collaborator; mocks repeated in fifty tests make every refactor a rewrite.</li>
+</ul>
+
+<p>The test pyramid, in one paragraph: Fowler's version is many more low-level unit tests than high-level, GUI-driven ones, because the low-level ones are fast and pinpoint a failure (Fowler, "TestPyramid", 1 May 2012, read 16 Dec 2026). The tests above are the wide base. They run in well under a second each, need no network and fail with a name. Keep a few end-to-end tests for the paths that earn money, not one for every branch.</p>
+
+<h3>Feature flags</h3>
+
+<p>A feature flag is a condition in code, read from configuration, that decides which path runs. Pete Hodgson's article on Fowler's site, "Feature Toggles (aka Feature Flags)" (9 Oct 2017, read 16 Dec 2026), names four kinds, which differ in how long they live and who decides:</p>
+
+<table>
+<thead><tr><th>Kind</th><th>Purpose</th><th>Lives</th></tr></thead>
+<tbody>
+<tr><td>Release</td><td>Ship incomplete code switched off, as latent code, and turn it on when ready</td><td>Days to weeks</td></tr>
+<tr><td>Experiment</td><td>Put each user in a cohort and consistently send a given user down one path, to compare</td><td>Until the result is read</td></tr>
+<tr><td>Ops (kill switch)</td><td>Turn off or degrade a non-vital feature under load</td><td>Can stay for years</td></tr>
+<tr><td>Permissioning</td><td>Give premium, alpha or beta features to certain users</td><td>Long-lived</td></tr>
+</tbody>
+</table>
+
+<p>Flags let a team merge to the main branch daily. Trunk-based development, as its site describes it, keeps branches short-lived and uses feature flags and branch by abstraction for bigger changes (trunkbaseddevelopment.com, read 16 Dec 2026). The unfinished code is on main, but dark.</p>
+
+<p>A percentage rollout needs a rule that is <b>stable</b>: user 4821 must get the same answer on every request and every server, or the page flickers between old and new. Hash the flag name and the user id, take the result modulo 100, and compare with the percentage. Hashing the flag name in too means two flags do not both pick the same 10% of users. Raising 10% to 50% then only adds users; nobody who was in drops out. This design is the author's, not from the article. The listing checks each property.</p>
+
+<div class="example"><span class="tag">INVENTED example · a "new-checkout" flag with a percentage</span>
+<pre>public class Flags {
+  /** killed beats everything; allow beats the percentage. */
+  record Flag(boolean killed, int percent, Set&lt;String&gt; allow) {}
+
+  final Map&lt;String, Flag&gt; flags;
+
+  Flags(Map&lt;String, Flag&gt; flags) { this.flags = flags; }
+
+  /** 0..99, the same for the same flag and user, on every server. */
+  static int bucket(String flag, String userId) {
+    try {
+      byte[] d = MessageDigest.getInstance("SHA-256")
+          .digest((flag + ":" + userId).getBytes(StandardCharsets.UTF_8));
+      return (int) (Integer.toUnsignedLong(ByteBuffer.wrap(d).getInt())
+          % 100);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  boolean enabled(String name, String userId) {
+    Flag f = flags.get(name);
+    if (f == null || f.killed()) return false;   // unknown means off
+    if (f.allow().contains(userId)) return true;
+    return bucket(name, userId) &lt; f.percent();
+  }</pre>
+
+<p>The checks in <code>main</code>, not printed: each of 1,000 users gets the same answer on two calls; for 10,000 invented ids (<code>user-0</code> to <code>user-9999</code>) the 10% flag admitted 1,020 and the 50% flag admitted 4,933, both inside a tolerance of 100 of the target; every user in at 10% is still in at 50%; the allow list lets <code>qa-1</code> in; the kill switch beats the allow list; an unknown flag is off; and for two flags at 10%, the number of users in both was under 300 (about 100 is what independent flags give). It printed <code>10% -&gt; 1020, 50% -&gt; 4933</code> then <code>all checks passed</code> (<code>java --source 21 Flags.java</code>, OpenJDK 25). Those counts depend on the invented ids.</p>
+</div>
+
+<figure class="fig"><svg viewBox="0 0 560 170" role="img" aria-label="The life of a release flag in four steps: added and off, ramped from 10 to 50 percent, on for everyone at 100 percent, then removed along with the old code. The time spent at 100 percent before removal is flag debt.">
+<defs><marker id="c15ff" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#14171f" stroke-width="1.2"/></marker></defs>
+<rect class="fl" x="15" y="30" width="110" height="44"/><text x="70" y="49" text-anchor="middle">1 added</text><text x="70" y="65" text-anchor="middle">off for all</text>
+<rect class="fl" x="155" y="30" width="110" height="44"/><text x="210" y="49" text-anchor="middle">2 ramped</text><text x="210" y="65" text-anchor="middle">10%, then 50%</text>
+<rect class="fl" x="295" y="30" width="110" height="44"/><text x="350" y="49" text-anchor="middle">3 at 100%</text><text x="350" y="65" text-anchor="middle">on for all</text>
+<rect class="fa" x="435" y="30" width="110" height="44"/><text x="490" y="49" text-anchor="middle" style="fill:#fff">4 removed</text><text x="490" y="65" text-anchor="middle" style="fill:#fff">flag and old path</text>
+<line class="ln" x1="125" y1="52" x2="152" y2="52" marker-end="url(#c15ff)"/>
+<line class="ln" x1="265" y1="52" x2="292" y2="52" marker-end="url(#c15ff)"/>
+<line class="ln" x1="405" y1="52" x2="432" y2="52" marker-end="url(#c15ff)"/>
+<text x="70" y="100" text-anchor="middle">tests: both paths</text>
+<text x="210" y="100" text-anchor="middle">watch errors</text>
+<text x="350" y="100" text-anchor="middle">clean up now</text>
+<text x="490" y="100" text-anchor="middle">one path left</text>
+<line class="ac" x1="295" y1="122" x2="432" y2="122" marker-end="url(#c15ff)"/>
+<text x="365" y="146" text-anchor="middle">flag debt: every week here is cost</text>
+</svg><figcaption>Figure 6.14. A release flag from first commit to deletion. The flag is cheap to add and easy to forget; the last step is the one that gets skipped.</figcaption></figure>
+
+<p>Flags have a cost. The article calls them "inventory with a carrying cost" and recommends removing them proactively: a backlog task to remove each release flag, an expiration date, a limit on how many exist. It also says to test the artifact in both states, with the toggle on and off, and warns that several toggles produce a combinatorial number of states. It cites Knight Capital as a cautionary tale. Test each flag on and off in the same suite; the listing's three <code>Flags</code> objects (10%, 50%, killed) are that idea in miniature. For an experiment flag, log the cohort with each event, or the result cannot be read.</p>
+
+<h3>How it is asked</h3>
+
+<p>"Walk me through TDD with an example." "Mock or stub or fake?" "What would you not mock?" "Your test passes but the stubbed method is never called. What do you do?" "How would you release a risky change to 5% of users? What happens when they refresh the page?"</p>
+
+<table>
+<thead><tr><th>SDE-1 answer</th><th>What an SDE-3 answer adds</th></tr></thead>
+<tbody>
+<tr><td>Red, green, refactor with the failing test shown first; <code>@ParameterizedTest</code> for a table of cases; stubs return, mocks verify; mock the gateway, not the value object; a flag turns code on per user</td><td>Strict stubbing to catch dead set-up; wraps types it does not own; fakes over repeated mocks; the four flag kinds with different lifetimes; stable hashing so a user never flips; both paths tested; a removal task created with the flag; a kill switch for risky paths; trunk-based development as the reason flags exist</td></tr>
+</tbody>
+</table>
+
+<p><b>Model answer, "release to 5%":</b> "Behind a flag, hashed by user id and the flag name so each user keeps the same answer. Start at 1 to 5%, watch errors and latency against the old path, ramp, and keep a kill switch. I test both paths in CI. And I open the removal ticket on the day I add the flag."</p>
 
 <h2>Rapid-fire drill: 46 questions</h2>
 
@@ -1959,4 +2693,22 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]</pre>
 <li>OWASP Cheat Sheet Series: Secrets Management and Input Validation (read 30 Nov 2026). AWS, Amazon S3 User Guide, "Download and upload objects with presigned URLs"; AWS, Amazon EC2 Auto Scaling User Guide, "Auto Scaling benefits" (read 30 Nov 2026).</li>
 <li>Docker, "Compose application model"; Helm, "Using Helm"; HashiCorp, Terraform, "State"; Ansible, "Introduction to Ansible"; GitHub Docs, "Understanding GitHub Actions"; Prometheus, "Metric types"; Grafana, "Fundamentals" (read 30 Nov 2026). Elasticsearch, Logstash and Kibana roles: Elastic documentation, not re-read for this edition.</li>
 <li>Docker documentation: Dockerfile reference, build cache and multi-stage builds; Kubernetes documentation: Pods, Deployments, Services, and liveness, readiness and startup probes.</li>
+<li>Oracle, Java SE 21 API, "CompletableFuture", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html, read 16 Dec 2026.</li>
+<li>Oracle, Java SE 21 API, "ForkJoinPool", https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html, read 16 Dec 2026.</li>
+<li>OpenJDK, "JEP 444: Virtual Threads" (delivered in Java 21), https://openjdk.org/jeps/444, read 16 Dec 2026.</li>
+<li>OpenAPI Initiative, "OpenAPI Specification v3.1.0", https://spec.openapis.org/oas/v3.1.0.html, read 16 Dec 2026.</li>
+<li>OpenAPI Generator, "OpenAPI Generator", https://openapi-generator.tech/, read 16 Dec 2026.</li>
+<li>Newman, "Pattern: Backends For Frontends", 18 Nov 2015, https://samnewman.io/patterns/architectural/bff/, read 16 Dec 2026.</li>
+<li>Pact Foundation, "Pact docs", https://docs.pact.io/; "How Pact works", https://docs.pact.io/getting_started/how_pact_works; "Can I Deploy", https://docs.pact.io/pact_broker/can_i_deploy, read 16 Dec 2026.</li>
+<li>Spring Framework reference, "Introduction to the Spring IoC Container and Beans", https://docs.spring.io/spring-framework/reference/core/beans/introduction.html; "Customizing the Nature of a Bean", https://docs.spring.io/spring-framework/reference/core/beans/factory-nature.html; "Container Extension Points", https://docs.spring.io/spring-framework/reference/core/beans/factory-extension.html, read 16 Dec 2026.</li>
+<li>Spring Framework reference, "Bean Scopes", https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html; "Dependency Injection", https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html; "Using the @Configuration annotation", https://docs.spring.io/spring-framework/reference/core/beans/java/configuration-annotation.html, read 16 Dec 2026.</li>
+<li>Spring Framework, <code>BeanFactory</code> Javadoc (initialization and shutdown order), https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/beans/factory/BeanFactory.html, read 16 Dec 2026.</li>
+<li>Spring Framework reference, "Proxying Mechanisms", https://docs.spring.io/spring-framework/reference/core/aop/proxying.html, read 16 Dec 2026.</li>
+<li>Spring Framework reference, "Using @Transactional", https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html; "Transaction Propagation", https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html; "Rolling Back a Declarative Transaction", https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html, read 16 Dec 2026.</li>
+<li>Spring Boot reference, "Creating Your Own Auto-configuration", https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html; "Auto-configuration", https://docs.spring.io/spring-boot/reference/using/auto-configuration.html, read 16 Dec 2026.</li>
+<li>JUnit, "JUnit 5 User Guide" (5.11.4), https://docs.junit.org/5.11.4/user-guide/, read 16 Dec 2026.</li>
+<li>Mockito, "Mockito 5.14.2 Javadoc" (strictness, spies, argument captors, agent note), https://javadoc.io/doc/org.mockito/mockito-core/5.14.2/org/mockito/Mockito.html, read 16 Dec 2026.</li>
+<li>Hodgson, "Feature Toggles (aka Feature Flags)", martinfowler.com, 9 Oct 2017, https://martinfowler.com/articles/feature-toggles.html, read 16 Dec 2026.</li>
+<li>Trunk Based Development, "Trunk Based Development", https://trunkbaseddevelopment.com/, read 16 Dec 2026.</li>
+<li>Fowler, "TestPyramid", 1 May 2012, https://martinfowler.com/bliki/TestPyramid.html; "TestDrivenDevelopment", https://martinfowler.com/bliki/TestDrivenDevelopment.html, read 16 Dec 2026.</li>
 </ol></div>
