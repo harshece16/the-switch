@@ -357,7 +357,7 @@ RR q=2 P1 0-2 | P2 2-4 | P3 4-6 | P1 6-8 | P4 8-10 | P2 10-11
 
 <h2>The Java memory model, atomics and thread pools</h2>
 
-<p>Without rules, a thread may never see another's write, or may see writes out of source order. Compilers reorder instructions, CPUs reorder memory operations, and each core caches values. The <b>Java memory model</b> (JLS chapter 10) says when a write is promised to be visible, through one relation: <b>happens-before</b>. If action A happens-before action B, B sees A's effects. The rules worth reciting:</p>
+<p>Without rules, a thread may never see another's write, or may see writes out of source order. Compilers reorder instructions, CPUs reorder memory operations, and each core caches values. The <b>Java memory model</b> (JLS 17.4) says when a write is promised to be visible, through one relation: <b>happens-before</b>. If action A happens-before action B, B sees A's effects. The rules worth reciting:</p>
 
 <table>
 <thead><tr><th>Rule</th><th>A happens-before B when</th></tr></thead>
