@@ -1,6 +1,6 @@
 <!-- title: Coding round: more (web) | blurb: Material moved out of the PDF in edition 6, kept for the website. Pattern numbers here are edition 5's, not chapter 7's selector rows. -->
 
-<p class="lede">Chapter 7 keeps the selector table, eight solved problems and the drills. This appendix holds the longer explanations and the other solved problems, in case a pattern in the selector is new to you or you want more practice. Problem statements are the author's own; every example is invented. Solutions to the ten transfer problems and to the drill set are in the next appendix chapter.</p>
+<p class="lede">Chapter 7 keeps the selector table, eight solved problems and the drills. This chapter holds the longer explanations and the other solved problems, in case a pattern in the selector is new to you or you want more practice. Problem statements are the author's own; every example is invented. Solutions to the ten transfer problems and to the drill set are in the Solutions appendix of the PDF book.</p>
 
 <h2>Pattern 1: two pointers</h2>
 
@@ -8,7 +8,7 @@
 
 <p><b>Invariant.</b> Every pair not yet ruled out lies inside <code>[lo, hi]</code>.</p>
 
-<p>Run the template on the sorted list 1, 3, 4, 6, 8, 11 with target 10. Each of the five steps discards one end for good: once 1 + 11 = 12 is too big, 11 can pair with nothing. The code returns 1-based positions, so the answer is (3, 4); an empty or one-element array returns <code>null</code>.</p>
+<p>Run the template on the sorted list 1, 3, 4, 6, 8, 11 with target 10. Five steps find 4 + 6, and each of the first four discards one end for good: once 1 + 11 = 12 is too big, 11 can pair with nothing. The code returns 1-based positions, so the answer is (3, 4); an empty or one-element array returns <code>null</code>.</p>
 
 <pre>class SortedPair {
   /** 1-based (i, j) with nums[i-1] + nums[j-1] == target; nums sorted. */
@@ -104,7 +104,7 @@ class Window {
   }
 }</pre>
 
-<p><b>Cost.</b> O(n) time (each index enters and leaves the window once), O(min(n, alphabet size)) space. <b>Where it breaks.</b> A window works when the rule is monotone: shrinking never turns a bad window good. "Subarray with sum exactly k" over numbers that can be negative is not monotone, which is why that problem belongs to the next pattern. The other common window keeps counts and shrinks while it is valid (minimum window substring) or while it is broken (at most k distinct); both are worked in another section of this appendix.</p>
+<p><b>Cost.</b> O(n) time (each index enters and leaves the window once), O(min(n, alphabet size)) space. <b>Where it breaks.</b> This window works when the rule is monotone: shrinking never turns a good window bad. "Subarray with sum exactly k" over numbers that can be negative is not monotone, which is why that problem belongs to the next pattern. The other common window keeps counts and shrinks while it is valid (minimum window substring) or while it is broken (at most k distinct); both are in the question bank near the end of this chapter.</p>
 
 <h3>Hack sheet: sliding window</h3>
 <table>
@@ -244,7 +244,7 @@ class Temps {
 <tr><td>Cue</td><td>"Next greater or smaller element", "daily temperatures", "largest rectangle", "stock span".</td></tr>
 <tr><td>Template</td><td><code>while (!stack.isEmpty() &amp;&amp; temps[stack.peek()] &lt; x)</code>: pop and fill that answer; then push the index.</td></tr>
 <tr><td>Fallback that still scores</td><td>For each position scan right until a larger value, O(n squared), correct.</td></tr>
-<tr><td>Trap</td><td>Store indices, not values, when you need distances. Strict versus non-strict comparison decides how equal values behave. The hard version, largest rectangle in a histogram, is worked in another section of this appendix.</td></tr>
+<tr><td>Trap</td><td>Store indices, not values, when you need distances. Strict versus non-strict comparison decides how equal values behave. The hard version, largest rectangle in a histogram, is written out in chapter 8.</td></tr>
 <tr><td>Follow-up</td><td>"Each index is pushed once and popped at most once, so the nested loop is O(n) in total."</td></tr>
 <tr><td>Too big, streaming or online</td><td>The stack is already online: each new value answers the waiting indices it beats as it arrives. Memory is the waiting indices, up to n when values only fall.</td></tr>
 </tbody></table>
@@ -712,7 +712,7 @@ class Coins {
 <p><b>Two-dimensional.</b></p>
 <p><b>Invariant.</b> Row i is filled from row i - 1 and from earlier cells of row i only.</p>
 
-<p>For the strings "abcde" and "ace" the table has six rows and four columns (the extra row and column are the empty prefix), 24 cells in all, and three cells where a letter matches; the drawn table is in another section of this appendix.</p>
+<p>For the strings "abcde" and "ace" the table has six rows and four columns (the extra row and column are the empty prefix), 24 cells in all, and three cells where a letter matches.</p>
 
 <pre>import java.util.Arrays;
 
@@ -776,7 +776,7 @@ class Lcs {
 </tbody></table>
 <p><b>The memoised-recursion shortcut.</b> The <code>Lcs</code> class above also carries the top-down form: the plain recursion over <code>(i, j)</code> plus an <code>int[][]</code> memo filled with -1, so the recursion becomes the table without writing the table; it agrees with the table version in the Java run. <i>Python:</i> <code>@functools.cache</code> does the same in one line.</p>
 
-<p><b>More families.</b> The longest increasing subsequence, the 0/1 knapsack, edit distance and buy-sell-with-cooldown, each with the answer rebuilt and checked against a brute force, are worked in another section of this appendix. The hack sheet above covers all four: name the state in one sentence, write the recursion, then the table, then rebuild the items by walking the table back.</p>
+<p><b>More families.</b> The longest increasing subsequence and the 0/1 knapsack are written out in chapter 8; edit distance and buy-sell-with-cooldown are rows in its tables. The hack sheet above covers all four: name the state in one sentence, write the recursion, then the table, then rebuild the items by walking the table back.</p>
 
 <h2>Pattern 13: tries (prefix trees)</h2>
 
@@ -1031,7 +1031,7 @@ class Calendar {
 <tbody>
 <tr><td>Cue</td><td>"Meeting rooms", "maximum overlap", "busiest time", "skyline", "employees free at the same time", an interval list and a question about how many overlap.</td></tr>
 <tr><td>Template</td><td>Sort the starts and the ends; for each start release every end <code>&lt;=</code> it, then add one and record the maximum. Or build <code>(time, +1/-1)</code> events and sum them in order.</td></tr>
-<tr><td>Fallback that still scores</td><td>For each interval count how many others overlap it, O(n squared). Or a <code>PriorityQueue</code> of end times, popping the earliest end when a new meeting starts.</td></tr>
+<tr><td>Fallback that still scores</td><td>For each start count how many intervals cover that moment, O(n squared). Or a <code>PriorityQueue</code> of end times, popping the earliest end when a new meeting starts.</td></tr>
 <tr><td>Trap</td><td>Tie-breaking at equal times: with an exclusive end, process ends before starts. Sorting the starts and ends together as pairs loses which end belongs to which start, which this method does not need but a later question might.</td></tr>
 <tr><td>Follow-up</td><td>"I also need the time of the maximum": record the point where the count first reaches a new best.</td></tr>
 <tr><td>Too big, streaming or online</td><td>Bookings that arrive online need the <code>TreeMap</code> form, which is exact but O(n) per booking here; when the question is only whether a booking clashes, <code>Booker</code> in chapter 7 does it in O(log n). Too many intervals for memory: sort them externally by start, then sweep with a heap of the current ends.</td></tr>
@@ -1043,9 +1043,9 @@ class Calendar {
 
 <p><b>Invariant.</b> Fenwick: <code>tree[i]</code> holds the sum of the <code>i &amp; -i</code> elements that end at position i (counting from 1). Segment tree: each node holds the combine of its two children, and the leaves are the array.</p>
 
-<p>The two listings (<code>Fenwick</code> and <code>MinSegTree</code>), the segment-tree figure and a worked run are in another section of this appendix. This pattern is recognise and explain only, and the hack sheet below carries both templates.</p>
+<p>The two listings (<code>Fenwick</code> and <code>MinTree</code>) are in chapter 8. This pattern is recognise and explain only, and the hack sheet below carries both templates.</p>
 
-<p><b>Cost.</b> Each update or query is O(log n). Building the segment tree is O(n); building the Fenwick tree with n calls to <code>add</code>, as the appendix listing does, is O(n log n). Space is O(n). A change that touches a whole range (add 5 to positions 3 to 9) needs lazy propagation (named, not coded).</p>
+<p><b>Cost.</b> Each update or query is O(log n). Building the segment tree is O(n); building the Fenwick tree with n calls to <code>add</code>, one per element, is O(n log n). Space is O(n). A change that touches a whole range (add 5 to positions 3 to 9) needs lazy propagation (named, not coded).</p>
 
 <h3>Hack sheet: Fenwick and segment trees</h3>
 <table>
@@ -1054,14 +1054,14 @@ class Calendar {
 <tr><td>Cue</td><td>"Range sum with updates", "range minimum with updates", many queries mixed with point changes, "count of smaller numbers after self" (a Fenwick tree over compressed values).</td></tr>
 <tr><td>Template</td><td>Fenwick: <code>for (i++; i &lt; size; i += i &amp; -i) tree[i] += delta</code> to update, <code>for (i++; i &gt; 0; i -= i &amp; -i) s += tree[i]</code> to query. Segment tree: leaves at <code>t[n..2n-1]</code>, parents by combine, query by walking the two ends inward.</td></tr>
 <tr><td>Fallback that still scores</td><td>Recompute the range from scratch per query, O(n) each, correct when queries are few. Or the prefix array rebuilt after each update, O(n).</td></tr>
-<tr><td>Trap</td><td>The Fenwick tree is 1-based inside: index 0 would loop forever because <code>0 &amp; -0</code> is 0. The bottom-up segment tree needs an associative combine and a half-open range, so an inclusive right end is converted by adding one. Sums can pass an int, so the appendix listings use <code>long</code>.</td></tr>
+<tr><td>Trap</td><td>The Fenwick tree is 1-based inside: index 0 would loop forever because <code>0 &amp; -0</code> is 0. The bottom-up segment tree needs an associative combine and a half-open range, so an inclusive right end is converted by adding one. Sums can pass an int, so the <code>Fenwick</code> listing in chapter 8 uses <code>long</code>.</td></tr>
 <tr><td>Follow-up</td><td>"Add to a whole range": lazy propagation on the segment tree. "Find the k-th element": descend the tree by sums.</td></tr>
 <tr><td>Too big, streaming or online</td><td>Updates and queries already arrive online. A huge index range (up to 10^9) with few touched positions: compress the coordinates offline, or build nodes only when first touched (a dynamic segment tree, named, not coded).</td></tr>
 </tbody></table>
 
 <h2>Pattern 18: quickselect</h2>
 
-<p><b>Context.</b> Pattern 10 finds the k-th largest in O(n log k) with a heap. If you only need the one value, you can do better on average, by borrowing the partition step of quicksort: choose a pivot, move the smaller values to its left, and see where the pivot lands. If it lands at position k, you are done; if it lands left of k, the answer is in the right part; otherwise in the left. Only one side is ever searched, so the work halves each time on average: n + n/2 + n/4 and so on, about 2n.</p>
+<p><b>Context.</b> Pattern 10 finds the k-th largest in O(n log k) with a heap. If you only need the one value, you can do better on average, by borrowing the partition step of quicksort: choose a pivot, move the smaller values to its left, and see where the pivot lands. If it lands at position k, you are done; if it lands left of k, the answer is in the right part; otherwise in the left. Only one side is ever searched, so the work keeps shrinking and the average total stays O(n): about 2n when k is near an end, about 3.4n when it is the median.</p>
 
 <p><b>Invariant.</b> The target position always lies inside <code>[lo, hi]</code>, and everything left of <code>lo</code> is no larger than everything inside.</p>
 
@@ -1296,13 +1296,13 @@ class Booker {
 <h2>A vague prompt and parsing</h2>
 
 <div class="callout"><span class="tag">In this section</span>
-<p>How to turn "write a calculator" into numbers you can build to; a tokenizer and a recursive-descent calculator with unary minus and brackets. Matrices in place and wildcard matching are in another section of this appendix. Every listing was compiled and run on OpenJDK 25 in Java 21 source mode (<code>java --source 21</code>), with explicit <code>AssertionError</code> checks against a brute force or an oracle.</p></div>
+<p>How to turn "write a calculator" into numbers you can build to; a tokenizer and a recursive-descent calculator with unary minus and brackets. Every listing was compiled and run on OpenJDK 25 in Java 21 source mode (<code>java --source 21</code>), with explicit <code>AssertionError</code> checks against a brute force or an oracle.</p></div>
 
 <h3>When the prompt is vague: five numbers and the assumptions you state</h3>
 
 <p>Parsing prompts arrive short. The senior move is to convert the sentence into limits before any code, and to say the assumptions aloud so a wrong one can be corrected in ten seconds rather than twenty minutes.</p>
 
-<p>Asked to "write a calculator", ask five things in one breath: which operators, brackets and nesting, whole numbers or decimals and how big, what bad input should do, and how long the input is. Then state your assumptions before any code (here: division truncates toward zero; overflow and division by zero are errors; spaces allowed) and the design they lead to: a tokenizer, then one parsing function per precedence level. Asking takes about a minute; a wrong guess costs a rewrite. An invented dialogue of this exchange is in another section of this appendix.</p>
+<p>Asked to "write a calculator", ask five things in one breath: which operators, brackets and nesting, whole numbers or decimals and how big, what bad input should do, and how long the input is. Then state your assumptions before any code (here: division truncates toward zero; overflow and division by zero are errors; spaces allowed) and the design they lead to: a tokenizer, then one parsing function per precedence level. Asking takes about a minute; a wrong guess costs a rewrite.</p>
 
 <h3>Tokenizer and recursive-descent calculator</h3>
 
@@ -1401,13 +1401,13 @@ class Calc {
   // main and the test helpers are in the file that was run
 }</pre>
 
-<p>Results from the file that was run: <code>1+2*3</code> is 7; <code>(1+2)*3</code> is 9; <code>-(2+3)*-4</code> is 20; <code>10-4-3</code> is 3; <code>100/7/2</code> is 7; <code>--5</code> is 5; <code>7/-2</code> is -3. Eleven malformed inputs are rejected: nine ordinary ones (empty, <code>1+</code>, <code>(1</code>, <code>1)</code>, <code>2 3</code>, <code>1/0</code>, a letter, a leading star, and the 20-digit number), plus <code>(0-9223372036854775807-1)/-1</code>, which is <code>Long.MIN_VALUE</code> divided by -1, and an Arabic-Indic digit one followed by <code>+1</code>. The bracket <code>(0-9223372036854775807-1)</code> on its own still evaluates to <code>Long.MIN_VALUE</code>. A further 20,000 random expressions were checked against a <code>BigInteger</code> evaluator (details in this appendix).</p>
+<p>Results from the file that was run: <code>1+2*3</code> is 7; <code>(1+2)*3</code> is 9; <code>-(2+3)*-4</code> is 20; <code>10-4-3</code> is 3; <code>100/7/2</code> is 7; <code>--5</code> is 5; <code>7/-2</code> is -3. Eleven malformed inputs are rejected: nine ordinary ones (empty, <code>1+</code>, <code>(1</code>, <code>1)</code>, <code>2 3</code>, <code>1/0</code>, a letter, a leading star, and the 20-digit number), plus <code>(0-9223372036854775807-1)/-1</code>, which is <code>Long.MIN_VALUE</code> divided by -1, and an Arabic-Indic digit one followed by <code>+1</code>. The bracket <code>(0-9223372036854775807-1)</code> on its own still evaluates to <code>Long.MIN_VALUE</code>. A further 20,000 random expressions were checked against a <code>BigInteger</code> evaluator.</p>
 
 <p><b>Cost.</b> Lexing and parsing are one pass each, O(n) time. Space is O(n) for the token list, plus recursion depth equal to the bracket nesting; a line of 100,000 open brackets would overflow the stack, which is one sentence to say aloud and a reason to ask "short lines". An explicit-stack version (shunting-yard) removes that limit.</p>
 
 <h2>A question bank: common types the patterns did not solve</h2>
 
-<p>Eleven common question types were named earlier in this chapter, or asked often enough to need one, but not solved by a pattern section. Two are worked here: grid paths, and reservoir sampling after it. The other nine are worked in full in another section of this appendix, each with a listing compiled and run with <code>java --source 21</code> on 2 Nov 2026 against a brute force on random inputs; the table keeps the idea and the trap of each. An LRU cache is in the next section (and with threads in chapter 9), and partition into equal subsets is Pattern 12's knapsack asking whether half the total is reachable.</p>
+<p>Eleven common question types were named earlier in this chapter, or asked often enough to need one, but not solved by a pattern section. Two are worked here: grid paths, and reservoir sampling after it. The other nine are in the table below, which keeps the idea and the trap of each. An LRU cache is in the next section (and with threads in chapter 9), and partition into equal subsets is Pattern 12's knapsack asking whether half the total is reachable.</p>
 
 <table>
 <thead><tr><th>Type</th><th>Idea and cost</th><th>Trap</th></tr></thead>
@@ -1498,11 +1498,11 @@ class Reservoir {
 
 <h2>Small classes: an LRU cache, a time-keyed store and an iterator</h2>
 
-<p><b>Context.</b> Chapter 9 builds caches and queues with threads. Inside a DSA round the same objects arrive as plain coding problems, "design a class whose methods each run in O(1)", often followed by "now make it thread-safe" (<b>author's reading</b> of the chapter 7 and chapter 9; no company publishes how often). They test something the pattern problems do not: whether you choose an invariant before typing and keep it true in every method. The LRU cache and the time-keyed store were compiled and run in one file with <code>java --source 21</code> on OpenJDK 25 on 2 Nov 2026, each checked against a plain list model on 3,000 random runs of 30 to 40 operations and against the invented traces here; a hand-rolled LRU cache and a min stack from the same file are in another section of this appendix. The iterator was run on its own.</p>
+<p><b>Context.</b> Chapter 9 builds caches and queues with threads. Inside a DSA round the same objects arrive as plain coding problems, "design a class whose methods each run in O(1)", often followed by "now make it thread-safe" (<b>author's reading</b> of the chapter 7 and chapter 9; no company publishes how often). They test something the pattern problems do not: whether you choose an invariant before typing and keep it true in every method. The LRU cache and the time-keyed store were compiled and run in one file with <code>java --source 21</code> on OpenJDK 25 on 2 Nov 2026, each checked against a plain list model on 3,000 random runs of 30 to 40 operations and against the invented traces here; a hand-rolled LRU cache is in chapter 7 and a min stack in chapter 8. The iterator was run on its own.</p>
 
 <h3>LRU cache, with the library</h3>
 
-<p><b>Cue.</b> "Least recently used", "capacity", "get and put in O(1)". <b>Idea.</b> A hash map gives O(1) lookup but no order; a doubly linked list gives O(1) move-to-front and drop-from-the-back but no lookup. Keep both, pointing at the same nodes. Java's library already joins them: in Oracle's words, a <code>LinkedHashMap</code> built in access order is "well-suited to building LRU caches", and its <code>removeEldestEntry</code> hook "may be overridden to impose a policy for removing stale mappings automatically when new mappings are added" (Java SE 21 API, opened 2 Nov 2026). Say the library version first, in two lines, then offer to write the list yourself; the hand-rolled one is the version an interviewer usually asks to see (<b>author's reading</b>), and it is in another section of this appendix.</p>
+<p><b>Cue.</b> "Least recently used", "capacity", "get and put in O(1)". <b>Idea.</b> A hash map gives O(1) lookup but no order; a doubly linked list gives O(1) move-to-front and drop-from-the-back but no lookup. Keep both, pointing at the same nodes. Java's library already joins them: in Oracle's words, a <code>LinkedHashMap</code> built in access order is "well-suited to building LRU caches", and its <code>removeEldestEntry</code> hook "may be overridden to impose a policy for removing stale mappings automatically when new mappings are added" (Java SE 21 API, opened 2 Nov 2026). Say the library version first, in two lines, then offer to write the list yourself; the hand-rolled one is the version an interviewer usually asks to see (<b>author's reading</b>), and it is in chapter 7.</p>
 
 <pre>import java.util.LinkedHashMap;
 import java.util.Map;
@@ -1526,7 +1526,7 @@ class LruMap&lt;K, V&gt; extends LinkedHashMap&lt;K, V&gt; {
 
 <p><b>The follow-up: make it thread-safe.</b> Which lock: one lock around the whole cache, either a <code>synchronized</code> wrapper or <code>Collections.synchronizedMap</code>, which Oracle names because the class "is not synchronized". A read-write lock does not help here, and saying why is the senior signal: every get reorders the list. Oracle puts it plainly: "In access-ordered linked hash maps, merely querying the map with get is a structural modification." So a get needs the write lock too, and a read-write lock becomes a slower mutex. To scale, split the keys into stripes, each a smaller cache with its own lock, chosen by the key's hash. The price is that eviction happens per stripe, so the cache is no longer exactly least recently used across all keys. Chapter 9 tests locked caches under real threads.</p>
 
-<p>What contention costs was measured crudely on 2 Nov 2026 on an Apple M2 with 8 cores and OpenJDK 25: the hand-rolled cache (this appendix), capacity 10,000, keys drawn from 0 to 19,999, 80% gets, 4 million operations in all, three runs after a warm-up, timed with <code>System.nanoTime</code> rather than a benchmark harness such as JMH. The table gives total throughput across all threads, in million operations a second:</p>
+<p>What contention costs was measured crudely on 2 Nov 2026 on an Apple M2 with 8 cores and OpenJDK 25: the hand-rolled cache, capacity 10,000, keys drawn from 0 to 19,999, 80% gets, 4 million operations in all, three runs after a warm-up, timed with <code>System.nanoTime</code> rather than a benchmark harness such as JMH. The table gives total throughput across all threads, in million operations a second:</p>
 
 <table>
 <thead><tr><th>Set-up</th><th>Run 1</th><th>Run 2</th><th>Run 3</th></tr></thead>
@@ -1539,7 +1539,7 @@ class LruMap&lt;K, V&gt; extends LinkedHashMap&lt;K, V&gt; {
 
 <p>On this machine, four threads sharing one lock did less work in total than one thread alone: each operation is so short that passing the lock between cores costs more than the work. Striping won back part of the loss but did not beat one thread. The spread between runs is wide (8.4 to 14.2 for the same set-up), so read the order, not the numbers; they say nothing about other hardware. The sentence for the round: "One lock is correct. Under contention it serialises everything, and for work this cheap the handoff dominates, so I would measure before striping, and I would say that striping gives up exact LRU."</p>
 
-<p><b>Gave up / revisit when / signal (LRU).</b> Gave up: LFU (least frequently used, a map from frequency to list), expiry by time (the TTL cache in chapter 9's this appendix) and lock-free designs. Revisit when: the prompt says "frequency" or "expires". Signal: the map-plus-list invariant stated before typing, and the reason a read-write lock fails.</p>
+<p><b>Gave up / revisit when / signal (LRU).</b> Gave up: LFU (least frequently used, a map from frequency to list), expiry by time (worked later in this chapter, as "LRU with expiry") and lock-free designs. Revisit when: the prompt says "frequency" or "expires". Signal: the map-plus-list invariant stated before typing, and the reason a read-write lock fails.</p>
 
 <h3>A time-keyed store</h3>
 
@@ -1624,7 +1624,7 @@ class Flatten implements Iterator&lt;Integer&gt; {
 
 <h2>Two hard ones, in outline: an interval DP and the median of two sorted arrays</h2>
 
-<p><b>Context.</b> Senior rounds reach a hard problem often enough that the partial-credit path needs rehearsing as well as the full answer (<b>author's reading</b>). Each item below gives the problem in the author's words, the idea, the cost, the trap and the sentence to say if the clock runs out before the code works. The listings, figures and traces are in another section of this appendix, where both classes were compiled and run in one file with <code>java --source 21</code> on 2 Nov 2026.</p>
+<p><b>Context.</b> Senior rounds reach a hard problem often enough that the partial-credit path needs rehearsing as well as the full answer (<b>author's reading</b>). Each item below gives the problem in the author's words, the idea, the cost, the trap and the sentence to say if the clock runs out before the code works. The listing for burst balloons is in chapter 8.</p>
 
 <h3>Burst balloons: interval DP, choosing the last move</h3>
 

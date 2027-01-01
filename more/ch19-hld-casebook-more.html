@@ -103,15 +103,18 @@ public class Oms {
       status = cumQty &gt; 0 ? Status.PARTIALLY_FILLED : Status.NEW;
     }
     void cancelOrReplaceRejected() {
+      // The last fill won, so this reject is the normal answer.
+      if (status == Status.FILLED &amp;&amp; before != null) return;
       need(status == Status.PENDING_CANCEL
           || status == Status.PENDING_REPLACE, "cancel reject");
-      status = before;
+      status = cumQty &gt; 0 ? Status.PARTIALLY_FILLED : before;
     }
 
     /** Returns false for a duplicate ExecID: nothing changes. */
     boolean fill(String execId, long lastQty) {
+      if (seenExecIds.contains(execId)) return false;
       need(status.working(), "fill");
-      if (!seenExecIds.add(execId)) return false;
+      seenExecIds.add(execId);
       if (lastQty &lt;= 0 || lastQty &gt; qty - cumQty) {
         seenExecIds.remove(execId);
         throw new IllegalArgumentException("overfill " + lastQty);
@@ -168,6 +171,13 @@ public class Oms {
       throw new AssertionError("filled");
     }
     mustThrow(p::cancelRequested, "cancel a filled order");
+    if (p.fill("E1", 25)) throw new AssertionError("dup after filled");
+    Order w = new Order("C-8", 5);
+    w.ack();
+    w.cancelRequested();
+    w.fill("E1", 5);
+    w.cancelOrReplaceRejected(); // too late: the fill won, no throw
+    if (w.status != Status.FILLED) throw new AssertionError("fill wins");
     mustThrow(() -&gt; new Order("C-3", 5).canceled(), "cancel before ack");
 
     Order h = new Order("C-7", 5); // exchange cancels at a market halt
@@ -185,6 +195,10 @@ public class Oms {
     s.cancelRequested();
     s.cancelOrReplaceRejected();
     if (s.status != Status.NEW) throw new AssertionError("back to NEW");
+    s.cancelRequested();
+    s.fill("E0", 2);
+    s.cancelOrReplaceRejected();
+    if (s.status != Status.PARTIALLY_FILLED) throw new AssertionError("part");
     s.expire();
     mustThrow(() -&gt; s.fill("E1", 1), "fill after expiry");
     Order t = new Order("C-6", 5);

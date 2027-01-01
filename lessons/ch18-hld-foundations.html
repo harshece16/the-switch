@@ -229,7 +229,7 @@
 
 <h3>Leaderless quorums</h3>
 
-<p>Amazon's Dynamo paper made the leaderless design famous. A key lives on N replicas; a write goes to all of them and succeeds when W acknowledge; a read asks R of them and takes the newest version. If R + W &gt; N, every read set shares at least one replica with every write set, so a read sees the latest acknowledged write. The paper calls (3, 2, 2) the common configuration. Figure 12.4 shows the overlap and what breaks without it.</p>
+<p>Amazon's Dynamo paper made the leaderless design famous. A key lives on N replicas; a write goes to all of them and succeeds when W acknowledge; a read asks all of them too, waits for R answers and takes the newest version. If R + W &gt; N, every read set shares at least one replica with every write set, so a read sees the latest acknowledged write. The paper calls (3, 2, 2) the common configuration. Figure 12.4 shows the overlap and what breaks without it.</p>
 
 <figure class="fig"><svg viewBox="0 0 560 186" role="img" aria-label="Left: N equals 3, W equals 2, R equals 2. A write was acknowledged by replicas A and B, which hold v2; C holds v1. A read asks B and C and gets v2 because B is in both sets. Right: with R equals 1, a read that asks only C returns the stale v1."><text x="160" y="16" text-anchor="middle">N = 3, W = 2, R = 2</text><polyline class="ln" points="30,52 30,44 190,44 190,52"/><text x="110" y="36" text-anchor="middle">write acked by A and B</text><rect class="fl" x="30" y="60" width="80" height="36" rx="3"/><text x="70" y="82" text-anchor="middle">A: v2</text><rect class="fa" x="120" y="60" width="80" height="36" rx="3"/><text x="160" y="82" text-anchor="middle" style="fill:#fff">B: v2</text><rect class="fl" x="210" y="60" width="80" height="36" rx="3"/><text x="250" y="82" text-anchor="middle">C: v1</text><polyline class="ac" points="120,104 120,112 290,112 290,104"/><text x="205" y="128" text-anchor="middle" style="fill:#1e3bd4;">read asks B and C: newest is v2</text><line class="ln" x1="325" y1="8" x2="325" y2="136" stroke-dasharray="2 4"/><text x="450" y="16" text-anchor="middle">N = 3, W = 2, R = 1</text><polyline class="ln" points="350,52 350,44 470,44 470,52"/><text x="410" y="36" text-anchor="middle">write: A and B</text><rect class="fl" x="350" y="60" width="60" height="36" rx="3"/><text x="380" y="82" text-anchor="middle">A: v2</text><rect class="fl" x="420" y="60" width="60" height="36" rx="3"/><text x="450" y="82" text-anchor="middle">B: v2</text><rect class="fl" x="490" y="60" width="60" height="36" rx="3"/><text x="520" y="82" text-anchor="middle">C: v1</text><polyline class="ac" points="490,104 490,112 550,112 550,104"/><text x="495" y="128" text-anchor="middle" style="fill:#1e3bd4;">read asks only C: v1</text><text x="280" y="158" text-anchor="middle">R + W &gt; N: every read set and write set share a replica (B on the left).</text><text x="280" y="176" text-anchor="middle" style="fill:#1e3bd4;">R + W = N: they need not, and a read can be stale.</text></svg><figcaption>Figure 12.4. Quorum overlap with three replicas.</figcaption></figure>
 
@@ -567,21 +567,22 @@ SELECT count(*) FROM outbox WHERE sent_at IS NULL;</code></pre>
 
 <p>Chapter 11 compared two-phase commit with a saga and drew the compensation. A saga is a sequence of local transactions, each with a compensating action that semantically undoes it (a refund, not a delete). Choreography lets each service react to the previous one's event; orchestration puts one coordinator in charge of the sequence. Choose orchestration when there are more than three steps or the flow branches, because the state of a choreographed saga is spread across every service's logs.</p>
 
-<p>The orchestrator below moves money between two accounts. Each step runs through <code>once</code>, which commits the effect and its step key together, as one local transaction would, so a retried step does nothing and a crash between effect and key rolls the effect back. A business failure compensates completed steps in reverse order and records the saga as compensated, so a client retry cannot rerun it. The omitted <code>main</code> checks four cases: a frozen account (compensated), a retry of that saga (refused), a client retry of a finished saga (money moves once), and a crash after the debit (rolled back, finished on retry). Deleting the compensated check, the applied-key check or the rollback makes a check fail.</p>
+<p>The orchestrator below moves money between two accounts. Each step runs through <code>once</code>, which commits the effect and its step key together, as one local transaction would, so a retried step does nothing and a crash between effect and key rolls the effect back. A business failure is recorded first, and then the completed steps are undone in reverse order, so a retry cannot carry the saga forward, even after a crash midway through the undos. The omitted <code>main</code> checks four cases: a frozen account (compensated), a retry of that saga (refused), a client retry of a finished saga (money moves once), and a crash after the debit (rolled back, finished on retry). Deleting the recorded-failure check, the applied-key check or the rollback makes a check fail.</p>
 
 <pre><code>  static Outcome run(String sagaId, List&lt;Step&gt; steps) {
-    if (compensated.contains(sagaId)) return new Compensated("retry");
     Deque&lt;Step&gt; done = new ArrayDeque&lt;&gt;();
     for (Step s : steps) {
       try {
+        if (s.name().equals(failed.get(sagaId)))
+          throw new IllegalStateException("failed before");
         once(sagaId + "/" + s.name(), s.action());
         done.push(s);
       } catch (IllegalStateException e) {       // a business failure
+        failed.put(sagaId, s.name());           // kept before any undo
         while (!done.isEmpty()) {               // undo in reverse
           Step d = done.pop();
           once(sagaId + "/undo " + d.name(), d.undo());
         }
-        compensated.add(sagaId);
         return new Compensated(s.name());
       }
     }
@@ -850,10 +851,18 @@ public class Ddb {
     final Map&lt;String, TreeMap&lt;String, Item&gt;&gt; gsi = new TreeMap&lt;&gt;();
 
     void put(Item it) {
-      base.computeIfAbsent(it.pk(), k -&gt; new TreeMap&lt;&gt;()).put(it.sk(), it);
+      Item old = base.computeIfAbsent(it.pk(), k -&gt; new TreeMap&lt;&gt;())
+          .put(it.sk(), it);
+      if (old != null &amp;&amp; old.gsiPk() != null)  // leave the old index key
+        gsi.get(old.gsiPk()).remove(indexKey(old));
       if (it.gsiPk() != null)
         gsi.computeIfAbsent(it.gsiPk(), k -&gt; new TreeMap&lt;&gt;())
-            .put(it.gsiSk() + "|" + it.pk(), it);
+            .put(indexKey(it), it);
+    }
+
+    // Index keys may repeat, so the table key makes each one unique.
+    static String indexKey(Item it) {
+      return it.gsiSk() + "|" + it.pk() + "|" + it.sk();
     }
 
     Item get(String pk, String sk) {
@@ -889,7 +898,7 @@ public class Ddb {
         "STATUS#" + status, date, id);
   }</code></pre>
 
-<p>The listing omits <code>main</code>, which loads the items of the table above and checks each pattern. The run printed <code>orders 3, range 2, placed 3</code>: three orders for customer c1 with the newest first, two of them in November, and three PLACED orders in the index, oldest first, across both customers. The check on the profile row matters too: the <code>ORDER#</code> prefix keeps the profile out of the order list, which is the reason sort keys carry a type prefix.</p>
+<p>The listing omits <code>main</code>, which loads the items of the table above, adds one PLACED order of a second customer, and checks each pattern. The run printed <code>orders 3, range 2, placed 3</code>: three orders for customer c1 with the newest first, two of them in November, and three PLACED orders in the index, oldest first, across both customers. The check on the profile row matters too: the <code>ORDER#</code> prefix keeps the profile out of the order list, which is the reason sort keys carry a type prefix.</p>
 
 <p><b>How it is examined.</b> "Design the DynamoDB table for an order system." "Why is this query slow, and why is the table throttling at a tenth of its capacity?" "How do you stop two users overwriting each other?" The answer order is stable: access patterns, then keys, then indexes, then the failure modes (hot key, collision), then capacity mode. The trap is to design the entities first and bolt patterns on later; the second trap is a GSI per pattern with no thought for write cost. <b>SDE-2 vs SDE-3:</b> an SDE-2 answer gets a working key design and a GSI. An SDE-3 answer lists the patterns with rates, spots the hot index key and shards it, uses conditional writes for collisions, says what a transaction costs, and states which patterns the design cannot serve without a Scan or a new index. A Staff answer also says when DynamoDB is the wrong tool: ad-hoc queries, joins, and reporting belong in another store fed from a stream.</p>
 

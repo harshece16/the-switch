@@ -256,7 +256,7 @@ Path 3 (provider says
 <h2>Capacity estimation: the arithmetic you do out loud</h2>
 <p class="for">For: SDE-1 and up; interns facing a light design question.</p>
 
-<p><b>Context.</b> An estimate exists to find the number that decides the design: at 39 writes and 3,858 reads a second, the reads are what you design. The constants (seconds in a day, latencies, sizes) are chapter 12's, "1. Numbers every designer knows". A peak factor, usually three, is your assumption. Three formulas cover most rounds: rate = count / seconds in the window x peak factor; bytes = count x size x copies x days kept; nodes = load / per-node budget.</p>
+<p><b>Context.</b> An estimate exists to find the number that decides the design: at 39 writes and 3,858 reads a second, the reads are what you design. The constants (seconds in a day, latencies, sizes) are in chapter 12, "1. Numbers every designer knows". A peak factor, usually three, is your assumption. Three formulas cover most rounds: rate = count / seconds in the window x peak factor; bytes = count x size x copies x days kept; nodes = load / per-node budget.</p>
 
 <p>Bandwidth is rate x bytes x 8 bits; take a 10 Gbit/s card as 7 usable (assumption). Memory is items x (payload + overhead) x copies.</p>
 
@@ -702,7 +702,7 @@ class RaceTest {
 <h2>A Staff cost prompt: the bill grew 60%</h2>
 <p class="for">For: Staff, SDE-3.</p>
 
-<p><b>Context.</b> Chapter 17 names four shapes of Staff situation prompt. This is the cost shape, priced from the Operate-it list.</p>
+<p><b>Context.</b> Chapter 17, in the PDF book, names four shapes of Staff situation prompt. This is the cost shape, priced from the Operate-it list.</p>
 
 <div class="example"><span class="tag">INVENTED example · a Staff cost prompt, condensed</span>
 <p><b>Interviewer.</b> Our cloud bill grew 60% in a year. You are the Staff engineer. What do you do?</p>
@@ -720,7 +720,7 @@ class RaceTest {
 <h2>Principal: two handed-over pages to review</h2>
 <p class="for">For: Principal, Staff.</p>
 
-<p><b>Context.</b> A Principal design round often hands you someone else's page. Chapter 17 scores two reviews on "The review rubric"; here are two more, a design and a strategy, for ten minutes each on its six rows. The gate is chapter 17's Principal pass mark under "Practice and a rubric" (two recorded reviews, three bar rows, the vision talk); these two pages are 10-minute drills, so the gate's 60-minute reviews are chapter 17's, or one of these pages run for 60 minutes with a partner pushing on every row. A loop that gives a Principal a build round adds the blank-board build after them.</p>
+<p><b>Context.</b> A Principal design round often hands you someone else's page. Chapter 17, in the PDF book, scores two reviews on "The review rubric"; here are two more, a design and a strategy, for ten minutes each on its six rows. The gate is the Principal pass mark of chapter 17 under "Practice and a rubric" (two recorded reviews, three bar rows, the vision talk); these two pages are 10-minute drills, so the gate's 60-minute reviews are those of chapter 17, or one of these pages run for 60 minutes with a partner pushing on every row. A loop that gives a Principal a build round adds the blank-board build after them.</p>
 
 <div class="example"><span class="tag">INVENTED example · a page: move search to a vendor</span>
 <p><b>The page.</b> "Search costs Rs 12.3 lakh a month: 12 self-hosted nodes (Rs 4.8 lakh) and 1.5 engineers on call (Rs 7.5 lakh). A vendor at Rs 2 per 1,000 queries charges Rs 6 lakh for our 300 million; with a quarter of an engineer, Rs 7.25 lakh, saving Rs 5 lakh a month. Nine services call the vendor directly, each writing its products to it after its own commit." Its appendix: queries grow 40% a year.</p>
@@ -736,7 +736,7 @@ class RaceTest {
 <p><b>Let go, and close.</b> Containers or VMs, the CI tool, names, the repository layout. "Not as written. A modular monolith first: boundaries enforced in a build that rebuilds only the changed module, each module owning its tables; extract one only for a measured need, a different scale or deploy rhythm. No freeze: module teams put extractions on their roadmaps; the VP owns deploys a day and build minutes. What would change my mind: a build profile showing the time is in tests no module split can shorten."</p>
 <p><i>Scored: flaw first (a shared database; a count as the goal), priced (Rs 66 crore), deadline (21 months), owners (module teams; the VP's measures), platform choices let go, mind-changer (the build profile): six of six. A Staff answer often blocks the database and misses the freeze's price.</i></p></div>
 
-<p><b>A page in a domain you do not know.</b> An invented page moves warehouse picking to batch routes "for 12% fewer metres walked". You cannot judge routing, so ask three questions that need no domain. What number pays: 12% of which bill, measured how? What date: the festive peak, and if it slips? Who owns the rollback: a flag, or a re-slotted warehouse? The answers fill the priced, deadline and owner rows of chapter 17's "The review rubric"; the unanswered one is usually the flaw, routing is let go, the measurement is the mind-changer.</p>
+<p><b>A page in a domain you do not know.</b> An invented page moves warehouse picking to batch routes "for 12% fewer metres walked". You cannot judge routing, so ask three questions that need no domain. What number pays: 12% of which bill, measured how? What date: the festive peak, and if it slips? Who owns the rollback: a flag, or a re-slotted warehouse? The answers fill the priced, deadline and owner rows of "The review rubric" in chapter 17 (in the PDF book); the unanswered one is usually the flaw, routing is let go, the measurement is the mind-changer.</p>
 
 <h2>How a system design round is examined</h2>
 <p class="for">For: SDE-1 and up.</p>

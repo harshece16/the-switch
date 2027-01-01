@@ -4,7 +4,7 @@
 
 <div class="callout levels"><span class="tag">Read this if you are</span>
 <p><b>Intern:</b> skim · <b>SDE-1:</b> read · <b>SDE-2:</b> read · <b>SDE-3:</b> read · <b>Staff:</b> read · <b>Principal:</b> skip</p>
-<p>Skim means: the lede, the figures, the tables and the sections marked for your level. Staff: read it if your loop has this round. Skip: a Principal loop has no machine coding (author's estimate, not measured); its design review is chapter 17, "How the loop differs", and chapter 11. Principal: if a loop has an LLD or code-design round anyway, read this chapter as Staff (chapter 17 says the same), then "The Staff bar, and two review drills". The coding round is chapter 7.</p></div>
+<p>Skim means: the lede, the figures, the tables and the sections marked for your level. Staff: read it if your loop has this round. Skip: a Principal loop has no machine coding (author's estimate, not measured); its design review is in chapter 17, "How the loop differs" (in the PDF book), and in chapter 11. Principal: if a loop has an LLD or code-design round anyway, read this chapter as Staff (chapter 17 says the same), then "The Staff bar, and two review drills". The coding round is chapter 7.</p></div>
 
 <div class="callout warn"><span class="tag">Not advice</span>
 <p>General information, not career advice, and no guarantee of any result. No employer publishes its machine-coding rubric, so how rounds run and are marked is the author's judgement, labelled; every example is invented.</p></div>
@@ -337,7 +337,7 @@ tests passed
 
 <p class="for">For: Intern to Staff.</p>
 
-<p>The likeliest follow-up is "add a monthly pass for cars" (author's estimate, not measured). A pass belongs to a holder, and <code>fee(vehicle, minutes)</code> does not know who parked, so a second strategy alone cannot work: the ticket must carry a plate and the interface must take the ticket. The pass wraps a base strategy and skips it for a covered car: a decorator that can short-circuit, which the proxy row also fits, so say both if asked; the invented rule is that it covers cars only, billed elsewhere. The design part of the diff, version one to two:</p>
+<p>The likeliest follow-up is "add a monthly pass for cars" (author's estimate, not measured). A pass belongs to a holder, and <code>fee(vehicle, minutes)</code> does not know who parked, so a second strategy alone cannot work: the ticket must carry a plate and the interface must take the ticket. The pass wraps a base strategy and skips it for a covered car: a decorator that can short-circuit, which the Proxy pattern also fits, so say both if asked; the invented rule is that it covers cars only, billed elsewhere. The design part of the diff, version one to two:</p>
 
 <pre>@@ -5,2 +5,3 @@
  import java.util.Map;
@@ -1397,7 +1397,7 @@ public class SeatHold {
 
 <p>It printed <code>tests passed</code>; with the GAME_OVER line in <code>play</code> deleted, it failed with <code>wanted GAME_OVER</code>. Say aloud: n is an argument, so "make it 4 by 4" is free.</p>
 
-<p><b>Now add undo.</b> A move has an exact inverse, so a stack of moves is the history (the Command row). Import <code>ArrayDeque</code> and <code>Deque</code>, add <code>NO_MOVE</code> to <code>Reason</code>, then:</p>
+<p><b>Now add undo.</b> A move has an exact inverse, so a stack of moves is the history (the Command pattern). Import <code>ArrayDeque</code> and <code>Deque</code>, add <code>NO_MOVE</code> to <code>Reason</code>, then:</p>
 
 <pre>  // beside the other fields
   record Move(int r, int c) {}
@@ -1584,7 +1584,7 @@ public class SeatHold {
 
 <p class="for">For: SDE-2, SDE-3, Staff.</p>
 
-<p>The prompt (INVENTED): "Each API key may send 10 at once, then 10 a second; refuse the rest." Scope aloud: one process, one limit for every key; limits per plan, several servers and a retry-after time are out. The cache's injected clock carries over, and refill happens on each call, with no timer thread. Tokens count in thousandths, so elapsed milliseconds times the rate per second is exact in a <code>long</code>. Refill, check and take are one step inside <code>ConcurrentHashMap.compute</code>, which holds other updates to that key until it returns (its javadoc).</p>
+<p>The prompt (INVENTED): "Each API key may send 10 at once, then 10 a second; refuse the rest." Scope aloud: one process, one limit for every key; limits per plan, several servers and a retry-after time are out. The seat hold's injected clock carries over, and refill happens on each call, with no timer thread. Tokens count in thousandths, so elapsed milliseconds times the rate per second is exact in a <code>long</code>. Refill, check and take are one step inside <code>ConcurrentHashMap.compute</code>, which holds other updates to that key until it returns (its javadoc).</p>
 
 <pre>import java.util.Map;
 import java.util.concurrent.*;
@@ -2211,7 +2211,7 @@ interface DispatchPolicy {             // other teams implement this
 
 <h2>What a reviewer marks down: author's judgement</h2>
 
-<p>Rows heaviest first (author's estimate, not measured); the drill scores it.</p>
+<p>Core flow and correctness are the two rows you may not miss at any level; the other rows run heaviest first (author's estimate, not measured). The drill scores all eight.</p>
 
 <table>
 <thead><tr><th>Dimension</th><th>What to check in your own build</th><th>Done</th></tr></thead>
@@ -2231,7 +2231,7 @@ interface DispatchPolicy {             // other teams implement this
 <table>
 <thead><tr><th>Principle</th><th>In this round</th><th>How a reviewer spots a breach</th><th>The trap</th></tr></thead>
 <tbody>
-<tr><td>DRY: one fact, one place</td><td>The fee rule, the size table and the error text each written once</td><td>The same fee arithmetic in two methods; a change needs two edits and one is missed</td><td>Merging code that only looks alike: a bike and a truck fee equal today</td></tr>
+<tr><td>DRY: one fact, one place</td><td>The fee rule, the size table and the error text each written once</td><td>The same fee arithmetic in two methods; a change needs two edits and one is missed</td><td>Merging code that only looks alike: two vehicle types whose rates happen to be equal today</td></tr>
 <tr><td>KISS: the plainest thing that runs</td><td>A map and a list before a custom tree</td><td>A class with one caller; a factory for three fixed types</td><td>Simple is not skipping the interface the prompt says will vary</td></tr>
 <tr><td>YAGNI: not needed yet</td><td>No payment, floors or config file nobody asked for</td><td>Code the driver never calls</td><td>The round will say "now add X": YAGNI forbids a speculative class, not the seam the prompt named</td></tr>
 </tbody></table>
@@ -2260,7 +2260,7 @@ interface DispatchPolicy {             // other teams implement this
 <h2>What stays uncertain</h2>
 
 <ul>
-<li>Martin's SOLID article and the Gang of Four book were not read; the wording follows secondary summaries, and the Liskov wording is the standard formulation.</li>
+<li>The DRY, KISS and YAGNI table is the author's judgement; no book is cited for it.</li>
 <li>All code ran with the source-level-21 launcher on OpenJDK 25, not a JDK 21 binary.</li>
 <li>Nobody has timed the drill or the plan; every minute figure is the author's estimate (not measured).</li>
 <li>The Idempotency-Key header is still an IETF draft; the 409 and 422 split above follows version 09 and may change.</li>

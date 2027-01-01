@@ -262,7 +262,7 @@ static long sortCount(int[] a, int[] tmp, int lo, int hi) {
 
 <h2>Two pointers, sliding windows and prefix sums</h2>
 
-<p>These three handle most questions about pairs and contiguous runs. Two pointers walk a sorted array from both ends, and each comparison throws away one candidate for good. A sliding window keeps a contiguous run whose left edge only moves right, which works when adding an element can only break the condition and removing one can only repair it. A prefix sum stores running totals so any range sum is one subtraction; with a hash map of earlier totals it counts ranges that hit an exact target, negatives included. Chapter 7 has a template line for each (rows 1, 4 and 5) and solves a window and a prefix problem in full (solutions 1 and 2).</p>
+<p>These three handle most questions about pairs and contiguous runs. Two pointers walk a sorted array from both ends, and each comparison throws away one candidate for good. A sliding window keeps a contiguous run whose left edge only moves right, which works when adding and removing push the condition in opposite ways: for the longest run, adding can only break it and removing can only repair it; for the shortest, it is the other way round. A prefix sum stores running totals so any range sum is one subtraction; with a hash map of earlier totals it counts ranges that hit an exact target, negatives included. Chapter 7 has a template line for each (rows 1, 4 and 5) and solves a window and a prefix problem in full (solutions 1 and 2).</p>
 
 <table>
 <thead><tr><th>Cue</th><th>Pattern</th><th>Invariant to say aloud</th><th>Trap</th></tr></thead>
@@ -417,7 +417,7 @@ static int minRooms(int[][] meetings) {
   return best;
 }</pre>
 
-<p>The most meetings one room can hold is the textbook greedy (Kleinberg and Tardos, chapter 4): sort by end time and take whatever fits.</p>
+<p>The most meetings one room can hold is the textbook greedy (Kleinberg and Tardos, ch. 4): sort by end time and take whatever fits.</p>
 <pre>/** Most meetings one room can hold; [start, end), touching is fine. */
 static int maxMeetings(int[][] meetings) {
   int[][] m = meetings.clone();
@@ -594,7 +594,7 @@ private static int place(int row, int n, boolean[] col,
 
 <h2>Bit manipulation</h2>
 
-<p>An <code>int</code> is 32 bits in two's complement, so it can serve as a set of up to 32 small numbers, and a few operators answer set questions in O(1). This is the table to know; the code after it runs every row.</p>
+<p>An <code>int</code> is 32 bits in two's complement, so it can serve as a set of up to 32 small numbers, and a few operators answer set questions in O(1). This is the table to know; the code after it uses rows 1, 3, 4 and 5.</p>
 
 <table>
 <thead><tr><th>Expression</th><th>Meaning</th></tr></thead>
@@ -879,7 +879,7 @@ static Node delete(Node n, int v) {
   return n;
 }</pre>
 
-<p>A plain search tree degrades to a list when keys arrive sorted. Balanced trees fix the height with rotations: a red-black tree stays within 2 log2(n + 1), an AVL tree within about 1.44 log2 n (CLRS chapter 13; Knuth volume 3). Java's <code>TreeMap</code> and <code>TreeSet</code> are red-black trees, so <code>floorKey</code>, <code>ceilingKey</code> and <code>headMap</code> are O(log n). Interviews ask you to use one, not to code one; knowing that a rotation keeps inorder order while changing the height is enough.</p>
+<p>A plain search tree degrades to a list when keys arrive sorted. Balanced trees fix the height with rotations: a red-black tree stays within 2 log2(n + 1), an AVL tree within about 1.44 log2 n (CLRS, ch. 13; Knuth volume 3). Java's <code>TreeMap</code> and <code>TreeSet</code> are red-black trees, so <code>floorKey</code>, <code>ceilingKey</code> and <code>headMap</code> are O(log n). Interviews ask you to use one, not to code one; knowing that a rotation keeps inorder order while changing the height is enough.</p>
 
 <p>The traps: validating a search tree by comparing each node only with its children (pass a range down, with <code>long</code> bounds); assuming a binary tree is a search tree; integer sums on long paths; and recursion depth on a skewed tree of 100,000 nodes.</p>
 
@@ -1010,7 +1010,7 @@ static long prim(int n, List&lt;List&lt;int[]&gt;&gt; adj) {  // adj: {v, w}
 <tr><td>Non-negative weights</td><td>Dijkstra with a heap (chapter 7)</td><td>O(E log V)</td></tr>
 <tr><td>Negative edges, or detect a negative cycle</td><td>Bellman-Ford</td><td>O(V E)</td></tr>
 <tr><td>At most k edges</td><td>Bellman-Ford for k rounds, copying each round</td><td>O(k E)</td></tr>
-<tr><td>All pairs, V up to about 400</td><td>Floyd-Warshall</td><td>O(V^3)</td></tr>
+<tr><td>All pairs, V up to about 500</td><td>Floyd-Warshall</td><td>O(V^3)</td></tr>
 <tr><td>Directed acyclic graph</td><td>Relax edges in topological order</td><td>O(V + E), negatives allowed</td></tr>
 </tbody></table>
 
@@ -1215,7 +1215,7 @@ static String longestPalindrome(String s) {
   return Math.abs(a);
 }
 static long lcm(long a, long b) {
-  return a / gcd(a, b) * b;                // divide first: no overflow
+  return a / gcd(a, b) * b;                // divide first: a * b may overflow
 }
 /** Primes up to n, O(n log log n). */
 static List&lt;Integer&gt; sieve(int n) {
@@ -1270,7 +1270,7 @@ static final class Binomial {
 
 <h2>Dynamic programming</h2>
 
-<p>Dynamic programming (DP) is recursion whose calls repeat, plus a cache. It applies when the best answer is built from best answers to smaller versions of the same question (optimal substructure) and those smaller questions recur (overlapping subproblems, the blue boxes of Figure 8.2). Chapter 7 solves coin change, gives a table of five families and writes edit distance; this entry gives a method that works on any of them and the code for the families chapter 7 leaves out.</p>
+<p>Dynamic programming (DP) is recursion whose calls repeat, plus a cache. It applies when the best answer is built from best answers to smaller versions of the same question (optimal substructure) and those smaller questions recur (overlapping subproblems, the blue boxes of Figure 8.2). Chapter 7 solves coin change; this entry gives a method that works on any DP problem and the code for the families chapter 7 leaves out.</p>
 
 <p>The method has four steps, and the house robber from the recursion section shows each one. First, define the state in words and write the recurrence as plain recursion. Second, add a cache keyed on the state. Third, fill the cache bottom up in the order the calls need it. Fourth, keep only the rows the recurrence reads.</p>
 <pre>// Step 1: the recurrence, as plain recursion. O(2^n).
@@ -1361,7 +1361,7 @@ static int lis(int[] a) {
   return len;
 }</pre>
 
-<p>Two-sequence DP fills a table over prefixes; when each row reads only the row above, two rows suffice. The longest common subsequence is the base of edit distance (chapter 7) and of the shortest common supersequence (length n + m minus the common part).</p>
+<p>Two-sequence DP fills a table over prefixes; when each row reads only the row above, two rows suffice. The longest common subsequence is the base of edit distance and of the shortest common supersequence (length n + m minus the common part).</p>
 <pre>/** Longest common subsequence length, two rolling rows. */
 static int lcs(String a, String b) {
   int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
