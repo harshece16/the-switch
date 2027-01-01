@@ -1270,7 +1270,7 @@ static final class Binomial {
 
 <h2>Dynamic programming</h2>
 
-<p>Dynamic programming (DP) is recursion whose calls repeat, plus a cache. It applies when the best answer is built from best answers to smaller versions of the same question (optimal substructure) and those smaller questions recur (overlapping subproblems, the blue boxes of Figure 8.2). Chapter 7 solves coin change, gives a table of five families and writes edit distance; this entry gives a method that works on any of them and the code for the families chapter 7 leaves out.</p>
+<p>Dynamic programming (DP) is recursion whose calls repeat, plus a cache. It applies when the best answer is built from best answers to smaller versions of the same question (optimal substructure) and those smaller questions recur (overlapping subproblems, the blue boxes of Figure 8.2). Chapter 7 solves coin change; this entry gives a method that works on any DP problem and the code for the families chapter 7 leaves out.</p>
 
 <p>The method has four steps, and the house robber from the recursion section shows each one. First, define the state in words and write the recurrence as plain recursion. Second, add a cache keyed on the state. Third, fill the cache bottom up in the order the calls need it. Fourth, keep only the rows the recurrence reads.</p>
 <pre>// Step 1: the recurrence, as plain recursion. O(2^n).
@@ -1361,7 +1361,7 @@ static int lis(int[] a) {
   return len;
 }</pre>
 
-<p>Two-sequence DP fills a table over prefixes; when each row reads only the row above, two rows suffice. The longest common subsequence is the base of edit distance (chapter 7) and of the shortest common supersequence (length n + m minus the common part).</p>
+<p>Two-sequence DP fills a table over prefixes; when each row reads only the row above, two rows suffice. The longest common subsequence is the base of edit distance and of the shortest common supersequence (length n + m minus the common part).</p>
 <pre>/** Longest common subsequence length, two rolling rows. */
 static int lcs(String a, String b) {
   int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
