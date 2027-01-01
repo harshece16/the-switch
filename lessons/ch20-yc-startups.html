@@ -513,7 +513,7 @@ QUERY PLAN
 
 <h3>Reading a plan</h3>
 <p>The run's last lines show SQLite's plan for the reminder job's query before and after an index: a SCAN of every open row through one_open_promise, then a SEARCH on promises_due by date. PostgreSQL prints Seq Scan or Index Scan for the same idea, and chapter 6, "Composite indexes and when the index is skipped", covers when a planner walks past an index.</p>
-<p>Both indexes are partial, <code>WHERE status = 'open'</code>, and PostgreSQL's docs name the trap: "Matching takes place at query planning time, not at run time. As a result, parameterized query clauses do not work with a partial index." Send <code>status = $1</code> and the index goes unused even when $1 is 'open', so write the literal.</p>
+<p>Both indexes are partial, <code>WHERE status = 'open'</code>, and PostgreSQL's docs name the trap: "Matching takes place at query planning time, not at run time. As a result, parameterized query clauses do not work with a partial index." Send <code>status = $1</code> and the index may go unused even when $1 is 'open': a generic plan, made for any value, cannot use it. So write the literal.</p>
 <p>PostgreSQL's EXPLAIN prints lines like this one from its docs (not run here):</p>
 <pre>
 Seq Scan on tenk1  (cost=0.00..445.00 rows=10000 width=244)
@@ -1992,12 +1992,12 @@ Total, all of it due by 15 March                = 2,49,600
 
 <div class="example"><span class="tag">INVENTED example · a consent email</span>
 <pre>
-Subject: Consent for two days of paid outside work, 9-10 January
+Subject: Consent for two days of paid outside work, 11-12 January
 
 Hi Meera,
 
 A start-up abroad has asked me to do two days of paid, fixed-scope
-work on 9 and 10 January. I will take both days as leave.
+work on 11 and 12 January. I will take both days as leave.
 
 - The work is unrelated to our products, customers and competitors.
 - I will use my own laptop and accounts, nothing of the company's.

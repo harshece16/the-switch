@@ -228,7 +228,7 @@ RR q=2 P1 0-2 | P2 2-4 | P3 4-6 | P1 6-8 | P4 8-10 | P2 10-11
 </tbody>
 </table>
 
-<p>Available is (9, 6) minus the allocated total (8, 4), which is (1, 2). P1's need (1, 2) fits; P1 finishes and returns (3, 2), so available becomes (4, 4). Then P0 fits, available (6, 5); then P2, (7, 6); then P3, (9, 6). The safe sequence is P1, P0, P2, P3. Now suppose P2 asks for (1, 0). Granting it leaves (0, 2) available and P2 needing (4, 1); no need fits, so the state is unsafe and P2 waits although a unit is free. Unsafe is not deadlocked; it means deadlock can no longer be ruled out.</p>
+<p>Available is (9, 6) minus the allocated total (8, 4), which is (1, 2). P1's need (1, 2) fits; P1 finishes and returns (3, 2), so available becomes (4, 4). Then P0 fits, available (6, 5); then P2, (7, 6); then P3, (9, 6). One safe sequence is P1, P0, P2, P3. Now suppose P2 asks for (1, 0). Granting it leaves (0, 2) available and P2 needing (4, 1); no need fits, so the state is unsafe and P2 waits although a unit is free. Unsafe is not deadlocked; it means deadlock can no longer be ruled out.</p>
 
 <h3>Files and I/O</h3>
 
@@ -1811,7 +1811,7 @@ Endpoint.audit()                                          1,581 20.2 ms</pre>
 
 <h3>Proxies: JDK or CGLIB</h3>
 
-<p>Spring uses a JDK dynamic proxy if the target implements at least one interface, otherwise a CGLIB runtime subclass. A <code>final</code> class cannot be proxied. <code>final</code> and <code>private</code> methods cannot be advised, so annotating one does nothing (Spring Framework reference, "Proxying Mechanisms", read 16 Dec 2026). The practical rule: transactional methods are <code>public</code>, on a non-final class, called from another bean.</p>
+<p>Plain Spring uses a JDK dynamic proxy if the target implements at least one interface, otherwise a CGLIB runtime subclass. Spring Boot uses CGLIB by default, even when there is an interface. A <code>final</code> class cannot be proxied. <code>final</code> and <code>private</code> methods cannot be advised, so annotating one does nothing (Spring Framework reference, "Proxying Mechanisms", read 16 Dec 2026). The practical rule: transactional methods are <code>public</code>, on a non-final class, called from another bean.</p>
 
 <h3>A transaction by hand</h3>
 

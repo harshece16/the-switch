@@ -1000,7 +1000,7 @@ record PercentFee(int bp, long min, long max, int graceDays)
 
 <h3>Concurrency</h3>
 
-<p>Two purchases from two devices race for the last Rs 600 of a Rs 1,000 limit. Check-then-act on <code>available()</code> is chapter 9's seat-hold race: both read 1,000, both pass. Every public method holds the account's lock, so the check and the add happen as one step; the harness starts two threads behind a <code>CountDownLatch</code> and asserts one purchase won. In a database, the same rule becomes a conditional update (<code>UPDATE ... SET used = used + :amt WHERE id = :id AND used + :amt &lt;= limit_paise</code>) and a unique index on payment id; chapter 6 covers the lost-update anomaly they prevent.</p>
+<p>Two Rs 600 purchases from two devices race for an unused Rs 1,000 limit. Check-then-act on <code>available()</code> is chapter 9's seat-hold race: both read 1,000, both pass. Every public method holds the account's lock, so the check and the add happen as one step; the harness starts two threads behind a <code>CountDownLatch</code> and asserts one purchase won. In a database, the same rule becomes a conditional update (<code>UPDATE ... SET used = used + :amt WHERE id = :id AND used + :amt &lt;= limit_paise</code>) and a unique index on payment id; chapter 6 covers the lost-update anomaly they prevent.</p>
 
 <h3>Postings that sum to zero</h3>
 

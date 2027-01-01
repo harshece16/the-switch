@@ -8,7 +8,7 @@
 
 <p><b>Invariant.</b> Every pair not yet ruled out lies inside <code>[lo, hi]</code>.</p>
 
-<p>Run the template on the sorted list 1, 3, 4, 6, 8, 11 with target 10. Each of the five steps discards one end for good: once 1 + 11 = 12 is too big, 11 can pair with nothing. The code returns 1-based positions, so the answer is (3, 4); an empty or one-element array returns <code>null</code>.</p>
+<p>Run the template on the sorted list 1, 3, 4, 6, 8, 11 with target 10. Five steps find 4 + 6, and each of the first four discards one end for good: once 1 + 11 = 12 is too big, 11 can pair with nothing. The code returns 1-based positions, so the answer is (3, 4); an empty or one-element array returns <code>null</code>.</p>
 
 <pre>class SortedPair {
   /** 1-based (i, j) with nums[i-1] + nums[j-1] == target; nums sorted. */
@@ -104,7 +104,7 @@ class Window {
   }
 }</pre>
 
-<p><b>Cost.</b> O(n) time (each index enters and leaves the window once), O(min(n, alphabet size)) space. <b>Where it breaks.</b> A window works when the rule is monotone: shrinking never turns a bad window good. "Subarray with sum exactly k" over numbers that can be negative is not monotone, which is why that problem belongs to the next pattern. The other common window keeps counts and shrinks while it is valid (minimum window substring) or while it is broken (at most k distinct); both are worked in another section of this appendix.</p>
+<p><b>Cost.</b> O(n) time (each index enters and leaves the window once), O(min(n, alphabet size)) space. <b>Where it breaks.</b> This window works when the rule is monotone: shrinking never turns a good window bad. "Subarray with sum exactly k" over numbers that can be negative is not monotone, which is why that problem belongs to the next pattern. The other common window keeps counts and shrinks while it is valid (minimum window substring) or while it is broken (at most k distinct); both are worked in another section of this appendix.</p>
 
 <h3>Hack sheet: sliding window</h3>
 <table>
@@ -1031,7 +1031,7 @@ class Calendar {
 <tbody>
 <tr><td>Cue</td><td>"Meeting rooms", "maximum overlap", "busiest time", "skyline", "employees free at the same time", an interval list and a question about how many overlap.</td></tr>
 <tr><td>Template</td><td>Sort the starts and the ends; for each start release every end <code>&lt;=</code> it, then add one and record the maximum. Or build <code>(time, +1/-1)</code> events and sum them in order.</td></tr>
-<tr><td>Fallback that still scores</td><td>For each interval count how many others overlap it, O(n squared). Or a <code>PriorityQueue</code> of end times, popping the earliest end when a new meeting starts.</td></tr>
+<tr><td>Fallback that still scores</td><td>For each start count how many intervals cover that moment, O(n squared). Or a <code>PriorityQueue</code> of end times, popping the earliest end when a new meeting starts.</td></tr>
 <tr><td>Trap</td><td>Tie-breaking at equal times: with an exclusive end, process ends before starts. Sorting the starts and ends together as pairs loses which end belongs to which start, which this method does not need but a later question might.</td></tr>
 <tr><td>Follow-up</td><td>"I also need the time of the maximum": record the point where the count first reaches a new best.</td></tr>
 <tr><td>Too big, streaming or online</td><td>Bookings that arrive online need the <code>TreeMap</code> form, which is exact but O(n) per booking here; when the question is only whether a booking clashes, <code>Booker</code> in chapter 7 does it in O(log n). Too many intervals for memory: sort them externally by start, then sweep with a heap of the current ends.</td></tr>
@@ -1061,7 +1061,7 @@ class Calendar {
 
 <h2>Pattern 18: quickselect</h2>
 
-<p><b>Context.</b> Pattern 10 finds the k-th largest in O(n log k) with a heap. If you only need the one value, you can do better on average, by borrowing the partition step of quicksort: choose a pivot, move the smaller values to its left, and see where the pivot lands. If it lands at position k, you are done; if it lands left of k, the answer is in the right part; otherwise in the left. Only one side is ever searched, so the work halves each time on average: n + n/2 + n/4 and so on, about 2n.</p>
+<p><b>Context.</b> Pattern 10 finds the k-th largest in O(n log k) with a heap. If you only need the one value, you can do better on average, by borrowing the partition step of quicksort: choose a pivot, move the smaller values to its left, and see where the pivot lands. If it lands at position k, you are done; if it lands left of k, the answer is in the right part; otherwise in the left. Only one side is ever searched, so the work keeps shrinking and the average total stays O(n): about 2n when k is near an end, about 3.4n when it is the median.</p>
 
 <p><b>Invariant.</b> The target position always lies inside <code>[lo, hi]</code>, and everything left of <code>lo</code> is no larger than everything inside.</p>
 

@@ -1584,7 +1584,7 @@ public class SeatHold {
 
 <p class="for">For: SDE-2, SDE-3, Staff.</p>
 
-<p>The prompt (INVENTED): "Each API key may send 10 at once, then 10 a second; refuse the rest." Scope aloud: one process, one limit for every key; limits per plan, several servers and a retry-after time are out. The cache's injected clock carries over, and refill happens on each call, with no timer thread. Tokens count in thousandths, so elapsed milliseconds times the rate per second is exact in a <code>long</code>. Refill, check and take are one step inside <code>ConcurrentHashMap.compute</code>, which holds other updates to that key until it returns (its javadoc).</p>
+<p>The prompt (INVENTED): "Each API key may send 10 at once, then 10 a second; refuse the rest." Scope aloud: one process, one limit for every key; limits per plan, several servers and a retry-after time are out. The seat hold's injected clock carries over, and refill happens on each call, with no timer thread. Tokens count in thousandths, so elapsed milliseconds times the rate per second is exact in a <code>long</code>. Refill, check and take are one step inside <code>ConcurrentHashMap.compute</code>, which holds other updates to that key until it returns (its javadoc).</p>
 
 <pre>import java.util.Map;
 import java.util.concurrent.*;
@@ -2211,7 +2211,7 @@ interface DispatchPolicy {             // other teams implement this
 
 <h2>What a reviewer marks down: author's judgement</h2>
 
-<p>Rows heaviest first (author's estimate, not measured); the drill scores it.</p>
+<p>Core flow and correctness are the two rows you may not miss at any level; the other rows run heaviest first (author's estimate, not measured). The drill scores all eight.</p>
 
 <table>
 <thead><tr><th>Dimension</th><th>What to check in your own build</th><th>Done</th></tr></thead>
@@ -2231,7 +2231,7 @@ interface DispatchPolicy {             // other teams implement this
 <table>
 <thead><tr><th>Principle</th><th>In this round</th><th>How a reviewer spots a breach</th><th>The trap</th></tr></thead>
 <tbody>
-<tr><td>DRY: one fact, one place</td><td>The fee rule, the size table and the error text each written once</td><td>The same fee arithmetic in two methods; a change needs two edits and one is missed</td><td>Merging code that only looks alike: a bike and a truck fee equal today</td></tr>
+<tr><td>DRY: one fact, one place</td><td>The fee rule, the size table and the error text each written once</td><td>The same fee arithmetic in two methods; a change needs two edits and one is missed</td><td>Merging code that only looks alike: two vehicle types whose rates happen to be equal today</td></tr>
 <tr><td>KISS: the plainest thing that runs</td><td>A map and a list before a custom tree</td><td>A class with one caller; a factory for three fixed types</td><td>Simple is not skipping the interface the prompt says will vary</td></tr>
 <tr><td>YAGNI: not needed yet</td><td>No payment, floors or config file nobody asked for</td><td>Code the driver never calls</td><td>The round will say "now add X": YAGNI forbids a speculative class, not the seam the prompt named</td></tr>
 </tbody></table>
@@ -2260,7 +2260,7 @@ interface DispatchPolicy {             // other teams implement this
 <h2>What stays uncertain</h2>
 
 <ul>
-<li>Martin's SOLID article and the Gang of Four book were not read; the wording follows secondary summaries, and the Liskov wording is the standard formulation.</li>
+<li>The DRY, KISS and YAGNI table is the author's judgement; no book is cited for it.</li>
 <li>All code ran with the source-level-21 launcher on OpenJDK 25, not a JDK 21 binary.</li>
 <li>Nobody has timed the drill or the plan; every minute figure is the author's estimate (not measured).</li>
 <li>The Idempotency-Key header is still an IETF draft; the 409 and 422 split above follows version 09 and may change.</li>
