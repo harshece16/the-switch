@@ -460,7 +460,7 @@ public class FencingDemo {
 
 <p>Chapter 11's section "Two-phase commit versus a saga" defines the saga and when to use it; this is the sketch that was run.</p>
 
-<p><b>Worked example.</b> The sketch is an orchestrated saga: one coordinator runs the steps, records a key for each, and on a failure runs the undos in reverse. The credit to B fails because B's account is frozen, so A's debit is refunded; a second saga then succeeds, and its retry under the same saga id moves no money. The step's effect and its key are committed together: <code>once()</code> snapshots the balances, runs the step, records the key, and on any exception restores the snapshot, which is what one local database transaction gives you. The test injects a crash after the debit of saga-3 has changed A but before its key is recorded; the debit is rolled back, the retry runs it once, and A ends at 0 rather than at minus 500. Run with <code>java --source 21 SagaDemo.java</code> on 2 Nov 2026 (OpenJDK 25): it printed <code>saga ok: A=0 B=1000 log=9</code> and passed every check; with the key check removed the "moved once" check fails, with the rollback removed the "crash rolled the debit back" check fails, and without the <code>compensated</code> set the retry of saga-1 creates 500 in B. A retry of a compensated saga is refused; to try the transfer again, use a new saga id.</p>
+<p><b>Worked example.</b> The sketch is an orchestrated saga: one coordinator runs the steps, records a key for each, and on a failure runs the undos in reverse. The credit to B fails because B's account is frozen, so A's debit is refunded; a second saga then succeeds, and its retry under the same saga id moves no money. The step's effect and its key are committed together: <code>once()</code> snapshots the balances, runs the step, records the key, and on any exception restores the snapshot, which is what one local database transaction gives you. The test injects a crash after the debit of saga-3 has changed A but before its key is recorded; the debit is rolled back, the retry runs it once, and A ends at 0 rather than at minus 500. Run with <code>java --source 21 SagaDemo.java</code> on 1 Jan 2027 (OpenJDK 25): it printed <code>saga ok: A=0 B=1000 log=12</code> and passed every check; with the key check removed the "moved once" check fails, with the rollback removed the "crash rolled the debit back" check fails, and without the <code>failed</code> check the retry of saga-1 creates 500 in B. The failed step is recorded before the first undo, so a crash midway through the undos cannot let a retry go forward. A retry of a failed saga only finishes its undos; to try the transfer again, use a new saga id.</p>
 
 <pre>import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -481,26 +481,27 @@ public class SagaDemo {
   static final Map&lt;String, Long&gt; bal = new HashMap&lt;&gt;();
   static final List&lt;String&gt; log = new ArrayList&lt;&gt;();
   static final Set&lt;String&gt; applied = new HashSet&lt;&gt;();
-  static final Set&lt;String&gt; compensated = new HashSet&lt;&gt;();
+  static final Map&lt;String, String&gt; failed = new HashMap&lt;&gt;();
   static boolean bFrozen = true;
 
   static Outcome run(String sagaId, List&lt;Step&gt; steps) {
-    // A compensated saga is finished: a retry must not run it again.
-    if (compensated.contains(sagaId)) return new Compensated("retry");
     Deque&lt;Step&gt; done = new ArrayDeque&lt;&gt;();
     for (Step s : steps) {
       try {
+        // A saga that failed once may only undo: no retry carries it on.
+        if (s.name().equals(failed.get(sagaId)))
+          throw new IllegalStateException("failed before");
         once(sagaId + "/" + s.name(), s.action());
         done.push(s);
         log.add("did " + s.name());
       } catch (IllegalStateException e) {
+        failed.put(sagaId, s.name());      // kept before any undo
         log.add("failed " + s.name());
         while (!done.isEmpty()) {          // undo in reverse order
           Step d = done.pop();
           once(sagaId + "/undo " + d.name(), d.undo());
           log.add("undid " + d.name());
         }
-        compensated.add(sagaId);
         return new Compensated(s.name());
       }
     }

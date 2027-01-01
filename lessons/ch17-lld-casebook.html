@@ -1346,15 +1346,15 @@ static final class Tracker {
     }
     for (Partner p : ranked) {
       if (!p.busy.compareAndSet(false, true)) continue;  // lost race
-      synchronized (o) { o.partner = p; }
-      try {
-        move(id, Status.ASSIGNED);
-        return true;
-      } catch (IllegalStateException wrongState) {
-        synchronized (o) { o.partner = null; }
-        p.busy.set(false);
-        throw wrongState;
+      synchronized (o) {
+        if (o.partner != null || !o.status.canMoveTo(Status.ASSIGNED)) {
+          p.busy.set(false);
+          throw new IllegalStateException(o.status + " -&gt; ASSIGNED");
+        }
+        o.partner = p;
       }
+      move(id, Status.ASSIGNED);  // a cancel in between frees p
+      return true;
     }
     return false;
   }
@@ -2125,6 +2125,7 @@ static final class Machine {
   void load(String code, int rupees, int count) {
     price.put(code, rupees);
     stock.put(code, count);
+    if (count &gt; 0 &amp;&amp; state instanceof SoldOut) state = new Idle();
   }
 
   void insert(int rupees) {

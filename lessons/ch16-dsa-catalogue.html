@@ -1215,7 +1215,7 @@ static String longestPalindrome(String s) {
   return Math.abs(a);
 }
 static long lcm(long a, long b) {
-  return a / gcd(a, b) * b;                // divide first: no overflow
+  return a / gcd(a, b) * b;                // divide first: a * b may overflow
 }
 /** Primes up to n, O(n log log n). */
 static List&lt;Integer&gt; sieve(int n) {
