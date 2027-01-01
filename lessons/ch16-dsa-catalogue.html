@@ -417,7 +417,7 @@ static int minRooms(int[][] meetings) {
   return best;
 }</pre>
 
-<p>The most meetings one room can hold is the textbook greedy (Kleinberg and Tardos, chapter 4): sort by end time and take whatever fits.</p>
+<p>The most meetings one room can hold is the textbook greedy (Kleinberg and Tardos, ch. 4): sort by end time and take whatever fits.</p>
 <pre>/** Most meetings one room can hold; [start, end), touching is fine. */
 static int maxMeetings(int[][] meetings) {
   int[][] m = meetings.clone();
@@ -879,7 +879,7 @@ static Node delete(Node n, int v) {
   return n;
 }</pre>
 
-<p>A plain search tree degrades to a list when keys arrive sorted. Balanced trees fix the height with rotations: a red-black tree stays within 2 log2(n + 1), an AVL tree within about 1.44 log2 n (CLRS chapter 13; Knuth volume 3). Java's <code>TreeMap</code> and <code>TreeSet</code> are red-black trees, so <code>floorKey</code>, <code>ceilingKey</code> and <code>headMap</code> are O(log n). Interviews ask you to use one, not to code one; knowing that a rotation keeps inorder order while changing the height is enough.</p>
+<p>A plain search tree degrades to a list when keys arrive sorted. Balanced trees fix the height with rotations: a red-black tree stays within 2 log2(n + 1), an AVL tree within about 1.44 log2 n (CLRS, ch. 13; Knuth volume 3). Java's <code>TreeMap</code> and <code>TreeSet</code> are red-black trees, so <code>floorKey</code>, <code>ceilingKey</code> and <code>headMap</code> are O(log n). Interviews ask you to use one, not to code one; knowing that a rotation keeps inorder order while changing the height is enough.</p>
 
 <p>The traps: validating a search tree by comparing each node only with its children (pass a range down, with <code>long</code> bounds); assuming a binary tree is a search tree; integer sums on long paths; and recursion depth on a skewed tree of 100,000 nodes.</p>
 

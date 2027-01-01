@@ -1539,7 +1539,7 @@ class LruMap&lt;K, V&gt; extends LinkedHashMap&lt;K, V&gt; {
 
 <p>On this machine, four threads sharing one lock did less work in total than one thread alone: each operation is so short that passing the lock between cores costs more than the work. Striping won back part of the loss but did not beat one thread. The spread between runs is wide (8.4 to 14.2 for the same set-up), so read the order, not the numbers; they say nothing about other hardware. The sentence for the round: "One lock is correct. Under contention it serialises everything, and for work this cheap the handoff dominates, so I would measure before striping, and I would say that striping gives up exact LRU."</p>
 
-<p><b>Gave up / revisit when / signal (LRU).</b> Gave up: LFU (least frequently used, a map from frequency to list), expiry by time (the TTL cache in chapter 9's this appendix) and lock-free designs. Revisit when: the prompt says "frequency" or "expires". Signal: the map-plus-list invariant stated before typing, and the reason a read-write lock fails.</p>
+<p><b>Gave up / revisit when / signal (LRU).</b> Gave up: LFU (least frequently used, a map from frequency to list), expiry by time (worked later in this chapter, as "LRU with expiry") and lock-free designs. Revisit when: the prompt says "frequency" or "expires". Signal: the map-plus-list invariant stated before typing, and the reason a read-write lock fails.</p>
 
 <h3>A time-keyed store</h3>
 
